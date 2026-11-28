@@ -31,7 +31,7 @@ test('lots: the wallet table groups short-term then long-term, totals every lot,
   const total = lots.getByRole('group', { name: 'All lots in this wallet' });
   await expect(total).toContainText(/\d+ lots/);
   await expect(total).toContainText(/avg \$[\d,]+/);
-  await expect(total.getByText(/^[+−]\d+%$/)).toBeVisible();
+  await expect(total.getByText(/^\d+%$/)).toBeVisible();
   // A row opens in place to say where the lot came from.
   const first = short.getByRole('button').first();
   await first.click();
@@ -59,7 +59,7 @@ test('lots: the year sheet counts lots and explains them', async ({ page }) => {
   await page.getByRole('button', { name: /Show the 2023 lots and where each came from/ }).click();
   const sheet = page.getByRole('dialog', { name: '2023 lots' });
   await expect(sheet).toContainText(/\d+ lots, newest first/);
-  await expect(sheet).toContainText('All 2023 lots now');
+  await expect(sheet.getByLabel('2023 total').getByRole('term')).toHaveText(['Paid', 'Worth now', 'Change']);
   await explains(sheet);
   await expectNoViolations(page);
 });

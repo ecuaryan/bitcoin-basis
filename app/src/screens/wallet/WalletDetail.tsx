@@ -16,7 +16,6 @@ import { Callout, TextField } from '../../ui/form-fields.tsx';
 import { ChevronLeftIcon } from '../../ui/more-icons.tsx';
 import { BtcInput } from '../../ui/formatted-inputs.tsx';
 import { useToast } from '../../ui/Toast.tsx';
-import { GainText } from '../holdings-parts.tsx';
 import { useAmount } from '../log/hooks.ts';
 import { describeEntry } from '../../lib/describe-entry.ts';
 import { buildItems, entryRows, NO_FILTER, RECHECK_REASON } from '../../lib/entry-list.ts';
@@ -30,8 +29,8 @@ import { checkHistory, lastConfirmed, walletEntries, walletLots } from './model.
 import { WalletMenu, type WalletMenuStart } from './WalletMenu.tsx';
 import { LotsSection } from './LotsTable.tsx';
 import { useTitle } from '../../ui/use-title.ts';
-import { GainWords, WorthLine } from '../../ui/WorthLine.tsx';
-import { PlainMoney } from '../../ui/plain-money.tsx';
+import { WorthPair, WorthSummary, shownOf, wholeShown } from '../../ui/WorthLine.tsx';
+import { fromParts } from '../../lib/worth-now.ts';
 import { WALLET_TYPE_LABEL } from '../../lib/wallet-label.ts';
 
 
@@ -87,12 +86,8 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents }: { wallet: W
         </span>
       ) : (
         <>
-          {worth !== null && counted ? (
-            <span className="text-sm">
-              <Money cents={worth} precision="dollars" /> · <GainText cents={worth - costCents} className="font-semibold" /> <span className="text-muted">unrealized</span>
-            </span>
-          ) : null}
           <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} />} per BTC</span>
+          {worth !== null && counted ? <WorthSummary shown={wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
         </>
       )}
     </section>
@@ -448,14 +443,8 @@ function RetirementBalance({ holding, worth }: { holding: RetirementHolding | un
       <span className="font-display text-[34px] font-semibold leading-none tracking-[-0.02em] lg:text-5xl">{from === 'none' ? '—' : <Amount sats={holding?.sats ?? 0} showUnit />}</span>
       {from === 'purchases' ? (
         <>
-          {worth.valueCents !== null ? (
-            <span className="text-sm">
-              <Money cents={worth.valueCents} precision="dollars" /> · <GainWords worth={worth} precision="dollars" className="font-semibold" /> <span className="text-muted">unrealized</span>
-            </span>
-          ) : null}
-          <span className="text-[13px] text-muted">
-            Cost <Money cents={worth.costCents} precision="dollars" /> · average {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} />} per BTC
-          </span>
+          <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} />} per BTC</span>
+          {worth.valueCents !== null ? <WorthSummary shown={worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth)} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
         </>
       ) : from === 'snapshot' && holding?.snapshot ? (
         <span className="text-[13px] text-muted">
@@ -572,21 +561,14 @@ function RetirementPurchases({ wallet, purchases, onLog }: { wallet: Wallet; pur
         {shown.map((p) => (
           <li key={p.id} className="border-b border-line last:border-b-0">
             <button type="button" aria-haspopup="dialog" onClick={() => setOpenId(p.id)} className="flex min-h-[60px] w-full items-center gap-3 bg-transparent py-1.5 text-left text-text">
-              <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-semibold">
                   <Amount sats={p.sats} interactive={false} />
                 </span>
-                <span className="text-xs text-muted">
-                  {shortDate(p.date)} · {heldLabel(p.heldDays)}
-                </span>
-                <WorthLine worth={p} className="mt-0.5 text-xs" />
+                <span className="text-xs text-muted">{shortDate(p.date)}</span>
+                <span className="text-xs text-muted">{heldLabel(p.heldDays)}</span>
               </span>
-              <span className="flex flex-col items-end text-right">
-                <span className="text-sm font-semibold">
-                  <PlainMoney cents={p.costCents} />
-                </span>
-                <span className="text-xs text-muted">{p.averageCostCentsPerBtc === null ? 'paid' : <><PlainMoney cents={p.averageCostCentsPerBtc} /> per BTC</>}</span>
-              </span>
+              <WorthPair shown={shownOf(p)} className="flex-none text-[13px]" changeClassName="text-xs" />
             </button>
           </li>
         ))}

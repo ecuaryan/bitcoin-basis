@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildHoldingsView } from '../lib/holdings-view.ts';
 import { heldLabel } from '../lib/format.ts';
 import { renderApp, type Rendered } from '../test/render.tsx';
-import { HeroGainLine, heroFigures, RetirementCard, SplitCard, TAXABLE_ID } from './holdings-parts.tsx';
+import { HeroSummary, heroFigures, RetirementCard, SplitCard, TAXABLE_ID } from './holdings-parts.tsx';
 import { click } from '../test/render.tsx';
 
 const TZ = 'America/Boise';
@@ -40,12 +40,25 @@ describe('Hero: all your Bitcoin', () => {
   it('stays the taxable figures without retirement coins', () => {
     expect(heroFigures(viewOf(base))).toEqual({ all: false, label: 'Your Bitcoin is worth', region: 'What your Bitcoin is worth', worthCents: 5_000_000, sats: 50_000_000 });
   });
-  it('says the total gain is unrealized', async () => {
-    app = await renderApp(<HeroGainLine view={viewOf([...base, ...ira])} />);
-    expect(text()).toBe('up $35,000 (+140%) unrealized');
+  const summary = () => [...(app?.container.querySelectorAll('dt, dd') ?? [])].map((d) => d.textContent);
+  it('under all your Bitcoin: what you paid and the change, in whole dollars that add up to it', async () => {
+    app = await renderApp(<HeroSummary view={viewOf([...base, ...ira])} />);
+    expect(summary()).toEqual(['Paid', '$25,000', 'Change', 'up $35,000, 140%']);
   });
-  it('has no gain line without retirement coins', async () => {
-    app = await renderApp(<HeroGainLine view={viewOf(base)} />);
+  it('without retirement coins: the taxable total', async () => {
+    app = await renderApp(<HeroSummary view={viewOf(base)} />);
+    expect(summary()).toEqual(['Paid', '$20,000', 'Change', 'up $30,000, 150%']);
+  });
+  it('nothing while some retirement cost is not logged, or with no price', async () => {
+    const roth: Entry[] = [
+      { id: 'w3', kind: 'wallet', at: '2024-01-01T00:00:00Z', tz: TZ, wallet: 'roth', name: 'Roth', type: 'retirement', defaultProof: '' },
+      { id: 's2', kind: 'retirement-snapshot', at: '2024-04-01T19:00:00Z', tz: TZ, wallet: 'roth', sats: 5_000_000 },
+    ];
+    app = await renderApp(<HeroSummary view={viewOf([...base, ...ira, ...roth])} />);
+    expect(text()).toBe('');
+    app.unmount();
+    const state = replay(base);
+    app = await renderApp(<HeroSummary view={buildHoldingsView(state, holdings(state), null, '2026-11-20')} />);
     expect(text()).toBe('');
   });
 });
@@ -60,12 +73,12 @@ describe('Taxable and retirement split', () => {
     const [taxable, retirement] = [...app.container.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(taxable).toContain('Taxable');
     expect(taxable).toContain('Counts for tax · 0.5000 BTC');
-    expect(taxable).toContain('$50,000');
-    expect(taxable).toContain('up $30,000 (+150%)');
+    expect(taxable).toContain('Paid $20,000, now $50,000');
+    expect(taxable).toContain('up $30,000·, 150%');
     expect(retirement).toContain('Retirement');
     expect(retirement).toContain('Kept apart from tax · 0.1000 BTC');
-    expect(retirement).toContain('$10,000');
-    expect(retirement).toContain('up $5,000 (+100%)');
+    expect(retirement).toContain('Paid $5,000, now $10,000');
+    expect(retirement).toContain('up $5,000·, 100%');
   });
   it('shows the gain percent on a wide screen', async () => {
     app = await renderApp(
@@ -73,8 +86,8 @@ describe('Taxable and retirement split', () => {
         <SplitCard view={viewOf([...base, ...ira])} wide />
       </MemoryRouter>,
     );
-    expect(text()).toContain('up $30,000 (+150%)');
-    expect(text()).toContain('up $5,000 (+100%)');
+    expect(text()).toContain('up $30,000·, 150%');
+    expect(text()).toContain('up $5,000·, 100%');
   });
   it('Taxable jumps to the taxable figures; one retirement wallet opens its page', async () => {
     const view = viewOf([...base, ...ira]);
@@ -105,7 +118,8 @@ describe('Taxable and retirement split', () => {
     const buttons = app.container.querySelectorAll('section[aria-label="Taxable and retirement"] button');
     expect(buttons).toHaveLength(2);
     // Some of the retirement coins have no logged cost: said on the row and under it.
-    expect(buttons[1]?.textContent).toContain('Some cost not logged · 0.1500 BTC');
+    expect(buttons[1]?.textContent).toContain('Kept apart from tax · 0.1500 BTC');
+    expect(buttons[1]?.textContent).toContain('$15,000Some cost not logged');
     expect(text()).toContain('Gain counts only coins with a logged cost.');
     await click(buttons[1] as HTMLButtonElement);
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Retirement accounts');
@@ -123,7 +137,7 @@ describe('Taxable and retirement split', () => {
     const view = viewOf([...base, ...ira]);
     app = await renderApp(
       <MemoryRouter>
-        <HeroGainLine view={view} />
+        <HeroSummary view={view} />
         <SplitCard view={view} wide />
       </MemoryRouter>,
       { hidden: true },
@@ -131,7 +145,7 @@ describe('Taxable and retirement split', () => {
     expect(text()).not.toMatch(/\$\d/);
     expect(text()).not.toMatch(/\d\.\d{4}/);
     expect(text()).not.toContain('%');
-    expect(text()).toContain('unrealized');
+    expect(text()).toContain('Paid');
     expect(text()).toContain('Taxable');
     expect(text()).toContain('Retirement');
   });
@@ -145,8 +159,7 @@ describe('Retirement card', () => {
       </MemoryRouter>,
     );
     expect(text()).toContain('My IRA');
-    expect(text()).toContain('Worth $10,000');
-    expect(text()).toContain('Cost $5,000 · up $5,000 (+100%)');
+    expect(text()).toContain('Paid $5,000, now $10,000up $5,000·, 100%');
     expect(text()).not.toMatch(/\$5,000\.00/);
     expect(text()).toContain('Balance note differs');
     expect(text()).toContain('Kept apart from tax. Counted in all your Bitcoin at the top.');
@@ -157,8 +170,7 @@ describe('Retirement card', () => {
         <RetirementCard view={viewOf([...base, ira[1] as Entry])} />
       </MemoryRouter>,
     );
-    expect(text()).toContain('Worth $12,000');
-    expect(text()).toContain('Cost not logged');
+    expect(text()).toContain('$12,000Cost not logged');
     expect(text()).not.toContain('up');
   });
 });

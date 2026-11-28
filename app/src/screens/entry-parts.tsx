@@ -15,7 +15,7 @@ import { Button } from '../ui/Button.tsx';
 import { PencilIcon, TrashIcon } from '../ui/more-icons.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { GainWords } from '../ui/WorthLine.tsx';
+import { WorthSummary, shownOf } from '../ui/WorthLine.tsx';
 import { DELETABLE_KINDS, EDITABLE_KINDS, lockedYear } from './log/model.ts';
 import { loanNames } from './entry-table.tsx';
 
@@ -79,11 +79,6 @@ function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; toda
   const priceCents = quote?.usdCents ?? null;
   const w = useMemo(() => entryWorth(state, [item.id, ...item.versions.map((v) => v.id)], priceCents), [state, item, priceCents]);
   const none = w.held.sats === 0 && w.frozen.sats === 0;
-  const rows: [string, ReactNode][] = [
-    ['Cost', <Money key="c" cents={w.held.costCents} />],
-    ['Worth now', w.held.valueCents === null ? '—' : <Money key="v" cents={w.held.valueCents} />],
-    ['Change', <GainWords key="g" worth={w.held} />],
-  ];
   return (
     <section aria-label="What these coins are worth now" className="flex flex-col gap-2">
       <h2 className="m-0 text-[15px] font-semibold">What these coins are worth now</h2>
@@ -95,7 +90,7 @@ function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; toda
           <p className="m-0 text-xs text-muted">
             <Amount sats={w.held.sats} showUnit interactive={false} /> still held, in any wallet.
           </p>
-          <FactList rows={rows} />
+          <WorthSummary shown={shownOf(w.held)} />
         </>
       ) : null}
       {w.frozen.sats > 0 ? (
@@ -118,15 +113,11 @@ function RetirementWorthBlock({ item, state, today }: { item: EntryItem; state: 
   const priceCents = quote?.usdCents ?? null;
   const p = useMemo(() => retirementPurchases(state, null, priceCents, today).find((x) => x.id === item.id), [state, priceCents, today, item.id]);
   if (p === undefined) return null;
-  const rows: [string, ReactNode][] = [
-    ['Cost', <Money key="c" cents={p.costCents} />],
-    ['Worth now', p.valueCents === null ? '—' : <Money key="v" cents={p.valueCents} />],
-    ['Change', <GainWords key="g" worth={p} />],
-    ['Held', heldLabel(p.heldDays).replace(/^Held /, '')],
-  ];
+  const rows: [string, ReactNode][] = [['Held', heldLabel(p.heldDays).replace(/^Held /, '')]];
   return (
     <section aria-label="What these coins are worth now" className="flex flex-col gap-2">
       <h2 className="m-0 text-[15px] font-semibold">What these coins are worth now</h2>
+      <WorthSummary shown={shownOf(p)} />
       <FactList rows={rows} />
     </section>
   );

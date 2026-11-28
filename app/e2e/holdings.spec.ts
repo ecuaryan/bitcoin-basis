@@ -26,7 +26,8 @@ test('Holdings loads with demo data and has no accessibility violations', async 
   await expect(hero.getByText('$199,106')).toBeVisible();
   // 2.1 BTC in all: the demo's Easter egg.
   await expect(hero.getByText('2.1000 0000 BTC')).toBeVisible();
-  await expect(hero).toContainText('up $110,473 (+125%) unrealized');
+  // Paid and the change under it, in whole dollars that add up to the big number: $88,633 + $110,473 = $199,106.
+  await expect(hero.getByRole('definition')).toHaveText(['$88,633', 'up $110,473, 125%']);
   await expect(page.getByRole('heading', { name: 'Your stack, by year bought' })).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
@@ -44,7 +45,8 @@ test('hidden amounts and the year sheet are accessible too', async ({ page }) =>
   await expect(page.getByText('$•••••', { exact: true }).first()).toBeVisible();
   // Every figure at the top hides too (the market price is public and stays).
   const top = page.getByRole('region', { name: 'What all your Bitcoin is worth' });
-  await expect(top).toContainText('unrealized');
+  await expect(top).toContainText('Paid');
+  await expect(top).not.toContainText('88,633');
   await expect(top).not.toContainText('352,391');
   await expect(top).not.toContainText('3.7167');
   await expect(top).not.toContainText('197,603');
@@ -106,7 +108,7 @@ test('Holdings with a retirement account: all your Bitcoin on top, split into ta
   await expect(page.getByRole('region', { name: 'Your taxable figures' })).toBeFocused();
   await retirement.click();
   await expect(page).toHaveURL(/\/wallet\/wallet-retirement$/);
-  await expect(page.getByRole('region', { name: 'Balance', exact: true })).toContainText('unrealized');
+  await expect(page.getByRole('region', { name: 'Balance', exact: true }).getByRole('term')).toHaveText(['Paid', 'Worth now', 'Change']);
 });
 
 test('Holdings without a retirement account looks as before: the hero is taxable, no split', async ({ page }) => {
@@ -173,10 +175,10 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
 
   await y2024.click();
   const sheet = page.getByRole('dialog', { name: '2024 lots' });
-  const purchase = sheet.getByRole('button').filter({ hasText: 'Jan 18, 2024 · Retirement account' });
+  const purchase = sheet.getByRole('button').filter({ hasText: 'Jan 18, 2024Retirement account' });
   await expect(purchase).toContainText('0.1000 0000');
-  await expect(purchase).toContainText('Retirement');
-  await expect(purchase).toContainText(/Now \$[\d,]+\.\d\d · up \$[\d,]+\.\d\d \(\+\d+%\)/);
+  await expect(purchase.locator('.bg-retire')).toHaveCount(1);
+  await expect(purchase).toContainText(/Paid \$[\d,]+\.\d\d, now \$[\d,]+\.\d\d(up|down) \$[\d,]+\.\d\d·, \d+%/);
   await purchase.click();
   await expect(sheet).toContainText('Retirement purchase in Retirement account. Kept apart from tax.');
   await expect(sheet.getByRole('img', { name: 'Amount hidden' })).toHaveCount(0);
@@ -188,7 +190,7 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
   await expect(stack).not.toContainText(/\d\.\d{4}/);
   await y2024.click();
-  await sheet.getByRole('button').filter({ hasText: 'Jan 18, 2024 · Retirement account' }).click();
+  await sheet.getByRole('button').filter({ hasText: 'Jan 18, 2024Retirement account' }).click();
   await expect(sheet).toContainText('Kept apart from tax.');
   await expect(sheet).not.toContainText(/\$\d|\d\.\d{4}|\d%/);
 });
@@ -203,8 +205,8 @@ test('Recent purchases: the latest five, newest first, with worth now and the pe
   expect(await y(card)).toBeGreaterThan(await y(page.getByRole('region', { name: 'What all your Bitcoin is worth' })));
   expect(await y(card)).toBeLessThan(await y(page.getByRole('region', { name: 'Loans' }).first()));
   const rows = list.getByRole('button');
-  await expect(rows.first()).toHaveAccessibleName(/Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) [+−]\$[\d,]+\.\d\d [+−]\d+%.*Strike/);
-  await expect(card.getByText(/^[+−]\d+%$/).first()).toBeVisible();
+  await expect(rows.first()).toHaveAccessibleName(/Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
+  await expect(card.getByText(/^\d+%$/).first()).toBeVisible();
   await card.getByRole('button', { name: 'Show 10 more' }).click();
   await expect(list.getByRole('listitem')).toHaveCount(15);
   await rows.first().click();

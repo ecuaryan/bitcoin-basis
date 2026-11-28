@@ -1,10 +1,10 @@
 import type { Lot } from '@bitcoin-basis/engine';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
-import { maskDigits, shortDate } from '../lib/format.ts';
+import { shortDate } from '../lib/format.ts';
 import { TIER_LABEL } from '../lib/origin.ts';
 import type { WorthNow } from '../lib/worth-now.ts';
-import { PlainMoney } from '../ui/plain-money.tsx';
+import { Change, percentText } from '../ui/WorthLine.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
 import { TIER_BG } from './holdings-parts.tsx';
 
@@ -26,7 +26,7 @@ export const C = {
   btc: 'col-start-3 row-start-1 text-right',
   perBtc: 'col-start-3 row-start-2 text-right @min-[56rem]:col-start-4 @min-[56rem]:row-start-1',
   now: 'col-start-4 row-start-1 text-right @min-[56rem]:col-start-5',
-  gain: 'col-start-4 row-start-2 text-right @min-[56rem]:col-start-6 @min-[56rem]:row-start-1',
+  gain: 'col-start-4 row-start-2 justify-end text-right @min-[56rem]:col-start-6 @min-[56rem]:row-start-1',
   pct: 'col-start-4 row-start-3 text-right @min-[56rem]:col-start-7 @min-[56rem]:row-start-1',
   tail: 'col-span-3 col-start-1 row-start-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @min-[56rem]:col-span-1 @min-[56rem]:col-start-8 @min-[56rem]:row-start-1',
 };
@@ -37,24 +37,17 @@ export function tone(cents: number | null): string {
   return cents === null || cents === 0 ? 'text-muted' : cents > 0 ? 'text-gain' : 'text-loss';
 }
 
-/** `−10%`, `+6%`, `under 1%`; digits hidden with the amounts. Empty with no percent. */
+/** `10%`, `under 1%` in the gain or loss colour (the ▲ or ▼ is on the gain beside it); digits hidden with the amounts. Empty with no percent. */
 export function Percent({ worth, className }: { worth: WorthNow; className?: string }) {
   const { masked } = usePrefs();
   const { percent, gainCents } = worth;
   if (percent === null || gainCents === null || gainCents === 0) return null;
-  const text = percent === 0 ? 'under 1%' : `${gainCents > 0 ? '+' : '−'}${Math.abs(percent)}%`;
-  return <span className={cx('whitespace-nowrap font-medium', tone(gainCents), className)}>{masked ? maskDigits(text) : text}</span>;
+  return <span className={cx('whitespace-nowrap font-medium', tone(gainCents), className)}>{percentText(percent, masked)}</span>;
 }
 
+/** `▲ $340.12`, `▼ $55.20`, `even`, or `—` with no price. */
 export function Gain({ worth, className }: { worth: WorthNow; className?: string }) {
-  if (worth.gainCents === null) return <span className={cx('text-muted', className)}>—</span>;
-  if (worth.gainCents === 0) return <span className={cx('text-muted', className)}>even</span>;
-  return (
-    <span className={cx('whitespace-nowrap font-semibold', tone(worth.gainCents), className)}>
-      <span className="sr-only">{worth.gainCents > 0 ? 'up ' : 'down '}</span>
-      <PlainMoney cents={worth.gainCents} signed />
-    </span>
-  );
+  return <Change gainCents={worth.gainCents} percent={null} showPercent={false} className={className} />;
 }
 
 /** Date over year on a phone; one line (`Mar 30, 2026`) when wide. */

@@ -5,39 +5,198 @@ import { Money } from './Amount.tsx';
 import { PlainMoney } from './plain-money.tsx';
 import { usePrefs } from './prefs.tsx';
 
-/**
- * `up $340.12 (+38%)`, `down $55.20 (−4%)` or `even`. With hide-amounts the dollars and the percent hide; the word stays.
- * `plain` for use inside a button or link (no hold-to-peek control nested in another control). `precision="dollars"`
- * for card-level totals (whole dollars). `showPercent={false}` for tight rows that show only the dollars.
+/*
+ * One way to say what coins did, everywhere in the app: what you paid → what it is worth now, then ▲ or ▼ with the
+ * change and the percent. The triangle and the colour say up or down, so no words or signs are needed; screen readers
+ * still hear "paid …, now …, up …".
  */
-export function GainWords({ worth, plain = false, precision = 'cents', showPercent = true, className }: { worth: WorthNow; plain?: boolean; precision?: 'cents' | 'dollars'; showPercent?: boolean; className?: string }) {
-  const { masked } = usePrefs();
-  const { gainCents, percent } = worth;
-  if (gainCents === null) return <span className={className}>—</span>;
-  if (gainCents === 0) return <span className={className}>even</span>;
-  const up = gainCents > 0;
-  const shown = percent === null || !showPercent ? '' : percent === 0 ? ' (under 1%)' : ` (${up ? '+' : '−'}${Math.abs(percent)}%)`;
-  // Hidden amounts hide the digits but keep the room, so nothing on the screen moves.
-  const pct = masked ? maskDigits(shown) : shown;
-  const dollars = Math.abs(gainCents);
+
+type Precision = 'cents' | 'dollars';
+
+/** A small filled triangle: up for a gain, down for a loss. Sized to the text it sits in. */
+export function ChangeIcon({ down = false, className }: { down?: boolean; className?: string | undefined }) {
   return (
-    <span className={cx('whitespace-nowrap', up ? 'text-gain' : 'text-loss', className)}>
-      {up ? 'up' : 'down'} {plain ? <PlainMoney cents={dollars} precision={precision} /> : <Money cents={dollars} precision={precision} />}
-      {pct}
+    <svg aria-hidden="true" viewBox="0 0 10 9" className={cx('inline-block h-[0.6em] w-[0.66em] flex-none', down && 'rotate-180', className)}>
+      <path d="M5 .5 9.5 8.5H.5Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ArrowIcon({ className }: { className?: string | undefined }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 14 10" className={cx('inline-block h-[0.7em] w-[1em] flex-none', className)}>
+      <path d="M1 5h11M8 1l4 4-4 4" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Dollars({ cents, precision, plain }: { cents: number; precision: Precision; plain: boolean }) {
+  return plain ? <PlainMoney cents={cents} precision={precision} /> : <Money cents={cents} precision={precision} />;
+}
+
+/** `465%`, `under 1%`; digits hidden with the amounts. */
+export function percentText(percent: number, masked: boolean): string {
+  const text = percent === 0 ? 'under 1%' : `${Math.abs(percent).toLocaleString('en-US')}%`;
+  return masked ? maskDigits(text) : text;
+}
+
+/**
+ * `▲ $4.23 · 465%`, `▼ $18.10 · 17%`, `even`, or `—` with no price. `plain` inside a button or link (no hold-to-peek
+ * control nested in another control). `showPercent={false}` where the percent has its own column.
+ */
+export function Change({
+  gainCents,
+  percent,
+  precision = 'cents',
+  plain = true,
+  showPercent = true,
+  className,
+}: {
+  gainCents: number | null;
+  percent: number | null;
+  precision?: Precision;
+  plain?: boolean;
+  showPercent?: boolean;
+  className?: string | undefined;
+}) {
+  const { masked } = usePrefs();
+  if (gainCents === null) return <span className={cx('text-muted', className)}>—</span>;
+  if (gainCents === 0) return <span className={cx('text-muted', className)}>even</span>;
+  const up = gainCents > 0;
+  return (
+    <span className={cx('inline-flex items-center gap-[0.35em] whitespace-nowrap font-semibold', up ? 'text-gain' : 'text-loss', className)}>
+      <ChangeIcon down={!up} />
+      <span>
+        <span className="sr-only">{up ? 'up ' : 'down '}</span>
+        <Dollars cents={Math.abs(gainCents)} precision={precision} plain={plain} />
+        {showPercent && percent !== null ? (
+          <>
+            <span aria-hidden="true" className="mx-[0.4em] opacity-60">
+              ·
+            </span>
+            <span className="sr-only">, </span>
+            {percentText(percent, masked)}
+          </>
+        ) : null}
+      </span>
     </span>
   );
 }
 
-/** `Now $1,240.12 · up $340.12 (+38%)`. With no price: `Now —`. Plain text: it sits inside tappable coin rows. */
-export function WorthLine({ worth, className }: { worth: WorthNow; className?: string }) {
-  if (worth.valueCents === null) return <span className={className}>Now —</span>;
+/** {@link Change} for a `WorthNow`. */
+export function GainWords({ worth, plain = false, precision = 'cents', showPercent = true, className }: { worth: WorthNow; plain?: boolean; precision?: Precision; showPercent?: boolean; className?: string | undefined }) {
+  return <Change gainCents={worth.gainCents} percent={worth.percent} precision={precision} plain={plain} showPercent={showPercent} className={className} />;
+}
+
+/** `$0.91 → $5.14`: what you paid, muted, then what it is worth now. `—` for now with no price. */
+export function PaidToNow({ paidCents, valueCents, precision = 'cents', plain = true, className }: { paidCents: number; valueCents: number | null; precision?: Precision; plain?: boolean; className?: string | undefined }) {
   return (
-    <span className={className}>
-      {/* Each half keeps together, so a narrow row breaks after the dot, never before it or inside the gain. */}
-      <span className="whitespace-nowrap text-soft">
-        Now <PlainMoney cents={worth.valueCents} /> ·
-      </span>{' '}
-      <GainWords worth={worth} plain className="font-semibold" />
+    <span className={cx('inline-flex items-center whitespace-nowrap', className)}>
+      <span className="sr-only">Paid </span>
+      <span className="text-muted">
+        <Dollars cents={paidCents} precision={precision} plain={plain} />
+      </span>
+      <ArrowIcon className="mx-[0.45em] text-muted" />
+      <span className="sr-only">, now </span>
+      <span className="font-semibold">{valueCents === null ? '—' : <Dollars cents={valueCents} precision={precision} plain={plain} />}</span>
     </span>
+  );
+}
+
+export interface ShownWorth {
+  /** Null when the cost was never logged. */
+  paidCents: number | null;
+  valueCents: number | null;
+  gainCents: number | null;
+  percent: number | null;
+}
+
+/** A `WorthNow` as shown: paid, now, change and percent, exactly. */
+export function shownOf(w: WorthNow): ShownWorth {
+  return { paidCents: w.costCents, valueCents: w.valueCents, gainCents: w.gainCents, percent: w.percent };
+}
+
+/**
+ * Whole dollars that agree with each other: now and change cut to the dollar (as `precision="dollars"` shows them;
+ * under $1 keeps its cents) and paid as their difference, so paid + change = now on the screen. With no price, paid is
+ * the cost to the dollar. `valueCents`/`gainCents` may come already whole (parts that add up to a total).
+ */
+export function wholeShown(w: { costCents: number; valueCents: number | null; gainCents: number | null; percent: number | null }): ShownWorth {
+  const whole = (c: number): number => (Math.abs(c) < 100 ? c : Math.trunc(c / 100) * 100);
+  if (w.valueCents === null || w.gainCents === null) return { paidCents: whole(w.costCents), valueCents: w.valueCents === null ? null : whole(w.valueCents), gainCents: null, percent: null };
+  const valueCents = whole(w.valueCents);
+  const gainCents = whole(w.gainCents);
+  return { paidCents: valueCents - gainCents, valueCents, gainCents, percent: w.percent };
+}
+
+/**
+ * Paid → now over the change, right-aligned: the figures of one row. With the cost never logged: now, then `Cost not
+ * logged`.
+ */
+export function WorthPair({ shown, precision = 'cents', plain = true, align = 'end', costNote = 'Cost not logged', className, changeClassName }: { shown: ShownWorth; precision?: Precision; plain?: boolean; align?: 'end' | 'center'; costNote?: string | undefined; className?: string | undefined; changeClassName?: string | undefined }) {
+  return (
+    <span className={cx('flex flex-col gap-1', align === 'end' ? 'items-end text-right' : 'items-center text-center', className)}>
+      {shown.paidCents === null ? (
+        <span className="font-semibold">{shown.valueCents === null ? '—' : <Dollars cents={shown.valueCents} precision={precision} plain={plain} />}</span>
+      ) : (
+        <PaidToNow paidCents={shown.paidCents} valueCents={shown.valueCents} precision={precision} plain={plain} />
+      )}
+      {shown.paidCents === null ? (
+        <span className={cx('text-muted', changeClassName)}>{costNote}</span>
+      ) : shown.valueCents === null ? null : (
+        <Change gainCents={shown.gainCents} percent={shown.percent} precision={precision} plain={plain} className={changeClassName} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * The summary panel: Paid · Worth now · Change (the percent under it). `showWorth={false}` under a big number that
+ * already says what it is worth.
+ */
+export function WorthSummary({ shown, precision = 'cents', showWorth = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; label?: string; className?: string | undefined }) {
+  const { masked } = usePrefs();
+  const { paidCents, valueCents, gainCents, percent } = shown;
+  const up = gainCents !== null && gainCents > 0;
+  const cell = 'flex min-w-0 flex-col gap-1 px-3.5 not-first:border-l not-first:border-line';
+  const dt = 'text-[11px] font-medium text-muted';
+  const dd = 'm-0 text-[15px] font-semibold leading-tight';
+  return (
+    <dl aria-label={label} className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', showWorth ? 'grid-cols-[1fr_1fr_1.15fr]' : 'grid-cols-[1fr_1.3fr]', className)}>
+      <div className={cell}>
+        <dt className={dt}>Paid</dt>
+        <dd className={dd}>{paidCents === null ? <span className="text-muted">Not logged</span> : <Money cents={paidCents} precision={precision} />}</dd>
+      </div>
+      {showWorth ? (
+        <div className={cell}>
+          <dt className={dt}>Worth now</dt>
+          <dd className={dd}>{valueCents === null ? '—' : <Money cents={valueCents} precision={precision} />}</dd>
+        </div>
+      ) : null}
+      <div className={cell}>
+        <dt className={dt}>Change</dt>
+        <dd className={cx(dd, 'flex flex-col gap-1')}>
+          {gainCents === null || gainCents === 0 ? (
+            <span className="text-muted">{gainCents === 0 ? 'even' : '—'}</span>
+          ) : (
+            <>
+              <span className={cx('inline-flex items-center gap-[0.35em] whitespace-nowrap', up ? 'text-gain' : 'text-loss')}>
+                <ChangeIcon down={!up} />
+                <span>
+                  <span className="sr-only">{up ? 'up ' : 'down '}</span>
+                  <Money cents={Math.abs(gainCents)} precision={precision} />
+                </span>
+              </span>
+              {percent === null ? null : (
+                <span className={cx('text-xs font-semibold', up ? 'text-gain' : 'text-loss')}>
+                  <span className="sr-only">, </span>
+                  {percentText(percent, masked)}
+                </span>
+              )}
+            </>
+          )}
+        </dd>
+      </div>
+    </dl>
   );
 }

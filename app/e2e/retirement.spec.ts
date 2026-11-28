@@ -7,7 +7,7 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await go(page, '/wallet/wallet-retirement');
   const purchases = page.getByRole('region', { name: 'Purchases' });
   await expect(purchases).toContainText('3 purchases');
-  await expect(purchases).toContainText('up $5,361.24 (+130%)');
+  await expect(purchases).toContainText('Paid $4,120.00, now $9,481.24up $5,361.24·, 130%');
   await expect(page.getByRole('region', { name: 'Balance', exact: true })).toContainText('Never part of tax math.');
 
   await purchases.getByRole('button', { name: 'Log a purchase' }).click();
@@ -21,7 +21,7 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(purchases).toContainText('4 purchases');
   const row = purchases.getByRole('button').filter({ hasText: 'Bought today' });
-  await expect(row).toContainText('up $448.12 (+90%)');
+  await expect(row).toContainText('Paid $500.00, now $948.12up $448.12·, 90%');
 
   // Edit through the usual entry sheet, with a reason.
   await row.click();
@@ -37,7 +37,7 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await edit.getByLabel('Why are you changing it?').fill('Fee was higher');
   await edit.getByRole('button', { name: 'Save purchase' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(row).toContainText('up $348.12 (+58%)');
+  await expect(row).toContainText('Paid $600.00, now $948.12up $348.12·, 58%');
 
   // Remove it again.
   await row.click();

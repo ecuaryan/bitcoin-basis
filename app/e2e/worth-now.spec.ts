@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { expectNoViolations, go, openDemo } from './helpers.ts';
 
-const NOW_LINE = /Now \$[\d,]+\.\d\d · (up|down) \$[\d,]+\.\d\d \([+−]\d+%\)/;
+const NOW_LINE = /Paid \$[\d,]+\.\d\d, now \$[\d,]+\.\d\d(up|down) \$[\d,]+\.\d\d·, \d+%/;
 
 // A lot row in the wallet's table, as a screen reader hears it: what it cost, what it is worth now, the gain and its percent.
-const LOT_ROW = /Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) [+−]\$[\d,]+\.\d\d [+−]\d+%/;
+const LOT_ROW = /Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%/;
 
 test('Wallet: each lot shows what it is worth now, up or down, with the percent', async ({ page }) => {
   await openDemo(page);
@@ -12,7 +12,7 @@ test('Wallet: each lot shows what it is worth now, up or down, with the percent'
   const coins = page.getByRole('region', { name: 'Lots in this wallet' });
   await expect(coins.getByRole('button', { name: LOT_ROW }).first()).toBeVisible();
   // The percent is on screen on phones too, not only in the spoken name.
-  await expect(coins.getByText(/^[+−]\d+%$/).first()).toBeVisible();
+  await expect(coins.getByText(/^\d+%$/).first()).toBeVisible();
   await expectNoViolations(page);
 });
 
@@ -43,8 +43,7 @@ test('Entry: what these coins are worth now, and what already left', async ({ pa
   const dialog = page.getByRole('dialog');
   const block = dialog.getByRole('region', { name: 'What these coins are worth now' });
   await expect(block).toBeVisible();
-  await expect(block).toContainText('Cost');
-  await expect(block).toContainText('Worth now');
+  await expect(block.getByRole('term')).toHaveText(['Paid', 'Worth now', 'Change']);
   await expect(block).toContainText(/(up|down) \$/);
   await expectNoViolations(page);
 });
@@ -54,6 +53,6 @@ test('Holdings: a year of coins shows a total and per-coin up or down', async ({
   await page.getByRole('button', { name: /2025/ }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('2025 total')).toContainText(/(up|down) \$/);
-  await expect(dialog.getByText(NOW_LINE).first()).toBeVisible();
+  await expect(dialog.getByRole('button').filter({ hasText: NOW_LINE }).first()).toBeVisible();
   await expectNoViolations(page);
 });

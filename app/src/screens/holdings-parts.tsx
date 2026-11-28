@@ -8,7 +8,6 @@ import { type HoldingsView, type StackRetirementPurchase, type StackYear, type W
 import { describeOrigin, TIER_HELP, TIER_LABEL } from '../lib/origin.ts';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { Amount, Money } from '../ui/Amount.tsx';
-import { PlainMoney } from '../ui/plain-money.tsx';
 import { Card } from '../ui/Card.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { useHelp, useLotHelp } from '../ui/Help.tsx';
@@ -17,8 +16,7 @@ import { usePrice } from '../data/price-provider.tsx';
 import { PriceUnavailableLine, yourPriceText } from '../ui/PriceProblem.tsx';
 import { PriceAge, PriceRefreshButton } from '../ui/PriceFreshness.tsx';
 import { sumWorth, worthNow } from '../lib/worth-now.ts';
-import { GainWords, WorthLine } from '../ui/WorthLine.tsx';
-import { Percent, tone } from './purchase-table.tsx';
+import { WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
 import { loanTagFor } from '../lib/loans-view.ts';
 import { LoanBadge } from './loans/loan-parts.tsx';
 
@@ -75,12 +73,6 @@ export function PriceLine({ className }: { className?: string }) {
   );
 }
 
-/** A gain or loss with its sign and color. Whole dollars by default; `precision="cents"` where it sits beside parts in cents. */
-export function GainText({ cents, precision = 'dollars', className }: { cents: number | null; precision?: 'cents' | 'dollars'; className?: string }) {
-  if (cents === null) return <span className={className}>—</span>;
-  return <Money cents={cents} precision={precision} signed className={cx(cents < 0 && 'text-loss', cents >= 0 && 'text-gain', className)} />;
-}
-
 // ---- Stack -----------------------------------------------------------------------------
 
 /** Retirement's own colour, wherever retirement Bitcoin is colour-coded (never cream: that is the Reconstructed tier). */
@@ -97,7 +89,7 @@ function segments(row: StackYear): { key: string; bg: string; sats: number }[] {
 export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: number): void }) {
   const max = Math.max(1, ...stack.map((r) => r.sats));
   return (
-    <ul className="-my-1 grid list-none grid-cols-[4.75rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-1 p-0">
+    <ul className="-my-1 grid list-none grid-cols-[3.75rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-0">
       {stack.map((row) => (
         <li key={row.year} className="col-span-full grid grid-cols-subgrid">
           <button
@@ -118,7 +110,7 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
                 ))}
               </span>
             </span>
-            <YearFigures row={row} className="items-end text-right" />
+            <YearFigures row={row} />
             <span className="sr-only">Show the {row.year} lots and where each came from.</span>
           </button>
         </li>
@@ -127,33 +119,11 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
   );
 }
 
-/** A year's worth now over its gain and percent: `$86,400` over `+$58,500 · +210%`. Plain text, inside the year's button. */
-function YearFigures({ row, wide = false, className }: { row: StackYear; wide?: boolean; className?: string }) {
-  const { worth } = row;
-  const { valueCents, gainCents } = row.shown;
-  return (
-    <span className={cx('flex flex-col gap-px whitespace-nowrap', className)}>
-      <span className={wide ? 'text-sm font-semibold' : 'text-[13px]'}>{valueCents === null ? '—' : <PlainMoney cents={valueCents} precision="dollars" />}</span>
-      {gainCents === null ? null : (
-        <span className={cx('font-medium', wide ? 'text-xs' : 'text-[11px]', tone(gainCents))}>
-          {gainCents === 0 ? (
-            'even'
-          ) : (
-            <>
-              <span className="sr-only">{gainCents > 0 ? 'up ' : 'down '}</span>
-              <PlainMoney cents={gainCents} precision="dollars" signed />
-              {worth.percent === null ? null : (
-                <>
-                  {' · '}
-                  <Percent worth={worth} />
-                </>
-              )}
-            </>
-          )}
-        </span>
-      )}
-    </span>
-  );
+/** A year's paid → worth now over its change: `$27,900 → $86,400` over `▲ $58,500 · 210%`. Plain text, inside the year's button. */
+function YearFigures({ row, wide = false }: { row: StackYear; wide?: boolean }) {
+  // Whole dollars that add up to the hero across the years (`row.shown`); paid is their difference.
+  const shown = wholeShown({ costCents: row.worth.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
+  return <WorthPair shown={shown} precision="dollars" align={wide ? 'center' : 'end'} className={wide ? 'w-full border-t border-line pt-2 text-[13px]' : 'text-xs'} changeClassName={wide ? 'text-xs' : 'text-[11px]'} />;
 }
 
 function ShortBtc({ sats }: { sats: number }) {
@@ -164,7 +134,7 @@ export function StackColumns({ stack, onPick }: { stack: StackYear[]; onPick(yea
   const max = Math.max(1, ...stack.map((r) => r.sats));
   const BAR = 120; // px for the tallest year
   return (
-    <ul className="m-0 grid h-52 list-none items-end gap-3.5 p-0" style={{ gridTemplateColumns: `repeat(${Math.max(1, stack.length)}, minmax(0, 1fr))` }}>
+    <ul className="m-0 grid h-56 list-none items-end gap-3.5 p-0" style={{ gridTemplateColumns: `repeat(${Math.max(1, stack.length)}, minmax(0, 1fr))` }}>
       {stack.map((row) => (
         <li key={row.year} className="h-full">
           <button
@@ -184,7 +154,7 @@ export function StackColumns({ stack, onPick }: { stack: StackYear[]; onPick(yea
                 ))}
             </span>
             <span className="text-xs text-muted">{row.year}</span>
-            <YearFigures row={row} wide className="w-full items-center border-t border-line pt-2" />
+            <YearFigures row={row} wide />
             <span className="sr-only">Show the {row.year} lots and where each came from.</span>
           </button>
         </li>
@@ -286,19 +256,17 @@ function CoinRow({ lot, priceCents }: { lot: Lot; priceCents: number | null }) {
   const loan = loanTagFor(state, lot.id);
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center gap-3 bg-transparent py-2 text-left text-text">
-        <span className={cx('h-8 w-1.5 flex-none rounded-full', TIER_BG[lot.tier])} aria-hidden="true" />
-        <span className="flex min-w-0 flex-1 flex-col">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center gap-3 bg-transparent py-3 text-left text-text">
+        <span className={cx('my-0.5 w-1 flex-none self-stretch rounded-full', TIER_BG[lot.tier])} aria-hidden="true" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-sm font-semibold">
             <Amount sats={lot.sats} interactive={false} />
             {loan ? <LoanBadge tag={loan.tag} /> : null}
           </span>
-          <span className="text-xs text-muted [overflow-wrap:anywhere]">
-            {shortDate(lot.acquiredDate)} · {wallet?.name ?? 'Unknown wallet'}
-          </span>
-          <WorthLine worth={worthNow(lot.sats, lot.costCents, priceCents)} className="truncate text-xs" />
+          <span className="text-xs text-muted">{shortDate(lot.acquiredDate)}</span>
+          <span className="truncate text-xs text-muted">{wallet?.name ?? 'Unknown wallet'}</span>
         </span>
-        <span className="text-xs text-muted">{TIER_LABEL[lot.tier]}</span>
+        <WorthPair shown={shownOf(worthNow(lot.sats, lot.costCents, priceCents))} className="flex-none text-[13px]" changeClassName="text-xs" />
         <ChevronRightIcon size={16} className={cx('flex-none text-muted transition-transform duration-150', open && 'rotate-90')} />
       </button>
       {open && (
@@ -332,18 +300,16 @@ function RetirementPurchaseRow({ purchase: p }: { purchase: StackRetirementPurch
   const [open, setOpen] = useState(false);
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center gap-3 bg-transparent py-2 text-left text-text">
-        <span className={cx('h-8 w-1.5 flex-none rounded-full', RETIRE_BG)} aria-hidden="true" />
-        <span className="flex min-w-0 flex-1 flex-col">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center gap-3 bg-transparent py-3 text-left text-text">
+        <span className={cx('my-0.5 w-1 flex-none self-stretch rounded-full', RETIRE_BG)} aria-hidden="true" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-sm font-semibold">
             <Amount sats={p.sats} interactive={false} />
           </span>
-          <span className="text-xs text-muted [overflow-wrap:anywhere]">
-            {shortDate(p.date)} · {p.walletName}
-          </span>
-          <WorthLine worth={p} className="truncate text-xs" />
+          <span className="text-xs text-muted">{shortDate(p.date)}</span>
+          <span className="truncate text-xs text-muted">{p.walletName}</span>
         </span>
-        <span className="text-xs text-muted">Retirement</span>
+        <WorthPair shown={shownOf(p)} className="flex-none text-[13px]" changeClassName="text-xs" />
         <ChevronRightIcon size={16} className={cx('flex-none text-muted transition-transform duration-150', open && 'rotate-90')} />
       </button>
       {open && (
@@ -396,17 +362,9 @@ export function YearSheet({ row, onClose }: { row: StackYear | null; onClose(): 
   );
 }
 
-/** What everything bought that year is worth now, taxable and retirement, each piece valued on its own. */
+/** What everything bought that year cost and is worth now, taxable and retirement, each piece valued on its own. */
 function YearTotal({ row, priceCents }: { row: StackYear; priceCents: number | null }) {
-  const w = sumWorth([...row.lots, ...row.retirement], priceCents);
-  return (
-    <p className="mb-2 mt-0 text-sm" aria-label={`${row.year} total`}>
-      <span className="text-soft">All {row.year} lots now </span>
-      {w.valueCents === null ? '—' : <Money cents={w.valueCents} />}
-      <span className="text-soft"> · </span>
-      <GainWords worth={w} className="font-semibold" />
-    </p>
-  );
+  return <WorthSummary shown={shownOf(sumWorth([...row.lots, ...row.retirement], priceCents))} label={`${row.year} total`} className="mb-2" />;
 }
 
 // ---- Wallets ---------------------------------------------------------------------------
@@ -471,19 +429,20 @@ export function DocumentationCard({ view }: { view: HoldingsView }) {
   );
 }
 
-/** One retirement account: name and BTC on the first line, then full-width detail lines (so none of them wrap early). */
-function RetirementRow({ id, name, sats, children }: { id: string; name: string; sats: number; children: ReactNode }) {
+/** One retirement account: name, BTC and any note on the left; paid → now over the change on the right. */
+function RetirementRow({ id, name, sats, figures, children }: { id: string; name: string; sats: number; figures: ReactNode; children?: ReactNode }) {
   return (
-    <li>
-      <Link to={`/wallet/${id}`} className="flex flex-col gap-0.5 border-b border-line py-2.5 text-text no-underline last:border-b-0 hover:text-text">
-        <span className="flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
-          <span className="flex flex-none items-center gap-1.5 text-sm font-semibold">
-            <Amount sats={sats} interactive={false} />
-            <ChevronRightIcon size={16} className="flex-none text-muted" />
+    <li className="border-b border-line last:border-b-0">
+      <Link to={`/wallet/${id}`} className="flex items-center gap-3 py-3 text-text no-underline hover:text-text">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-sm font-semibold [overflow-wrap:anywhere]">{name}</span>
+          <span className="text-xs text-muted">
+            <Amount sats={sats} interactive={false} short showUnit alwaysBtc />
           </span>
+          {children}
         </span>
-        {children}
+        {figures}
+        <ChevronRightIcon size={16} className="flex-none text-muted" />
       </Link>
     </li>
   );
@@ -506,28 +465,13 @@ export function RetirementCard({ view }: { view: HoldingsView }) {
       </div>
       <ul className="m-0 flex list-none flex-col p-0">
         {view.retirement.map((r) => (
-          <RetirementRow key={r.id} id={r.id} name={r.name} sats={r.sats}>
-            {r.shown.valueCents !== null && (
-              <span className="text-xs text-muted">
-                Worth <PlainMoney cents={r.shown.valueCents} precision="dollars" />
-              </span>
-            )}
-            {r.costKnown ? (
-              <span className="text-xs text-muted">
-                <span className="whitespace-nowrap">
-                  Cost <PlainMoney cents={r.shown.costCents} precision="dollars" />
-                  {r.shown.gainCents !== null ? ' ·' : ''}
-                </span>
-                {r.shown.gainCents !== null ? (
-                  <>
-                    {' '}
-                    <GainWords worth={r.shown} plain precision="dollars" className="font-semibold" />
-                  </>
-                ) : null}
-              </span>
-            ) : (
-              <span className="text-xs text-muted">Cost not logged</span>
-            )}
+          <RetirementRow
+            key={r.id}
+            id={r.id}
+            name={r.name}
+            sats={r.sats}
+            figures={<WorthPair shown={r.costKnown ? wholeShown(r.shown) : { paidCents: null, valueCents: r.shown.valueCents, gainCents: null, percent: null }} precision="dollars" className="flex-none text-[13px]" changeClassName="text-xs" />}
+          >
             {r.noteDiffers ? <span className="text-xs text-amber">Balance note differs</span> : null}
           </RetirementRow>
         ))}
@@ -554,15 +498,23 @@ export function heroFigures(view: HoldingsView): { all: boolean; label: string; 
   return { all: true, label: 'All your Bitcoin is worth', region: 'What all your Bitcoin is worth', worthCents: view.all.total.valueCents, sats: view.all.total.sats };
 }
 
-/** `up $197,603 (+127%) unrealized` under the all-Bitcoin hero. Nothing without retirement coins or without a gain. */
-export function HeroGainLine({ view, className }: { view: HoldingsView; className?: string }) {
+/**
+ * Paid and the change under the hero's big number (which already says what it is worth), in whole dollars that add up
+ * to it: all your Bitcoin with retirement coins, else the taxable total. Nothing with no price, or while some retirement
+ * cost is not logged (the change then covers only part of the coins).
+ */
+export function heroShown(view: HoldingsView): ShownWorth | null {
   const total = view.all?.total;
-  if (total === undefined || total.gainCents === null) return null;
-  return (
-    <span className={className}>
-      <GainWords worth={total} precision="dollars" className="font-semibold" /> <span className="text-muted">unrealized</span>
-    </span>
-  );
+  const t = view.walletsTotal;
+  if (total !== undefined && total.unknownCostSats > 0) return null;
+  const shown = total !== undefined ? wholeShown(total) : wholeShown({ costCents: t.worth.costCents, valueCents: t.shownValueCents, gainCents: t.shownGainCents, percent: t.worth.percent });
+  return shown.gainCents === null ? null : shown;
+}
+
+export function HeroSummary({ view, className }: { view: HoldingsView; className?: string }) {
+  const shown = heroShown(view);
+  if (shown === null) return null;
+  return <WorthSummary shown={shown} precision="dollars" showWorth={false} label="What you paid and how it has changed" className={className} />;
 }
 
 /**
@@ -580,7 +532,7 @@ export function HeroAverageLine({ view, className }: { view: HoldingsView; class
   );
 }
 
-function SplitRowBody({ swatch, label, what, btc, worth, wide }: { swatch: string; label: string; what: string; btc: ReactNode; worth: Worth; wide: boolean }) {
+function SplitRowBody({ swatch, label, what, btc, worth, wide, costNote }: { swatch: string; label: string; what: string; btc: ReactNode; worth: Worth; wide: boolean; costNote?: string }) {
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -603,15 +555,14 @@ function SplitRowBody({ swatch, label, what, btc, worth, wide }: { swatch: strin
           </span>
         )}
       </span>
-      <span className="flex flex-none flex-col items-end gap-0.5 text-right">
-        {/* Whole dollars that add up to the total at the top (`view.split`). */}
-        <span className="text-[15px] font-semibold">{worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} precision="dollars" />}</span>
-        {worth.valueCents === null ? null : worth.gainCents === null ? (
-          <span className="text-xs text-muted">Gain not known</span>
-        ) : (
-          <GainWords worth={worth} plain precision="dollars" className="text-xs font-semibold" />
-        )}
-      </span>
+      {/* Whole dollars that add up to the total at the top (`view.split`); paid is their difference. */}
+      <WorthPair
+        shown={worth.valueCents !== null && worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth)}
+        precision="dollars"
+        costNote={costNote}
+        className="flex-none text-[13px]"
+        changeClassName="text-xs"
+      />
       <ChevronRightIcon size={16} className="-ml-1 flex-none text-muted" />
     </>
   );
@@ -635,9 +586,10 @@ export function SplitCard({ view, wide }: { view: HoldingsView; wide: boolean })
     <SplitRowBody
       swatch={RETIRE_BG}
       label="Retirement"
-      what={unknown ? 'Some cost not logged' : 'Kept apart from tax'}
+      what="Kept apart from tax"
       btc={satsLine(all.retirement.sats)}
-      worth={all.retirement}
+      worth={unknown ? { ...all.retirement, gainCents: null } : all.retirement}
+      costNote="Some cost not logged"
       wide={wide}
     />
   );

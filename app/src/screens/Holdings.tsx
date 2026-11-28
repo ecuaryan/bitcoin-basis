@@ -11,6 +11,7 @@ import { LoanNudge, LoansSection } from './loans/loan-parts.tsx';
 import { RecentPurchases } from './RecentPurchases.tsx';
 import { WalletsCard } from './WalletsTable.tsx';
 import { Percent } from './purchase-table.tsx';
+import { ChangeIcon } from '../ui/WorthLine.tsx';
 import { countOf } from '../lib/format.ts';
 import { LOSSES_HELP, LOSSES_TITLE } from '../lib/losses.ts';
 import { useHelp } from '../ui/Help.tsx';
@@ -28,7 +29,7 @@ import { Segmented } from '../ui/Segmented.tsx';
 import {
   DocumentationCard,
   HeroAverageLine,
-  HeroGainLine,
+  HeroSummary,
   heroFigures,
   PriceLine,
   RetirementCard,
@@ -284,7 +285,14 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
         </span>
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <span className="font-display text-[30px] font-semibold leading-none tracking-[-0.02em] @min-[40rem]:text-4xl">
-            {gain === null ? '—' : <Money cents={gain} signed className={gain < 0 ? 'text-loss' : 'text-gain'} />}
+            {gain === null ? (
+              '—'
+            ) : (
+              <span className={cx('inline-flex items-center gap-2', gain < 0 ? 'text-loss' : 'text-gain')}>
+                {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
+                <Money cents={Math.abs(gain)} />
+              </span>
+            )}
           </span>
           <Percent worth={worth} className="text-base" />
         </span>
@@ -416,9 +424,9 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
           <span className="flex flex-wrap items-baseline gap-x-2.5">
             <PriceLine className="text-[13px]" />
           </span>
-          <HeroGainLine view={view} className="text-[13px]" />
           <HeroAverageLine view={view} className="text-[13px]" />
         </div>
+        <HeroSummary view={view} className="mt-2.5" />
       </section>
 
       <BalanceNudge />
@@ -461,8 +469,8 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
             </span>
             <PriceLine className="text-sm" />
           </div>
-          <HeroGainLine view={view} className="text-sm" />
           <HeroAverageLine view={view} className="text-sm" />
+          <HeroSummary view={view} className="mt-2 w-[22rem] max-w-full" />
         </section>
         <div className="flex items-center gap-2.5">
           <SyncIndicator />
