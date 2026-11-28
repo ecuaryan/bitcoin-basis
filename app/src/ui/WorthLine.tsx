@@ -89,7 +89,7 @@ export function GainWords({ worth, plain = false, precision = 'cents', showPerce
 }
 
 /** `$0.91 → $5.14`: what you paid, muted, then what it is worth now. `—` for now with no price. */
-export function PaidToNow({ paidCents, valueCents, precision = 'cents', plain = true, className }: { paidCents: number; valueCents: number | null; precision?: Precision; plain?: boolean; className?: string | undefined }) {
+export function PaidToNow({ paidCents, valueCents, precision = 'cents', plain = true, nowWord = 'now', className }: { paidCents: number; valueCents: number | null; precision?: Precision; plain?: boolean; nowWord?: string; className?: string | undefined }) {
   return (
     <span className={cx('inline-flex items-center whitespace-nowrap', className)}>
       <span className="sr-only">Paid </span>
@@ -97,7 +97,7 @@ export function PaidToNow({ paidCents, valueCents, precision = 'cents', plain = 
         <Dollars cents={paidCents} precision={precision} plain={plain} />
       </span>
       <ArrowIcon className="mx-[0.45em] text-muted" />
-      <span className="sr-only">, now </span>
+      <span className="sr-only">, {nowWord} </span>
       <span className="font-semibold">{valueCents === null ? '—' : <Dollars cents={valueCents} precision={precision} plain={plain} />}</span>
     </span>
   );
@@ -133,13 +133,13 @@ export function wholeShown(w: { costCents: number; valueCents: number | null; ga
  * Paid → now over the change, right-aligned: the figures of one row. With the cost never logged: now, then `Cost not
  * logged`.
  */
-export function WorthPair({ shown, precision = 'cents', plain = true, align = 'end', costNote = 'Cost not logged', className, changeClassName }: { shown: ShownWorth; precision?: Precision; plain?: boolean; align?: 'end' | 'center'; costNote?: string | undefined; className?: string | undefined; changeClassName?: string | undefined }) {
+export function WorthPair({ shown, precision = 'cents', plain = true, align = 'end', costNote = 'Cost not logged', nowWord = 'now', className, changeClassName }: { shown: ShownWorth; precision?: Precision; plain?: boolean; align?: 'end' | 'center'; costNote?: string | undefined; nowWord?: string; className?: string | undefined; changeClassName?: string | undefined }) {
   return (
     <span className={cx('flex flex-col gap-1', align === 'end' ? 'items-end text-right' : 'items-center text-center', className)}>
       {shown.paidCents === null ? (
         <span className="font-semibold">{shown.valueCents === null ? '—' : <Dollars cents={shown.valueCents} precision={precision} plain={plain} />}</span>
       ) : (
-        <PaidToNow paidCents={shown.paidCents} valueCents={shown.valueCents} precision={precision} plain={plain} />
+        <PaidToNow paidCents={shown.paidCents} valueCents={shown.valueCents} precision={precision} plain={plain} nowWord={nowWord} />
       )}
       {shown.paidCents === null ? (
         <span className={cx('text-muted', changeClassName)}>{costNote}</span>

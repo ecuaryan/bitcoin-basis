@@ -36,13 +36,17 @@ test('Sell: compare, slide, pick coins and log a sale', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Sold/ }).first()).toBeVisible();
 });
 
-/** `+$3,214.69` or `−$1,400.00` as cents. */
+/** `$3,214.69` or `−$1,400.00` as cents (the tax figures keep their sign). */
 const cents = (text: string): number => (text.startsWith('\u2212') ? -1 : 1) * Number(text.replace(/[^\d]/g, ''));
 
+/** A gain or loss shown as `▲ $3,214.69` / `▼ $1,400.00` (read as "up …" / "down …"), as signed cents. */
+const signedCents = (word: string | undefined, dollars: string | undefined): number => (word === 'down' ? -1 : 1) * Number((dollars ?? '').replace(/[^\d]/g, ''));
+
+/** A plan card's short- or long-term figure: the label says gain or loss, the figure has no sign. */
 async function figure(card: Locator, label: RegExp): Promise<number> {
-  const m = new RegExp(`${label.source}\\n([+\u2212]?\\$[\\d,.]+)`).exec(await card.innerText());
+  const m = new RegExp(`${label.source}\\s+(?:(?:up|down)\\s+)?(\\$[\\d,.]+)`).exec(await card.innerText());
   if (m?.[1] === undefined) throw new Error(`no ${label.source} in the card`);
-  return cents(m[1]);
+  return (/loss/.test(m[0]) ? -1 : 1) * Number(m[1].replace(/[^\d]/g, ''));
 }
 
 test('Sell: plan cards line up row by row, and the lots used add up to the card', async ({ page, isMobile }) => {
@@ -81,8 +85,8 @@ test('Sell: plan cards line up row by row, and the lots used add up to the card'
   await expect(rows).toHaveCount(11);
   await expect(rows.first()).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
   const total = lots.getByRole('group', { name: 'Total of the lots used' });
-  const totalGain = /([+\u2212]?\$[\d,.]+)$/.exec((await total.innerText()).trim());
-  expect(cents(totalGain?.[1] ?? '')).toBe((await figure(lowest, /Short-term (?:gain|loss)/)) + (await figure(lowest, /Long-term (?:gain|loss)/)));
+  const totalGain = /(up|down)\s+(\$[\d,.]+)/.exec(await total.innerText());
+  expect(signedCents(totalGain?.[1], totalGain?.[2])).toBe((await figure(lowest, /Short-term (?:gain|loss)/)) + (await figure(lowest, /Long-term (?:gain|loss)/)));
   await expectNoViolations(page);
 
   // The table follows the choice.

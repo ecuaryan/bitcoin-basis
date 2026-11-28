@@ -45,6 +45,8 @@ describe('PlanCard', () => {
     expect(t).toContain(`${formatMoney(p.afterTaxCents)}${formatMoney(p.proceedsCents)} sale − ${formatMoney(p.totalTaxCents)} tax`);
     // Oldest first sells only long-term lots: short-term is an empty, muted $0.00. A third of it is Estimated.
     expect(t).toContain('Short-term gain$0.00');
+    // A gain is ▲ and its dollars, no sign (the label says gain or loss).
+    expect(t).toContain(`Long-term gainup ${formatMoney(p.ltGainCents)}`);
     expect(t).toContain('On Estimated or Unknown cost34%');
     expect(t).toContain('Lots usedMar–Jul\u00a020212 lots');
     const radio = app.container.querySelector('[role="radio"]');
@@ -59,7 +61,8 @@ describe('PlanCard', () => {
     expect(text()).toContain(`Tax this saves${formatMoney(-p.totalTaxCents)}`);
     expect(text()).toContain(`sale + ${formatMoney(-p.totalTaxCents)} tax saved`);
     expect(app.container.querySelector('.text-gain')?.textContent).toBe(formatMoney(-p.totalTaxCents));
-    expect(text()).toContain('Short-term loss');
+    expect(text()).toContain(`Short-term lossdown ${formatMoney(-p.stGainCents)}`);
+    expect(app.container.querySelector('svg.rotate-180')).not.toBeNull();
     expect(app.container.querySelector('[role="radio"]')?.getAttribute('aria-describedby')).toBeNull();
   });
 
@@ -73,7 +76,7 @@ describe('PlanCard', () => {
 });
 
 describe('Lots used table', () => {
-  it('lists each lot with cost, sold for and gain; the Total row adds up to the plan', async () => {
+  it('lists each lot with paid → sold for and the gain or loss; the Total row adds up to the plan', async () => {
     const { lowestTax: p } = plans(9_600_000);
     app = await renderApp(<LotsUsedTable planName="Lowest tax" plan={p} />);
     const rows = [...app.container.querySelectorAll('li')];
@@ -81,16 +84,15 @@ describe('Lots used table', () => {
     p.pieces.forEach((piece, i) => {
       const row = rows[i]?.textContent ?? '';
       expect(row).toContain(groupedBtc(piece.sats));
-      expect(row).toContain(formatMoney(piece.costCents));
-      expect(row).toContain(formatMoney(piece.proceedsCents));
-      expect(row).toContain(formatMoney(piece.gainCents, { signed: true }));
+      expect(row).toContain(`Paid ${formatMoney(piece.costCents)}, sold for ${formatMoney(piece.proceedsCents)}`);
+      expect(row).toContain(`${piece.gainCents < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(piece.gainCents))}`);
       expect(row).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
     });
     const total = app.container.querySelector('[aria-label="Total of the lots used"]')?.textContent ?? '';
     expect(total).toContain(groupedBtc(15_000_000));
-    expect(total).toContain(formatMoney(p.costCents));
-    expect(total).toContain(formatMoney(p.proceedsCents));
-    expect(total).toContain(formatMoney(p.stGainCents + p.ltGainCents, { signed: true }));
+    expect(total).toContain(`Paid ${formatMoney(p.costCents)}, sold for ${formatMoney(p.proceedsCents)}`);
+    expect(total).toContain(`${(p.stGainCents + p.ltGainCents) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs((p.stGainCents + p.ltGainCents)))}`);
+    expect(p.gainCents).toBe(p.stGainCents + p.ltGainCents);
     expect(text()).toContain(`Lots used in Lowest tax`);
   });
 
@@ -119,7 +121,8 @@ describe('Lots used table', () => {
     const { oldestFirst: p } = plans(9_600_000);
     app = await renderApp(<LotsUsedTable planName="Oldest first" plan={p} />, { hidden: true });
     // Only dates (with years) and the lot count keep digits.
-    const figures = [...app.container.querySelectorAll('li > span:not(:first-child), [aria-label="Total of the lots used"] > span:not(:first-child):not(:nth-child(2))')].map((s) => s.textContent ?? '');
+    // Each row's BTC (first) and paid → sold for with the gain (last); the Total row's the same.
+    const figures = [...app.container.querySelectorAll('li > span:first-child, li > span:last-child, [aria-label="Total of the lots used"] > span:first-child, [aria-label="Total of the lots used"] > span:last-child')].map((s) => s.textContent ?? '');
     expect(figures.length).toBeGreaterThan(0);
     for (const f of figures) expect(f).not.toMatch(/\d/);
   });

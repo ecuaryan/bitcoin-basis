@@ -7,7 +7,8 @@ import { Amount, Money } from '../../ui/Amount.tsx';
 import { CheckIcon, ChevronDownIcon, InfoIcon } from '../../ui/more-icons.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
-import { tone } from '../purchase-table.tsx';
+import { Change, WorthPair, type ShownWorth } from '../../ui/WorthLine.tsx';
+import { fromParts } from '../../lib/worth-now.ts';
 import { carriedOut, lotsUsed, rangeLabel, riskPercentFromBp, taxShown, termLabel, type Segment } from './sell-logic.ts';
 
 export const TIER_DOT: Record<Tier, string> = { documented: 'bg-accent', reconstructed: 'bg-cream', estimated: 'bg-tier-estimated', unknown: 'bg-tier-unknown' };
@@ -71,6 +72,17 @@ function Detail({ label, className, children }: { label: string; className?: str
   );
 }
 
+/** A plan's short- or long-term gain: `▲ $1,200.00` or `▼ $300.00` (the label above says gain or loss); `$0.00` muted. */
+function TermGain({ cents }: { cents: number }) {
+  if (cents === 0)
+    return (
+      <span className={cx(DETAIL_VALUE, 'text-muted')}>
+        <PlainMoney cents={0} />
+      </span>
+    );
+  return <Change gainCents={cents} percent={null} showPercent={false} className={DETAIL_VALUE} />;
+}
+
 /**
  * One plan, as a card in the side-by-side comparison; tapping it is the choice. Every card has the same rows in the same
  * order (8 rows, a subgrid of `PlanChoice`'s grid), so figures line up across cards: the tax as the hero
@@ -132,14 +144,10 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
         </span>
       </span>
       <Detail label={termLabel('Short-term', plan.stGainCents)} className="border-t border-line pt-3 lg:pt-3.5">
-        <span className={cx(DETAIL_VALUE, tone(plan.stGainCents))}>
-          <PlainMoney cents={plan.stGainCents} signed />
-        </span>
+        <TermGain cents={plan.stGainCents} />
       </Detail>
       <Detail label={termLabel('Long-term', plan.ltGainCents)}>
-        <span className={cx(DETAIL_VALUE, tone(plan.ltGainCents))}>
-          <PlainMoney cents={plan.ltGainCents} signed />
-        </span>
+        <TermGain cents={plan.ltGainCents} />
       </Detail>
       <Detail label="Losses left for next year">
         <span className={cx(DETAIL_VALUE, carried === 0 ? 'text-muted' : carryBest ? 'text-amber' : 'text-text')}>
@@ -162,23 +170,26 @@ export const LOTS_OPEN_UP_TO = 8;
 
 const LOT_TERM: Record<DisposalPick['term'], string> = { short: 'Short-term', long: 'Long-term' };
 
-// One grid for the table, every row a subgrid, so columns line up. The section is a container: under 40rem it is
-// Bought (term under it) · Bitcoin (cost under it) · Gain or loss ("sold $X" under it); from 40rem one line per lot:
-// Bought · Term · Bitcoin · Cost · Sold for · Gain or loss.
-const LOTS_GRID = 'grid grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-3 @min-[40rem]:grid-cols-[max-content_minmax(0,1fr)_repeat(4,max-content)] @min-[40rem]:gap-x-5';
-const LOTS_ROW = 'col-span-full grid grid-cols-subgrid gap-y-0.5 @min-[40rem]:items-baseline';
+// One grid for the table, every row a subgrid, so columns line up. The section is a container: under 40rem each lot is
+// its BTC, date and term on the left and paid → sold for over the gain or loss on the right; from 40rem Bought · Term ·
+// Bitcoin · the same figures, one row per lot.
+const LOTS_GRID = 'grid grid-cols-[minmax(0,1fr)_max-content] gap-x-3 @min-[40rem]:grid-cols-[max-content_minmax(0,1fr)_max-content_max-content] @min-[40rem]:gap-x-5';
+const LOTS_ROW = 'col-span-full grid grid-cols-subgrid items-center gap-y-0.5';
 const L = {
-  date: 'col-start-1 row-start-1',
-  term: 'col-start-1 row-start-2 @min-[40rem]:col-start-2 @min-[40rem]:row-start-1',
-  btc: 'col-start-2 row-start-1 text-right @min-[40rem]:col-start-3',
-  cost: 'col-start-2 row-start-2 text-right @min-[40rem]:col-start-4 @min-[40rem]:row-start-1',
-  sold: 'col-start-3 row-start-2 text-right @min-[40rem]:col-start-5 @min-[40rem]:row-start-1',
-  gain: 'col-start-3 row-start-1 text-right @min-[40rem]:col-start-6',
+  btc: 'col-start-1 row-start-1 @min-[40rem]:col-start-3 @min-[40rem]:text-right',
+  date: 'col-start-1 row-start-2 @min-[40rem]:row-start-1',
+  term: 'col-start-1 row-start-3 @min-[40rem]:col-start-2 @min-[40rem]:row-start-1',
+  figures: 'col-start-2 row-span-3 row-start-1 @min-[40rem]:col-start-4 @min-[40rem]:row-span-1',
 };
 const MAIN_CELL = 'text-[13px] @min-[40rem]:text-sm';
-const SUB_CELL = 'text-[11px] text-muted @min-[40rem]:text-sm @min-[40rem]:text-soft';
-const NARROW = '@min-[40rem]:hidden';
+const SUB_CELL = 'text-xs text-muted @min-[40rem]:text-sm @min-[40rem]:text-soft';
 const WIDE = 'hidden @min-[40rem]:inline';
+
+/** Paid → sold for over the gain or loss and its percent of the cost. The gain is the engine's, as taxed. */
+function SaleFigures({ costCents, proceedsCents, gainCents, className }: { costCents: number; proceedsCents: number; gainCents: number; className?: string }) {
+  const shown: ShownWorth = { paidCents: costCents, valueCents: proceedsCents, gainCents, percent: fromParts(0, costCents, costCents + gainCents).percent };
+  return <WorthPair shown={shown} nowWord="sold for" className={cx(L.figures, 'text-[13px] @min-[40rem]:text-sm', className)} changeClassName="text-xs @min-[40rem]:text-[13px]" />;
+}
 
 /**
  * "Lots used in Lowest tax": the selected plan's lots as an aligned table, in the order the plan uses them, with a
@@ -206,20 +217,23 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
       </button>
       <div id={id} hidden={!open} className={cx(LOTS_GRID, 'pb-2.5 tabular-nums @min-[40rem]:pb-3')}>
         <div aria-hidden="true" className={cx(LOTS_ROW, 'border-t border-line pb-1.5 pt-2 text-[11px] text-muted @min-[40rem]:text-xs')}>
-          <span className={L.date}>Bought</span>
-          <span className={cx(L.term, WIDE)}>Term</span>
-          <span className={L.btc}>
-            Bitcoin<span className={NARROW}> · cost</span>
+          <span className="col-start-1 row-start-1">
+            <span className="@min-[40rem]:hidden">Lot</span>
+            <span className={WIDE}>Bought</span>
           </span>
-          <span className={cx(L.cost, WIDE, 'text-right')}>Cost</span>
-          <span className={cx(L.sold, WIDE, 'text-right')}>Sold for</span>
-          <span className={L.gain}>Gain or loss</span>
+          <span className={cx('col-start-2 row-start-1', WIDE)}>Term</span>
+          <span className={cx('col-start-3 row-start-1 text-right', WIDE)}>Bitcoin</span>
+          <span className="col-start-2 row-start-1 text-right @min-[40rem]:col-start-4">Paid → sold for</span>
         </div>
         <ul aria-label={`Lots used in ${planName}`} className="col-span-full m-0 grid list-none grid-cols-subgrid p-0">
           {used.rows.map((p, i) => (
             <li key={`${p.lotId}-${i}`} className={cx(LOTS_ROW, 'border-t border-line-soft py-2.5')}>
-              <span className={cx(L.date, MAIN_CELL, 'font-semibold')}>
-                <span className="sr-only">Bought </span>
+              <span className={cx(L.btc, MAIN_CELL, 'font-semibold @min-[40rem]:font-normal')}>
+                <Amount sats={p.sats} interactive={false} alwaysBtc />
+                <span className="sr-only"> BTC</span>
+              </span>
+              <span className={cx(L.date, SUB_CELL, '@min-[40rem]:font-semibold @min-[40rem]:text-text')}>
+                <span className="sr-only">, bought </span>
                 {shortDate(p.acquiredDate)}
               </span>
               <span className={cx(L.term, SUB_CELL)}>
@@ -233,55 +247,25 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
                   </span>
                 )}
               </span>
-              <span className={cx(L.btc, MAIN_CELL, 'font-semibold @min-[40rem]:font-normal')}>
-                <span className="sr-only">, </span>
-                <Amount sats={p.sats} interactive={false} alwaysBtc />
-                <span className="sr-only"> BTC</span>
-              </span>
-              <span className={cx(L.cost, SUB_CELL)}>
-                <span className="sr-only">, cost </span>
-                <PlainMoney cents={p.costCents} />
-              </span>
-              <span className={cx(L.sold, SUB_CELL)}>
-                <span className="sr-only">, sold for </span>
-                <span aria-hidden="true" className={NARROW}>
-                  sold{' '}
-                </span>
-                <PlainMoney cents={p.proceedsCents} />
-              </span>
-              <span className={cx(L.gain, MAIN_CELL, 'font-semibold', tone(p.gainCents))}>
-                <span className="sr-only">{p.gainCents < 0 ? ', loss ' : ', gain '}</span>
-                <PlainMoney cents={p.gainCents} signed />
-              </span>
+              <SaleFigures costCents={p.costCents} proceedsCents={p.proceedsCents} gainCents={p.gainCents} />
             </li>
           ))}
         </ul>
-        <div role="group" aria-label="Total of the lots used" className={cx(LOTS_ROW, 'border-t-[1.5px] border-line pb-0.5 pt-2.5 font-bold @min-[40rem]:pb-1')}>
-          <span className={cx(L.date, MAIN_CELL)}>Total</span>
-          <span className={cx(L.term, SUB_CELL, 'font-normal')}>
-            <span className="sr-only">, </span>
-            {count}
-          </span>
-          <span className={cx(L.btc, MAIN_CELL)}>
-            <span className="sr-only">, </span>
+        <div role="group" aria-label="Total of the lots used" className={cx(LOTS_ROW, 'border-t-[1.5px] border-line pb-0.5 pt-2.5 @min-[40rem]:pb-1')}>
+          <span className={cx(L.btc, MAIN_CELL, 'font-bold')}>
+            <span className="@min-[40rem]:hidden">Total · </span>
             <Amount sats={used.total.sats} interactive={false} alwaysBtc />
             <span className="sr-only"> BTC</span>
           </span>
-          <span className={cx(L.cost, SUB_CELL, 'font-normal @min-[40rem]:font-bold @min-[40rem]:text-text')}>
-            <span className="sr-only">, cost </span>
-            <PlainMoney cents={used.total.costCents} />
+          <span className={cx(L.date, SUB_CELL, '@min-[40rem]:font-bold @min-[40rem]:text-text')}>
+            <span className={WIDE}>Total</span>
+            <span className="@min-[40rem]:hidden">{count}</span>
           </span>
-          <span className={cx(L.sold, SUB_CELL, 'font-normal @min-[40rem]:font-bold @min-[40rem]:text-text')}>
-            <span className="sr-only">, sold for </span>
-            <span aria-hidden="true" className={NARROW}>
-              sold{' '}
-            </span>
-            <PlainMoney cents={used.total.proceedsCents} />
+          <span className={cx(L.term, SUB_CELL, 'hidden @min-[40rem]:block')}>
+            <span className="sr-only">, </span>
+            {count}
           </span>
-          <span className={cx(L.gain, MAIN_CELL, tone(used.total.gainCents))}>
-            <span className="sr-only">{used.total.gainCents < 0 ? ', loss ' : ', gain '}</span>
-            <PlainMoney cents={used.total.gainCents} signed />
-          </span>
+          <SaleFigures costCents={used.total.costCents} proceedsCents={used.total.proceedsCents} gainCents={used.total.gainCents} className="font-bold" />
         </div>
       </div>
     </section>
