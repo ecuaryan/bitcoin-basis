@@ -27,7 +27,9 @@ test('Holdings loads with demo data and has no accessibility violations', async 
   // 2.1 BTC in all: the demo's Easter egg.
   await expect(hero.getByText('2.1000 0000 BTC')).toBeVisible();
   // Paid and the change under it, in whole dollars that add up to the big number: $88,633 + $110,473 = $199,106.
-  await expect(hero.getByRole('definition')).toHaveText(['$88,633', 'up $110,473, 125%']);
+  // Then one Bitcoin: its average cost ($42,206.11) and the price now, in whole dollars.
+  await expect(hero.getByRole('term')).toHaveText(['Paid', 'Change', 'Average cost', 'Price now']);
+  await expect(hero.getByRole('definition')).toHaveText(['$88,633', 'up $110,473, 125%', '$42,206 per BTC', /^\$94,812/]);
   await expect(page.getByRole('heading', { name: 'Your stack, by year bought' })).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
@@ -135,7 +137,7 @@ test('Holdings without a retirement account looks as before: the hero is taxable
 
 test('the all-Bitcoin hero shows the average cost of all your Bitcoin', async ({ page }) => {
   await openDemo(page);
-  await expect(page.getByText(/Average cost of all your Bitcoin: \$[\d,]+\.\d\d per BTC/).first()).toBeVisible();
+  await expect(page.getByRole('definition').filter({ hasText: /^\$[\d,]+ per BTC$/ }).first()).toBeVisible();
 });
 
 test('Holdings runs most looked-at first; the stack by year is all your Bitcoin, retirement in its year and colour', async ({ page }) => {

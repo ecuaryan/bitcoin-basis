@@ -150,17 +150,44 @@ export function WorthPair({ shown, precision = 'cents', plain = true, align = 'e
   );
 }
 
+/** A panel's Change value: ▲ or ▼ with the dollars, the percent under it; `even`, or `—` with no price. */
+export function ChangeStack({ gainCents, percent, precision = 'cents' }: { gainCents: number | null; percent: number | null; precision?: Precision }) {
+  const { masked } = usePrefs();
+  if (gainCents === null || gainCents === 0) return <span className="text-muted">{gainCents === 0 ? 'even' : '—'}</span>;
+  const up = gainCents > 0;
+  return (
+    <>
+      <span className={cx('inline-flex items-center gap-[0.35em] whitespace-nowrap', up ? 'text-gain' : 'text-loss')}>
+        <ChangeIcon down={!up} />
+        <span>
+          <span className="sr-only">{up ? 'up ' : 'down '}</span>
+          <Money cents={Math.abs(gainCents)} precision={precision} />
+        </span>
+      </span>
+      {percent === null ? null : (
+        <span className={cx('text-xs font-semibold', up ? 'text-gain' : 'text-loss')}>
+          <span className="sr-only">, </span>
+          {percentText(percent, masked)}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** The cell styles of a summary panel, shared with the Holdings hero's panel. */
+export const PANEL = {
+  cell: 'flex min-w-0 flex-col gap-1 px-3.5 not-first:border-l not-first:border-line',
+  dt: 'text-[11px] font-medium text-muted',
+  dd: 'm-0 text-[15px] font-semibold leading-tight',
+};
+
 /**
  * The summary panel: Paid · Worth now · Change (the percent under it). `showWorth={false}` under a big number that
  * already says what it is worth.
  */
 export function WorthSummary({ shown, precision = 'cents', showWorth = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; label?: string; className?: string | undefined }) {
-  const { masked } = usePrefs();
   const { paidCents, valueCents, gainCents, percent } = shown;
-  const up = gainCents !== null && gainCents > 0;
-  const cell = 'flex min-w-0 flex-col gap-1 px-3.5 not-first:border-l not-first:border-line';
-  const dt = 'text-[11px] font-medium text-muted';
-  const dd = 'm-0 text-[15px] font-semibold leading-tight';
+  const { cell, dt, dd } = PANEL;
   return (
     <dl aria-label={label} className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', showWorth ? 'grid-cols-[1fr_1fr_1.15fr]' : 'grid-cols-[1fr_1.3fr]', className)}>
       <div className={cell}>
@@ -176,25 +203,7 @@ export function WorthSummary({ shown, precision = 'cents', showWorth = true, lab
       <div className={cell}>
         <dt className={dt}>Change</dt>
         <dd className={cx(dd, 'flex flex-col gap-1')}>
-          {gainCents === null || gainCents === 0 ? (
-            <span className="text-muted">{gainCents === 0 ? 'even' : '—'}</span>
-          ) : (
-            <>
-              <span className={cx('inline-flex items-center gap-[0.35em] whitespace-nowrap', up ? 'text-gain' : 'text-loss')}>
-                <ChangeIcon down={!up} />
-                <span>
-                  <span className="sr-only">{up ? 'up ' : 'down '}</span>
-                  <Money cents={Math.abs(gainCents)} precision={precision} />
-                </span>
-              </span>
-              {percent === null ? null : (
-                <span className={cx('text-xs font-semibold', up ? 'text-gain' : 'text-loss')}>
-                  <span className="sr-only">, </span>
-                  {percentText(percent, masked)}
-                </span>
-              )}
-            </>
-          )}
+          <ChangeStack gainCents={gainCents} percent={percent} precision={precision} />
         </dd>
       </div>
     </dl>

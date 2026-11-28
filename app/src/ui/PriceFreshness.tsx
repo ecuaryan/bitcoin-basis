@@ -32,11 +32,15 @@ function useNow(on: boolean): number {
   return now;
 }
 
-/** ` · as of 3:12 PM` after a price that is not current (muted; amber past 30 minutes), nothing otherwise. */
-export function PriceAge({ quote }: { quote: PriceQuote | null }) {
+/**
+ * ` · as of 3:12 PM` after a price that is not current (muted; amber past 30 minutes), nothing otherwise. `alone`: just
+ * `as of 3:12 PM`, on a line of its own.
+ */
+export function PriceAge({ quote, alone = false, className }: { quote: PriceQuote | null; alone?: boolean; className?: string }) {
   const now = useNow(quote?.source === 'live');
   const age = priceAge(quote, Math.max(now, quote?.fetchedAt ?? 0));
   if (age === null) return null;
+  if (alone) return <span className={cx(age.veryOld ? 'text-amber' : 'text-muted', className)}>{age.text}</span>;
   return (
     <>
       {' '}

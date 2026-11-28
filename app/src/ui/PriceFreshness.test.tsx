@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceQuote, PriceService } from '../data/price.ts';
 import { PriceProvider } from '../data/price-provider.tsx';
 import { shortWhen } from '../lib/format.ts';
-import { PriceLine } from '../screens/holdings-parts.tsx';
+import { PriceNow } from '../screens/holdings-parts.tsx';
 import { click } from '../test/render.tsx';
 import { PrefsProvider } from './prefs.tsx';
 import { priceAge } from './PriceFreshness.tsx';
@@ -40,7 +40,7 @@ async function mount(service: PriceService) {
     root?.render(
       <PrefsProvider initialHidden={false}>
         <PriceProvider service={service}>
-          <PriceLine />
+          <PriceNow />
         </PriceProvider>
       </PrefsProvider>,
     );
@@ -62,10 +62,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('PriceLine', () => {
+describe('PriceNow', () => {
   it('a current price: the price and a refresh button, no time and no warning', async () => {
     await mount(scripted([quote(T0 - MIN)]).service);
-    expect(text()).toBe('at $95,000.00');
+    expect(text()).toBe('$95,000');
     expect(button()).not.toBeNull();
     expect(spinning()).toBe(false);
   });
@@ -73,7 +73,7 @@ describe('PriceLine', () => {
   it('a price over 5 minutes old says when it is from, quietly; amber only past 30 minutes', async () => {
     const asOf = T0 - 6 * MIN;
     await mount(scripted([quote(asOf)]).service);
-    expect(text()).toBe(`at $95,000.00 · as of ${shortWhen(asOf, T0)}`);
+    expect(text()).toBe(`$95,000as of ${shortWhen(asOf, T0)}`);
     expect(document.querySelector('.text-amber')).toBeNull();
     act(() => root?.unmount());
 
@@ -89,11 +89,11 @@ describe('PriceLine', () => {
 
   it('the time appears as the price ages while you look, when refreshes keep failing', async () => {
     await mount(scripted([quote(T0)]).service);
-    expect(text()).toBe('at $95,000.00');
+    expect(text()).toBe('$95,000');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6 * MIN);
     });
-    expect(text()).toBe(`at $95,000.00 · as of ${shortWhen(T0, Date.now())}`);
+    expect(text()).toBe(`$95,000as of ${shortWhen(T0, Date.now())}`);
     expect(document.querySelector('.text-loss')).toBeNull();
   });
 
@@ -113,16 +113,28 @@ describe('PriceLine', () => {
     await mount(s.service);
     await click(button() as HTMLButtonElement);
     expect(s.calls()).toBe(2);
-    expect(text()).toBe('at $95,000.00');
+    expect(text()).toBe('$95,000');
     expect(text()).not.toMatch(/out of date|Can’t load/);
     expect(document.querySelector('.text-loss')).toBeNull();
     expect(spinning()).toBe(false);
   });
 
-  it('no price at all: the plain message with Retry, as before', async () => {
+  it('no price at all: a dash (the panel says why below it)', async () => {
     await mount(scripted([new Error('down')]).service);
-    expect(text()).toContain('Can’t load today’s Bitcoin price.');
+    expect(text()).toBe('—');
     expect(button()).toBeNull();
+  });
+
+  it('a typed-in price says it is yours', async () => {
+    await mount(scripted([quote(T0, false, 'manual')]).service);
+    expect(text()).toBe('$95,000Your price');
+    expect(button()).toBeNull();
+  });
+
+  it('the 24-hour change sits beside the refresh button', async () => {
+    await mount(scripted([{ ...quote(T0), prevDayUsdCents: 9_576_600 }]).service);
+    expect(text()).toBe('$95,000Down 0.8% in 24h');
+    expect(document.querySelector('.text-loss')).not.toBeNull();
   });
 });
 

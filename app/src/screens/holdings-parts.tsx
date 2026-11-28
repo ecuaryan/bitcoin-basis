@@ -13,10 +13,10 @@ import { Sheet } from '../ui/Sheet.tsx';
 import { useHelp, useLotHelp } from '../ui/Help.tsx';
 import { ChevronRightIcon } from '../ui/icons.tsx';
 import { usePrice } from '../data/price-provider.tsx';
-import { PriceUnavailableLine, yourPriceText } from '../ui/PriceProblem.tsx';
+import { PriceUnavailableLine } from '../ui/PriceProblem.tsx';
 import { PriceAge, PriceRefreshButton } from '../ui/PriceFreshness.tsx';
 import { sumWorth, worthNow } from '../lib/worth-now.ts';
-import { WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
+import { ChangeIcon, ChangeStack, PANEL, WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
 import { loanTagFor } from '../lib/loans-view.ts';
 import { LoanBadge } from './loans/loan-parts.tsx';
 
@@ -35,40 +35,43 @@ export function DayChange({ tenths, className }: { tenths: number; className?: s
   const text = `${(Math.abs(tenths) / 10).toFixed(1)}% in 24h`;
   if (tenths === 0) return <span className={cx('text-muted', className)}>{text}</span>;
   return (
-    <span className={cx(tenths > 0 ? 'text-gain' : 'text-loss', className)}>
-      <span aria-hidden="true">{tenths > 0 ? '▲' : '▼'} </span>
-      <span className="sr-only">{tenths > 0 ? 'Up ' : 'Down '}</span>
-      {text}
+    <span className={cx('inline-flex items-center gap-[0.35em]', tenths > 0 ? 'text-gain' : 'text-loss', className)}>
+      <ChangeIcon down={tenths < 0} />
+      <span>
+        <span className="sr-only">{tenths > 0 ? 'Up ' : 'Down '}</span>
+        {text}
+      </span>
     </span>
   );
 }
 
 /**
- * The price under the Holdings hero: `at $95,000.00`, the change over the past 24 hours, and a small refresh button. A
- * price that is not current says when it is from (`· as of 3:12 PM`); a failed refresh keeps the price it had.
+ * The price of one Bitcoin in the hero's panel: the price, when it is from if not current, and the change over the
+ * past 24 hours beside a small refresh button. `—` with no price (the panel then says why, below it); a typed-in price
+ * says it is yours. A failed refresh keeps the price it had.
  */
-export function PriceLine({ className }: { className?: string }) {
+export function PriceNow() {
   const { quote, status } = usePrice();
-  if (quote === null) {
-    return status === 'error' ? <PriceUnavailableLine className={className} /> : <span className={cx('text-muted', className)}>Getting the price…</span>;
+  if (quote === null) return <span className={status === 'error' ? undefined : 'text-[13px] font-normal text-muted'}>{status === 'error' ? '—' : 'Getting the price…'}</span>;
+  if (quote.source === 'manual') {
+    return (
+      <>
+        {formatMoney(quote.usdCents, { precision: 'dollars' })}
+        <span className="text-xs font-medium text-amber">Your price</span>
+      </>
+    );
   }
-  if (quote.source === 'manual') return <span className={cx('text-amber', className)}>{yourPriceText(quote.usdCents)}</span>;
   const tenths = dayChangeTenthsPercent(quote);
   return (
     <>
-      <span className={cx('text-muted', className)}>
-        at {formatMoney(quote.usdCents)}
-        <PriceAge quote={quote} />
-      </span>
-      {tenths === null ? (
+      {/* The market price, public: shown even with amounts hidden, as before. */}
+      {formatMoney(quote.usdCents, { precision: 'dollars' })}
+      <PriceAge quote={quote} alone className="text-xs font-medium" />
+      {/* The change and the button stay together, so the button never sits alone on a line. */}
+      <span className="inline-flex items-center gap-x-2.5 whitespace-nowrap text-xs font-medium">
+        {tenths === null ? null : <DayChange tenths={tenths} />}
         <PriceRefreshButton />
-      ) : (
-        // The change and the button wrap together, so the button never sits alone on a line.
-        <span className="inline-flex items-baseline gap-x-2.5 whitespace-nowrap">
-          <DayChange tenths={tenths} className={className} />
-          <PriceRefreshButton />
-        </span>
-      )}
+      </span>
     </>
   );
 }
@@ -511,24 +514,73 @@ export function heroShown(view: HoldingsView): ShownWorth | null {
   return shown.gainCents === null ? null : shown;
 }
 
-export function HeroSummary({ view, className }: { view: HoldingsView; className?: string }) {
-  const shown = heroShown(view);
-  if (shown === null) return null;
-  return <WorthSummary shown={shown} precision="dollars" showWorth={false} label="What you paid and how it has changed" className={className} />;
+/**
+ * What one Bitcoin cost on average: all your Bitcoin (the taxable average without retirement coins). Null while some
+ * cost is not logged (`unknown`) or with no coins.
+ */
+export function heroAverage(view: HoldingsView): { cents: number | null; unknown: boolean } {
+  const total = view.all?.total;
+  if (total === undefined) return { cents: view.averageCostCentsPerBtc, unknown: view.averageCostCentsPerBtc === null && view.totalSats > 0 };
+  if (total.unknownCostSats > 0) return { cents: null, unknown: true };
+  return { cents: total.sats > 0 ? averageCostPerBtc(total.costCents, total.sats) : null, unknown: false };
 }
 
 /**
- * `Average cost of all your Bitcoin: $43,450.12 per BTC` (taxable and retirement), under the all-Bitcoin hero, so it is
- * never mistaken for the taxable average cost below. Shown only when every coin's cost is known.
+ * The panel under the hero's big number, no sentences to read: your Bitcoin on top (Paid · Change, in whole dollars
+ * that add up to the big number), one Bitcoin below (Average cost · Price now, with its 24-hour move). With no price,
+ * the top row waits and the plain message with Retry follows the panel.
  */
-export function HeroAverageLine({ view, className }: { view: HoldingsView; className?: string }) {
-  const total = view.all?.total;
-  if (total === undefined || total.sats <= 0 || total.unknownCostSats > 0) return null;
-  const average = averageCostPerBtc(total.costCents, total.sats);
+export function HeroSummary({ view, className }: { view: HoldingsView; className?: string }) {
+  const { quote, status } = usePrice();
+  const shown = heroShown(view);
+  const average = heroAverage(view);
+  const { dt, dd } = PANEL;
+  // Four cells in one grid (a `dl` may hold only dt/dd groups). The right column has a divider; with two rows, a line
+  // between them, and the lower divider starts below that line so the two never touch.
+  const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
+  const divider = 'border-l border-line';
+  const lower = shown === null ? '' : 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
+  const lowerDivider = shown === null ? divider : 'border-l border-transparent after:absolute after:top-3 after:bottom-0 after:-left-px after:border-l after:border-line';
   return (
-    <span className={cx('text-muted', className)}>
-      Average cost of all your Bitcoin: {average === null ? <span className="font-semibold text-soft">—</span> : <Money cents={average} className="font-semibold text-soft" />} per BTC
-    </span>
+    <div className={cx('flex flex-col gap-2', className)}>
+      <dl aria-label="What you paid, how it has changed, and the price" className="m-0 grid grid-cols-[1fr_1.3fr] gap-y-3 rounded-[14px] bg-surface-2 py-3">
+        {shown === null ? null : (
+          <>
+            <div className={cell}>
+              <dt className={dt}>Paid</dt>
+              <dd className={dd}>
+                <Money cents={shown.paidCents ?? 0} precision="dollars" />
+              </dd>
+            </div>
+            <div className={cx(cell, divider)}>
+              <dt className={dt}>Change</dt>
+              <dd className={cx(dd, 'flex flex-col gap-1')}>
+                <ChangeStack gainCents={shown.gainCents} percent={shown.percent} precision="dollars" />
+              </dd>
+            </div>
+          </>
+        )}
+        <div className={cx(cell, lower, 'before:left-3.5 before:right-0')}>
+          <dt className={dt}>Average cost</dt>
+          <dd className={dd}>
+            {average.cents === null ? (
+              <span className="text-[13px] font-normal text-muted">{average.unknown ? 'Some cost not logged' : '—'}</span>
+            ) : (
+              <>
+                <Money cents={average.cents} precision="dollars" /> <span className="text-[11px] font-medium text-muted">per BTC</span>
+              </>
+            )}
+          </dd>
+        </div>
+        <div className={cx(cell, lower, lowerDivider, 'before:-left-px before:right-3.5')}>
+          <dt className={dt}>Price now</dt>
+          <dd className={cx(dd, 'flex flex-col items-start gap-1')}>
+            <PriceNow />
+          </dd>
+        </div>
+      </dl>
+      {quote === null && status === 'error' ? <PriceUnavailableLine className="text-[13px]" /> : null}
+    </div>
   );
 }
 

@@ -6,6 +6,9 @@ import { expectNoViolations, go } from './helpers.ts';
 
 /** The test build's own price endpoints answer the demo's fixed price (see test-support/fake-boot.ts). */
 const PRICE = formatMoney(DEMO_PRICE_CENTS);
+/** The hero's panel shows the price of one Bitcoin in whole dollars. */
+const PRICE_WHOLE = formatMoney(DEMO_PRICE_CENTS, { precision: 'dollars' });
+const heroOf = (page: Page) => page.getByRole('region', { name: /Bitcoin is worth/ });
 
 async function addWallet(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Add a wallet' }).first().click();
@@ -39,7 +42,7 @@ test('the test build serves a fixed price, so Holdings and Sell show real figure
   await setUp(page);
   await addWallet(page, 'Kraken');
   await logPurchase(page);
-  await expect(page.getByText(`at ${PRICE}`).first()).toBeVisible();
+  await expect(heroOf(page).getByRole('definition').last()).toContainText(PRICE_WHOLE);
   await go(page, '/what-if');
   await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText(`at ${PRICE}`);
 });
@@ -48,8 +51,8 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
   await setUp(page);
   await addWallet(page, 'Kraken');
   await logPurchase(page);
-  const hero = page.getByRole('region', { name: /Bitcoin is worth/ });
-  await expect(hero).toContainText(`at ${PRICE}`);
+  const hero = heroOf(page);
+  await expect(hero).toContainText(PRICE_WHOLE);
   await expect(hero).not.toContainText('as of');
   const refresh = hero.getByRole('button', { name: 'Refresh the price' });
   await expect(refresh).toBeVisible();
@@ -60,7 +63,7 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
   // The server fails: the price stays, with no warning.
   await priceDown(page, true);
   await refresh.click();
-  await expect(hero).toContainText(`at ${PRICE}`);
+  await expect(hero).toContainText(PRICE_WHOLE);
   await expect(page.getByText('Can’t load today’s Bitcoin price.')).toHaveCount(0);
   await expectNoViolations(page);
 
@@ -72,7 +75,7 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
     if (server) server.priceKeptAt = Date.now();
   });
   await refresh.click();
-  await expect(hero).toContainText(/at \$[\d,.]+ · as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/);
+  await expect(hero.getByRole('definition').last()).toContainText(/^\$[\d,]+\s*as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/);
   await expectNoViolations(page);
 
   // A current price again: the time goes away.
@@ -111,6 +114,7 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
   await expect(banner).toContainText('Using your price $90,000.00 per BTC. Not saved.');
   await go(page, '/');
   await expect(page.getByText('Using your price $90,000.00').first()).toBeVisible();
+  await expect(heroOf(page).getByRole('definition').last()).toHaveText('$90,000Your price');
   await expect(page.getByRole('region', { name: 'Your price' })).toBeVisible();
 
   // Stop goes back to asking; Retry picks the live price up once it answers again.
@@ -119,7 +123,7 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
   await expect(page.getByText('Can’t load today’s Bitcoin price.').first()).toBeVisible();
   await priceDown(page, false);
   await page.getByRole('button', { name: 'Retry' }).first().click();
-  await expect(page.getByText(`at ${PRICE}`).first()).toBeVisible();
+  await expect(heroOf(page)).toContainText(PRICE_WHOLE);
 });
 
 test('a price you enter is used for a purchase in dollars only if you save it, and the note says it was yours', async ({ page }) => {

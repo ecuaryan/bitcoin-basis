@@ -28,10 +28,8 @@ import { PriceChart } from '../ui/PriceChart.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
 import {
   DocumentationCard,
-  HeroAverageLine,
   HeroSummary,
   heroFigures,
-  PriceLine,
   RetirementCard,
   SplitCard,
   StackCard,
@@ -416,16 +414,9 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
         <span className="font-display text-[46px] font-semibold leading-none tracking-[-0.03em] text-accent">
           {hero.worthCents === null ? <WorthPlaceholder loading={status === 'loading'} /> : <Money cents={hero.worthCents} precision="dollars" countUp />}
         </span>
-        {/* Two lines, always: inline, a longer amount (sats, dollars, or hidden) would wrap the price line and move the page. */}
-        <div className="mt-1 flex flex-col items-start gap-0.5">
-          <span className="text-[17px] font-semibold">
-            <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2.5 inline-flex min-h-11 items-center" />
-          </span>
-          <span className="flex flex-wrap items-baseline gap-x-2.5">
-            <PriceLine className="text-[13px]" />
-          </span>
-          <HeroAverageLine view={view} className="text-[13px]" />
-        </div>
+        <span className="mt-1 text-[17px] font-semibold">
+          <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2.5 inline-flex min-h-11 items-center" />
+        </span>
         <HeroSummary view={view} className="mt-2.5" />
       </section>
 
@@ -463,14 +454,10 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
           <span className="font-display text-[64px] font-semibold leading-none tracking-[-0.03em] text-accent">
             {hero.worthCents === null ? <WorthPlaceholder loading={status === 'loading'} /> : <Money cents={hero.worthCents} precision="dollars" countUp />}
           </span>
-          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-            <span className="text-xl font-semibold">
-              <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2 inline-flex min-h-11 items-center" />
-            </span>
-            <PriceLine className="text-sm" />
-          </div>
-          <HeroAverageLine view={view} className="text-sm" />
-          <HeroSummary view={view} className="mt-2 w-[22rem] max-w-full" />
+          <span className="text-xl font-semibold">
+            <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2 inline-flex min-h-11 items-center" />
+          </span>
+          <HeroSummary view={view} className="mt-2 w-[24rem] max-w-full" />
         </section>
         <div className="flex items-center gap-2.5">
           <SyncIndicator />
