@@ -184,6 +184,25 @@ export function TaxSummary() {
           )}
         </section>
 
+        {s.rewards.length > 0 && (
+          <section>
+            <h2 className="mb-1 mt-0 text-base font-semibold">Bitcoin back on purchases (not reported as income): {m(s.rewardsCents)}</h2>
+            <p className="m-0 mb-1 text-neutral-600">Treated as a rebate that lowers the price of what was bought (Rev. Rul. 76-96; PLR 201027015; Anikeev, T.C. Memo. 2021-23). Cost basis is the value when received. No IRS guidance addresses crypto rewards: confirm with your CPA.</p>
+            <table className="w-full border-collapse">
+              <tbody>
+                {s.rewards.map((i) => (
+                  <tr key={i.entryId}>
+                    <td className={td}>{i.date}</td>
+                    <td className={td}>{i.description ?? 'Bitcoin back'}</td>
+                    <td className={td}>{wallets.get(i.wallet) ?? i.wallet}</td>
+                    <td className={`${td} text-right`}>{m(i.valueCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
         <section className="flex flex-col gap-1">
           <h2 className="m-0 text-base font-semibold">Gifts given: {s.gifts.length + s.charityGifts.length}</h2>
           <p className="m-0">

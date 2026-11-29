@@ -333,6 +333,7 @@ export function computeEffect(entry: Entry, before: LedgerState, after: LedgerSt
           gift?.dualBasis ? ["The gift was worth less than the giver's cost (dual basis). Confirm with your CPA."] : [],
         );
       }
+      if (src.type === 'rebate') return NONE('Not income', ['Bitcoin back on a purchase is treated as a discount on what you bought, as card cash back is. Its value when you got it becomes your cost for these coins.'], ['No IRS guidance covers crypto rewards yet. If the provider sends a 1099 for it, log it as income instead.']);
       if (src.type === 'inherited') return NONE('No tax now', ['Inherited coins take their value on the date of death as cost and always count as long-term.']);
       const rec = after.recoveries.find((r) => r.entryId === entry.id);
       if (rec !== undefined) {

@@ -375,3 +375,25 @@ test('the Log sheet footer button stays put across tabs and from form to review'
   expect(await y(), 'footer on review').toBe(y0);
   expect(await panelBox(), 'height on review').toBe(h0);
 });
+
+test('Bitcoin back on a purchase: not income, listed apart on Tax season, its value its cost', async ({ page }) => {
+  await demo(page);
+  await openLog(page, 'Received');
+  const d = dialog(page);
+  await d.getByRole('radio', { name: 'Cash back' }).click();
+  await expect(d).toContainText('Not income: a discount on what you bought.');
+  await d.getByLabel('Amount', { exact: true }).fill('0.0001');
+  await d.getByLabel('What you bought (optional)').fill('Coffee');
+  await axeClean(page);
+  await d.getByRole('button', { name: 'Review' }).click();
+  await expect(dialog(page)).toContainText('Not income');
+  await expect(dialog(page)).toContainText('Bitcoin back on a purchase');
+  await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await go(page, '/tax?year=2026');
+  await expect(page.getByRole('region', { name: 'Bitcoin back on purchases' })).toContainText('Coffee');
+  // Income is unchanged: the demo's promo sats only.
+  await expect(page.getByRole('region', { name: 'Income received' })).toContainText('$45.87');
+  await expect(page.getByRole('region', { name: 'Income received' })).not.toContainText('Coffee');
+  await axeClean(page);
+});

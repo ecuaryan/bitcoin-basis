@@ -102,6 +102,11 @@ export type ReceiveSource =
   | { readonly type: 'income'; readonly description?: string }
   | { readonly type: 'gift'; readonly giverCostCents?: Cents; readonly giverAcquiredAt?: IsoInstant }
   | { readonly type: 'inherited' }
+  /**
+   * Bitcoin back on a purchase (a card or app reward for buying something): a discount on what was bought, not income
+   * (Rev. Rul. 76-96; PLR 201027015; Anikeev, T.C. Memo. 2021-23). Cost is its value when received.
+   */
+  | { readonly type: 'rebate'; readonly description?: string }
   | { readonly type: 'frozen-payout'; readonly fromWallet: WalletId };
 
 export interface ReceiveEntry extends EntryBase<'receive'> {
@@ -615,6 +620,8 @@ export interface LedgerState {
   lots: Lot[];
   disposals: Disposal[];
   income: IncomeItem[];
+  /** Rewards on purchases: not income, listed for the Form 1040 question and the CPA. */
+  rewards: IncomeItem[];
   giftsReceived: GiftReceived[];
   gifts: GiftGiven[];
   charityGifts: CharityGift[];

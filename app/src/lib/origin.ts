@@ -25,6 +25,7 @@ export function describeOrigin(lot: Lot, entry: Entry | undefined, wallets: Read
     case 'receive': {
       const s = entry.source;
       if (s.type === 'income') return s.description ? `Income: ${s.description}` : 'Income';
+      if (s.type === 'rebate') return s.description ? `Bitcoin back: ${s.description}` : 'Bitcoin back on a purchase';
       if (s.type === 'gift') return 'Gift received';
       if (s.type === 'inherited') return 'Inherited';
       return `Payout from ${wallets.get(s.fromWallet)?.name ?? 'a frozen wallet'}`;

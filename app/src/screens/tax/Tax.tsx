@@ -1,4 +1,4 @@
-import { form8949Csv, incomeCsv, LOAN_INTEREST_CPA_NOTE, loanInterestByYear, yearOf, yearSummary } from '@bitcoin-basis/engine';
+import { type IncomeItem, form8949Csv, incomeCsv, LOAN_INTEREST_CPA_NOTE, loanInterestByYear, yearOf, yearSummary } from '@bitcoin-basis/engine';
 import { taxTableNotice } from '../../lib/tax-table-notice.ts';
 import { useSubmit } from '../../ui/use-submit.ts';
 import { useMemo, useState } from 'react';
@@ -29,6 +29,27 @@ import { useHelp } from '../../ui/Help.tsx';
 import { NoIncomeNote, TaxProfilePrompt } from './TaxProfilePrompt.tsx';
 import { YearResult } from './YearResult.tsx';
 import { newestFirst } from '../../lib/newest-first.ts';
+
+/** Received coins, newest first; each row opens its entry. */
+function ReceivedList({ items, fallback, onOpen }: { items: readonly IncomeItem[]; fallback: string; onOpen(entryId: string): void }) {
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {newestFirst(items, (i) => i.date).map((i) => (
+        <li key={i.entryId} className="border-t border-line-soft">
+          <button type="button" aria-haspopup="dialog" onClick={() => onOpen(i.entryId)} className="group flex min-h-11 w-full items-center justify-between gap-3 bg-transparent py-2 text-left text-sm text-text">
+            <span className="text-soft">
+              {i.description ?? fallback} · {shortDate(i.date)}
+            </span>
+            <span className="flex flex-none items-center gap-2">
+              <PlainMoney cents={i.valueCents} />
+              <ChevronRightIcon size={14} className="text-muted transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // ---- Close and unlock ---------------------------------------------------------------------
 
@@ -196,26 +217,7 @@ export function Tax() {
       ) : (
         <>
           <p className="m-0 text-xs text-muted">Counts as ordinary income, listed on Schedule 1 (Other income), at the value the day you got it. Added to your wages in tax estimates.</p>
-          <ul className="m-0 flex list-none flex-col p-0">
-            {newestFirst(summary.income, (i) => i.date).map((i) => (
-              <li key={i.entryId} className="border-t border-line-soft">
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setOpenIncome(i.entryId)}
-                  className="group flex min-h-11 w-full items-center justify-between gap-3 bg-transparent py-2 text-left text-sm text-text"
-                >
-                  <span className="text-soft">
-                    {i.description ?? 'Income'} · {shortDate(i.date)}
-                  </span>
-                  <span className="flex flex-none items-center gap-2">
-                    <PlainMoney cents={i.valueCents} />
-                    <ChevronRightIcon size={14} className="text-muted transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ReceivedList items={summary.income} fallback="Income" onOpen={setOpenIncome} />
           <Button className="self-start" onClick={() => downloadText(`income-${year}.csv`, incomeCsv(state, year))}>
             <DownloadIcon size={16} /> Income list (CSV)
           </Button>
@@ -223,6 +225,21 @@ export function Tax() {
       )}
     </Card>
   );
+
+  // Bitcoin back on purchases: not income (a discount on what was bought), listed so nothing looks missing.
+  const rewards =
+    summary.rewards.length === 0 ? null : (
+      <Card as="section" aria-label="Bitcoin back on purchases" className="flex flex-col gap-2.5 !rounded-[18px] !p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="m-0 text-[15px] font-semibold">Bitcoin back on purchases</h2>
+          <span className="text-sm font-semibold">
+            <Money cents={summary.rewardsCents} />
+          </span>
+        </div>
+        <p className="m-0 text-xs text-muted">Not income: a discount on what you bought, as card cash back is. Each one's value when you got it is your cost for those coins. If a provider sends a 1099 for one, change it to income.</p>
+        <ReceivedList items={summary.rewards} fallback="Bitcoin back" onOpen={setOpenIncome} />
+      </Card>
+    );
 
   const form1099 =
     forms.length === 0 ? null : (
@@ -405,6 +422,7 @@ export function Tax() {
           )}
           <YearResult year={year} view={view} totals={totals} />
           {income}
+          {rewards}
         </div>
         <div className="flex flex-col gap-3">
           {form1099}

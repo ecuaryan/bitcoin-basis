@@ -107,7 +107,10 @@ export function applyReceive(book: Book, e: ReceiveEntry, date: LocalDate): Prob
   const bad = newLot(book, e, w.id, lot, e.valueCents + lot.costCents);
   if (bad !== null) return bad;
   const year = yearOf(date);
-  if (src.type === 'income') book.state.income.push({ entryId: e.id, wallet: w.id, date, year, sats: e.sats, valueCents: e.valueCents, description: src.description ?? null });
+  // Income is taxed; a reward on a purchase is a discount on what was bought. Both are listed, and both cost their value.
+  if (src.type === 'income' || src.type === 'rebate') {
+    (src.type === 'income' ? book.state.income : book.state.rewards).push({ entryId: e.id, wallet: w.id, date, year, sats: e.sats, valueCents: e.valueCents, description: src.description ?? null });
+  }
   if (src.type === 'gift') {
     const dualBasis = lot.lossBasis !== null;
     book.state.giftsReceived.push({ entryId: e.id, wallet: w.id, date, year, sats: e.sats, valueCents: e.valueCents, costCents: lot.costCents, costKnown, acquiredDate: localDate(lot.acquiredAt, e.tz), dualBasis });

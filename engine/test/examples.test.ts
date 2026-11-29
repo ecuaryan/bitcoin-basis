@@ -1,6 +1,6 @@
 /** Worked examples from docs/engine-spec.md (ledger side). Numbers must match exactly. */
 import { describe, expect, test } from 'vitest';
-import { holdings } from '../src/reports.ts';
+import { holdings, yearSummary } from '../src/reports.ts';
 import { lowestTaxOrder, oldestFirst, picksFor } from '../src/picks.ts';
 import { replay } from '../src/replay.ts';
 import { canSellFrom } from '../src/sell-guard.ts';
@@ -99,6 +99,19 @@ describe('worked examples', () => {
     const state = replay([wallet('ex'), receive('P', 'ex', '2026-04-02', '0.0003', '25', { type: 'income', description: 'Card rewards' })]);
     expect(state.income).toEqual([{ entryId: 'P', wallet: 'ex', date: '2026-04-02', year: 2026, sats: 30_000, valueCents: 2500, description: 'Card rewards' }]);
     expect(state.lots[0]).toMatchObject({ id: 'P', costCents: 2500, sats: 30_000 });
+  });
+
+  test('a reward on a purchase is not income: cost is its value, listed apart, and the 1040 answer is Yes', () => {
+    const state = replay([wallet('ex'), receive('R', 'ex', '2026-04-02', '0.0001', '8', { type: 'rebate', description: 'Coffee' }), receive('Q', 'ex', '2026-05-02', '0.0001', '9', { type: 'rebate' })]);
+    expect(state.income).toEqual([]);
+    expect(state.rewards).toEqual([
+      { entryId: 'R', wallet: 'ex', date: '2026-04-02', year: 2026, sats: 10_000, valueCents: 800, description: 'Coffee' },
+      { entryId: 'Q', wallet: 'ex', date: '2026-05-02', year: 2026, sats: 10_000, valueCents: 900, description: null },
+    ]);
+    expect(state.lots[0]).toMatchObject({ id: 'R', costCents: 800, sats: 10_000 });
+    const y = yearSummary(state, 2026);
+    expect(y).toMatchObject({ incomeCents: 0, rewardsCents: 1700, digitalAssetAnswer: 'yes' });
+    expect(yearSummary(state, 2025).digitalAssetAnswer).toBe('no');
   });
 
   test('17: a buy at 23:30 Dec 31 local belongs to that tax year', () => {

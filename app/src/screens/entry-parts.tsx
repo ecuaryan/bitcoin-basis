@@ -26,7 +26,7 @@ function facts(e: Entry, name: (id: string) => string, loan: (id: string) => str
     case 'buy':
       return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Paid', e.costCents), ['Documentation', TIER_LABEL[e.tier]]];
     case 'receive':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Value that day', e.valueCents), ['Source', e.source.type]];
+      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Value that day', e.valueCents), ['Source', e.source.type === 'rebate' ? 'bitcoin back on a purchase' : e.source.type]];
     case 'move':
       return [['From', name(e.from)], ['To', name(e.to)], coins('Coins arriving', e.sats), coins('Network fee', e.feeSats), ['Lots used', countOf(e.picks.length, 'lot')]];
     case 'sell':

@@ -46,6 +46,7 @@ export function replay(entries: readonly Entry[]): LedgerState {
     lots: [],
     disposals: [],
     income: [],
+    rewards: [],
     giftsReceived: [],
     gifts: [],
     charityGifts: [],

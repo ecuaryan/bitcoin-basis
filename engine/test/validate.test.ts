@@ -18,6 +18,7 @@ const VALID: Entry[] = [
   { ...base, id: 'g2', kind: 'receive', wallet: 'w', sats: 5, valueCents: 100, source: { type: 'gift', giverCostCents: 50, giverAcquiredAt: '2020-01-01T00:00:00Z' } },
   { ...base, id: 'g3', kind: 'receive', wallet: 'w', sats: 5, valueCents: 100, source: { type: 'inherited' } },
   { ...base, id: 'g4', kind: 'receive', wallet: 'w', sats: 5, valueCents: 100, source: { type: 'frozen-payout', fromWallet: 'x' } },
+  { ...base, id: 'g5', kind: 'receive', wallet: 'w', sats: 5, valueCents: 100, source: { type: 'rebate', description: 'Coffee' } },
   { ...base, id: 'h', kind: 'move', from: 'w', to: 'v', sats: 10, feeSats: 0, feeValueCents: 0, picks },
   { ...base, id: 'i', kind: 'sell', wallet: 'w', sats: 10, proceedsCents: 5, picks, spent: true, description: 'Coffee' },
   { ...base, id: 'j', kind: 'give', wallet: 'w', sats: 10, valueCents: 5, to: 'charity', recipient: 'Church', picks },

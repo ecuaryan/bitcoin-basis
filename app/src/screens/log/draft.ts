@@ -21,7 +21,7 @@ export interface LogPreset {
   /** Moved: start with these coins (prepare a sale), then continue to the sale. */
   move?: { from: string; sats: number; lotIds: string[]; thenSell: boolean };
   /** Received from a wallet's own "log a payout" shortcut, or any other start. */
-  source?: 'income' | 'frozen-payout' | 'gift' | 'inherited';
+  source?: 'income' | 'rebate' | 'frozen-payout' | 'gift' | 'inherited';
 }
 
 export type AfterSave = { next: { kind: LogKind; preset: LogPreset } } | { giftNote: string } | null;

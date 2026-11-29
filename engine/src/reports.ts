@@ -143,10 +143,13 @@ export interface YearSummary {
   ltGainCents: Cents;
   income: IncomeItem[];
   incomeCents: Cents;
+  /** Rewards on purchases (not income; they still make the Form 1040 answer Yes, as a reward received). */
+  rewards: IncomeItem[];
+  rewardsCents: Cents;
   gifts: GiftGiven[];
   charityGifts: CharityGift[];
   lost: LostRecord[];
-  /** The Form 1040 digital-asset question: yes if any disposal, fee, gift, close-out, recovery or income. */
+  /** The Form 1040 digital-asset question: yes if any disposal, fee, gift, close-out, recovery, income or reward. */
   digitalAssetAnswer: 'yes' | 'no';
 }
 
@@ -157,13 +160,14 @@ export function yearSummary(state: LedgerState, year: number): YearSummary {
   const closeOuts = inYear(state.closeOuts);
   const recoveries = inYear(state.recoveries);
   const income = inYear(state.income);
+  const rewards = inYear(state.rewards);
   const gifts = inYear(state.gifts);
   const charityGifts = inYear(state.charityGifts);
   const termTotal = (term: 'short' | 'long'): Cents =>
     sum(disposals.map((d) => (term === 'short' ? d.stGainCents : d.ltGainCents))) +
     sum(closeOuts.map((c) => (term === 'short' ? c.stGainCents : c.ltGainCents))) +
     sum(recoveries.map((r) => (term === 'short' ? r.stGainCents : r.ltGainCents)));
-  const anyActivity = disposals.length + closeOuts.length + recoveries.length + income.length + gifts.length + charityGifts.length > 0;
+  const anyActivity = disposals.length + closeOuts.length + recoveries.length + income.length + rewards.length + gifts.length + charityGifts.length > 0;
   return {
     year,
     disposals,
@@ -173,6 +177,8 @@ export function yearSummary(state: LedgerState, year: number): YearSummary {
     ltGainCents: termTotal('long'),
     income,
     incomeCents: sum(income.map((i) => i.valueCents)),
+    rewards,
+    rewardsCents: sum(rewards.map((i) => i.valueCents)),
     gifts,
     charityGifts,
     lost: inYear(state.lost),

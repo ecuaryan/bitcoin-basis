@@ -14,11 +14,12 @@ import { focusFirstError } from './first-error.ts';
 type SourceType = ReceiveSource['type'];
 const SOURCES: { value: SourceType; label: string }[] = [
   { value: 'income', label: 'Income' },
+  { value: 'rebate', label: 'Cash back' },
   { value: 'frozen-payout', label: 'Platform payout' },
   { value: 'gift', label: 'Gift' },
   { value: 'inherited', label: 'Inherited' },
 ];
-const SOURCE_TITLE: Record<SourceType, string> = { income: 'Income', 'frozen-payout': 'Payout from a frozen platform', gift: 'Gift to you', inherited: 'Inherited' };
+const SOURCE_TITLE: Record<SourceType, string> = { income: 'Income', rebate: 'Bitcoin back on a purchase', 'frozen-payout': 'Payout from a frozen platform', gift: 'Gift to you', inherited: 'Inherited' };
 
 export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) {
   const { entries, state, nowMs, tz } = useFormEnv();
@@ -36,7 +37,7 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
   const w = state.wallets.find((x) => x.id === wallet);
 
   const es = edit?.source;
-  const [description, setDescription] = useState(es?.type === 'income' ? (es.description ?? '') : '');
+  const [description, setDescription] = useState(es?.type === 'income' || es?.type === 'rebate' ? (es.description ?? '') : '');
   const frozen = state.wallets.filter((x) => x.frozen);
   const [fromWallet, setFromWallet] = useState(es?.type === 'frozen-payout' ? es.fromWallet : (preset.payoutFrom ?? frozen[0]?.id ?? ''));
   const [giverCost, setGiverCost] = useState(es?.type === 'gift' && es.giverCostCents !== undefined ? centsText(es.giverCostCents) : '');
@@ -72,6 +73,7 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
     if (!valid || at === null || sats === null || valueCents === null || w === undefined) return;
     let src: ReceiveSource;
     if (source === 'income') src = description.trim() === '' ? { type: 'income' } : { type: 'income', description: description.trim() };
+    else if (source === 'rebate') src = description.trim() === '' ? { type: 'rebate' } : { type: 'rebate', description: description.trim() };
     else if (source === 'frozen-payout') src = { type: 'frozen-payout', fromWallet };
     else if (source === 'inherited') src = { type: 'inherited' };
     else src = { type: 'gift', ...(typeof giverCostCents === 'number' ? { giverCostCents } : {}), ...(typeof giverAt === 'string' ? { giverAcquiredAt: giverAt } : {}) };
@@ -98,7 +100,7 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
       rows.push({ label: "Giver's cost", value: typeof giverCostCents === 'number' ? <Money cents={giverCostCents} /> : 'Not known' });
       rows.push({ label: "Giver's date", value: typeof giverAt === 'string' ? longDate(giverDate) : 'Not known' });
     }
-    if (source === 'income' && description.trim() !== '') rows.push({ label: 'What for', value: description.trim() });
+    if ((source === 'income' || source === 'rebate') && description.trim() !== '') rows.push({ label: source === 'rebate' ? 'Bought' : 'What for', value: description.trim() });
     rows.push({ label: 'When', value: whenLabel(at, tz, nowMs) }, { label: 'Wallet', value: w.name });
     onReview({ title: 'Review what you received', saveLabel: 'Save', savedMessage: 'Saved.', rows, build: () => [entry] });
   }
@@ -116,6 +118,7 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
         <span className="text-xs text-muted">What kind</span>
         <Segmented<SourceType> label="What kind of receive" value={source} onChange={setSource} options={sourceOptions} />
         {source === 'frozen-payout' ? <span className="text-xs text-muted">Coins paid back by a frozen or bankrupt platform</span> : null}
+        {source === 'rebate' ? <span className="text-xs text-muted">Bitcoin back on something you bought, like Cash App Bitcoin Back or card rewards. Not income: a discount on what you bought.</span> : null}
         <button type="button" onClick={() => onSwitch('move')} className="min-h-11 self-start bg-transparent p-0 text-left text-[13px] font-semibold text-amber underline-offset-2 hover:underline">
           It came from my own other wallet. Log it as a move.
         </button>
@@ -130,12 +133,13 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
           <ValueField label="Value on the date of death" value={deathValue} price={deathPrice} error={tried ? errors.value : null} hasAmount={sats !== null && deathAt !== null} />
         </>
       ) : (
-        <ValueField label={source === 'income' ? 'Worth when you got it' : 'Worth that day'} value={value} price={price} error={tried ? errors.value : null} hasAmount={sats !== null} />
+        <ValueField label={source === 'income' || source === 'rebate' ? 'Worth when you got it' : 'Worth that day'} value={value} price={price} error={tried ? errors.value : null} hasAmount={sats !== null} />
       )}
 
       <WhenField value={when} onChange={setWhen} error={tried ? errors.when : null} />
 
-      {source === 'income' ? <TextField label="What for (optional)" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Rewards, a promo, mining" autoComplete="off" /> : null}
+      {source === 'income' ? <TextField label="What for (optional)" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="A promo, mining, interest" autoComplete="off" /> : null}
+      {source === 'rebate' ? <TextField label="What you bought (optional)" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Coffee, groceries" autoComplete="off" /> : null}
 
       {source === 'frozen-payout' ? (
         frozen.length === 0 ? (

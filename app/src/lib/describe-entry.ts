@@ -24,7 +24,7 @@ export interface EntryLine {
   feeSats: Sats | null;
 }
 
-const SOURCE_TITLE = { income: 'income', gift: 'gift', inherited: 'inherited', 'frozen-payout': 'payout from a frozen wallet' } as const;
+const SOURCE_TITLE = { income: 'income', rebate: 'bitcoin back', gift: 'gift', inherited: 'inherited', 'frozen-payout': 'payout from a frozen wallet' } as const;
 
 const SETTING_LABELS: Record<string, string> = {
   filingStatus: 'filing status',
@@ -71,9 +71,9 @@ export function describeEntry(e: Entry, wallets: ReadonlyMap<string, Wallet>, lo
       return line('+', 'Bought', w(e.wallet), { wallets: [w(e.wallet)], sats: e.sats, sign: '+', cents: e.costCents, centsLabel: 'paid' });
     case 'receive': {
       const s = e.source;
-      const extra = s.type === 'income' && s.description ? ` · ${s.description}` : '';
-      const summary = s.type === 'income' ? 'Received income' : s.type === 'gift' ? 'Received a gift' : s.type === 'inherited' ? 'Inherited' : `Payout from ${w(s.fromWallet)}`;
-      return line('↓', `Received: ${SOURCE_TITLE[s.type]}`, `${w(e.wallet)}${extra}`, { summary, wallets: [w(e.wallet)], note: s.type === 'income' ? (s.description ?? '') : s.type === 'frozen-payout' ? `From ${w(s.fromWallet)}` : '', sats: e.sats, sign: '+', cents: e.valueCents, centsLabel: 'worth' });
+      const extra = (s.type === 'income' || s.type === 'rebate') && s.description ? ` · ${s.description}` : '';
+      const summary = s.type === 'income' ? 'Received income' : s.type === 'rebate' ? 'Bitcoin back on a purchase' : s.type === 'gift' ? 'Received a gift' : s.type === 'inherited' ? 'Inherited' : `Payout from ${w(s.fromWallet)}`;
+      return line('↓', `Received: ${SOURCE_TITLE[s.type]}`, `${w(e.wallet)}${extra}`, { summary, wallets: [w(e.wallet)], note: s.type === 'income' || s.type === 'rebate' ? (s.description ?? '') : s.type === 'frozen-payout' ? `From ${w(s.fromWallet)}` : '', sats: e.sats, sign: '+', cents: e.valueCents, centsLabel: 'worth' });
     }
     case 'move':
       return line('→', 'Moved', `${w(e.from)} to ${w(e.to)}`, { summary: `Moved ${w(e.from)} to ${w(e.to)}`, wallets: [w(e.from), w(e.to)], sats: e.sats, feeSats: e.feeSats });
@@ -150,7 +150,7 @@ export function entryNoun(e: Entry): string {
     case 'retirement-buy':
       return 'purchase';
     case 'receive':
-      return e.source.type === 'income' ? 'income' : e.source.type === 'gift' ? 'gift received' : e.source.type === 'inherited' ? 'inheritance' : 'payout';
+      return e.source.type === 'income' ? 'income' : e.source.type === 'rebate' ? 'bitcoin back' : e.source.type === 'gift' ? 'gift received' : e.source.type === 'inherited' ? 'inheritance' : 'payout';
     case 'move':
       return 'move';
     case 'sell':

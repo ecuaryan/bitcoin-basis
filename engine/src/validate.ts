@@ -75,6 +75,7 @@ const isSource = taggedUnion('type', {
   income: { type: req(isString), description: opt(isString) },
   gift: { type: req(isString), giverCostCents: opt(isCents), giverAcquiredAt: opt(isInstant) },
   inherited: { type: req(isString) },
+  rebate: { type: req(isString), description: opt(isString) },
   'frozen-payout': { type: req(isString), fromWallet: req(isText) },
 });
 

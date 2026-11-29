@@ -48,6 +48,7 @@ export function answerReason(s: YearSummary): string {
   if (spent > 0) reasons.push('spent coins');
   if (fees > 0) reasons.push('paid network fees in BTC');
   if (s.income.length > 0) reasons.push('received promo or reward sats');
+  if (s.rewards.length > 0) reasons.push('got bitcoin back on purchases');
   if (s.gifts.length + s.charityGifts.length > 0) reasons.push('gave coins away');
   if (s.closeOuts.length > 0) reasons.push('closed out a frozen platform');
   if (s.recoveries.length > 0) reasons.push('got a payout from a closed platform');
