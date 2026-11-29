@@ -249,7 +249,12 @@ test('Wallets: one aligned table whose rows add up to the total and the unrealiz
   }
   expect(worth).toBe(await dollars(total, 0));
   expect(gain).toBe(await dollars(total, 1));
-  await expect(page.getByRole('region', { name: 'Your taxable figures' })).toContainText(`Unrealized gain on taxable Bitcoin`);
+  const figures = page.getByRole('region', { name: 'Your taxable figures' });
+  await expect(figures).toContainText(/Unrealized gain on\s*1\.8500\s*taxable BTC/);
+  // The same whole dollars as the Taxable row and the Wallets total: $76,313 + $99,090 = $175,403.
+  await expect(figures).toContainText('$99,090');
+  await expect(figures.getByRole('term')).toHaveText(['Paid', 'Worth now', 'Average cost', /Losses from past years/]);
+  await expect(figures.getByRole('definition')).toHaveText(['$76,313', '$175,403', /^\$41,250\s*per BTC$/, '$24,800']);
   // The BTC figures share one right edge, so the decimals line up.
   const rights = await card.locator('a > span:nth-child(3)').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
   expect(new Set(rights).size).toBe(1);

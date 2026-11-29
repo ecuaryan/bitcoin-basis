@@ -146,7 +146,18 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
         >
           <Money cents={view.netting.lossDeduction} />
         </Tile>
-        <Tile label={`Losses left for ${year + 1}`} sub="Carried forward">
+        <Tile
+          label={`Losses left for ${year + 1}`}
+          sub={
+            view.nextSavedCents === null ? (
+              'Carried forward'
+            ) : (
+              <>
+                {year + 1} uses <Money cents={view.nextSavedCents} /> from Settings
+              </>
+            )
+          }
+        >
           <Money cents={view.carryOut.st + view.carryOut.lt} />
         </Tile>
       </dl>

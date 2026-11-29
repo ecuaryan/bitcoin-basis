@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { createLocalPriceCache, createLocalSeriesCache, floorToHour, loadChartHistory, seriesPoints, seriesTimes, type ChartHistory, type PricePoint } from '../data/price-history.ts';
@@ -12,8 +12,7 @@ import { LoanNudge, LoansSection } from './loans/loan-parts.tsx';
 import { RecentPurchases } from './RecentPurchases.tsx';
 import { WalletsCard } from './WalletsTable.tsx';
 import { Percent } from './purchase-table.tsx';
-import { ChangeIcon } from '../ui/WorthLine.tsx';
-import { countOf } from '../lib/format.ts';
+import { ChangeIcon, PANEL, wholeShown } from '../ui/WorthLine.tsx';
 import { LOSSES_HELP, LOSSES_TITLE } from '../lib/losses.ts';
 import { useHelp } from '../ui/Help.tsx';
 import { AddWalletButton, AddWalletSheet } from './wallet/AddWallet.tsx';
@@ -241,21 +240,10 @@ function AverageChartCard({ view, wide }: { view: HoldingsView; wide: boolean })
   );
 }
 
-/** A figure in the taxable card: a small label, the value, and the lines under it. */
-function Figure({ label, children, sub, className }: { label: ReactNode; children: ReactNode; sub: ReactNode; className?: string }) {
-  return (
-    <div className={cx('flex min-w-0 flex-col gap-1', className)}>
-      <span className="flex items-baseline gap-1 text-xs text-muted">{label}</span>
-      <span className="text-lg font-semibold leading-snug">{children}</span>
-      <span className="flex flex-col gap-0.5 text-xs leading-snug text-muted">{sub}</span>
-    </div>
-  );
-}
-
 /**
- * What counts for tax, each figure saying exactly what it is: the unrealized gain with its math (worth − cost, in
- * cents), the taxable Bitcoin, the taxable average cost per BTC (beside the average of all your Bitcoin, so the two never
- * look like a contradiction), and losses from past years.
+ * What counts for tax, in the hero's style: the unrealized gain big (whole dollars, matching the Taxable row and the
+ * Wallets total), then one panel: Paid · Worth now over Average cost · Past losses. The short/long split of the losses
+ * is in Tax season; a stale saving says so under the panel.
  */
 function TaxableFigures({ view }: { view: HoldingsView }) {
   const gainHelp = useUnrealizedHelp();
@@ -263,16 +251,18 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
   const { today } = useLedger();
   const year = today.slice(0, 4);
   const taxable = view.split !== null;
-  const worth = view.walletsTotal.worth;
-  const gain = worth.gainCents;
+  const total = view.walletsTotal;
+  const shown = wholeShown({ costCents: total.shownCostCents, valueCents: total.shownValueCents, gainCents: total.shownGainCents, percent: total.worth.percent });
+  const gain = shown.gainCents;
   const avg = view.averageCostCentsPerBtc;
-  const allAverage = taxable ? (averageLines(view).find((l) => l.basis === 'all') ?? null) : null;
+  const { dt, dd } = PANEL;
+  const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
+  const lower = 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
   return (
-    <Card as="section" id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" className="@container flex scroll-mt-6 flex-col gap-4 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+    <Card as="section" id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" className="@container flex scroll-mt-6 flex-col gap-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <div className="flex flex-col gap-1.5">
-        <span className="flex items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
-          {gain !== null && gain < 0 ? 'Unrealized loss' : 'Unrealized gain'}
-          {taxable ? ' on taxable Bitcoin' : ''}
+        <span className="flex flex-wrap items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
+          {gain !== null && gain < 0 ? 'Unrealized loss' : 'Unrealized gain'} on <Amount sats={view.totalSats} short alwaysBtc interactive={false} /> {taxable ? 'taxable BTC' : 'BTC'}
           {gainHelp.button}
         </span>
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -282,110 +272,53 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
             ) : (
               <span className={cx('inline-flex items-center gap-2', gain < 0 ? 'text-loss' : 'text-gain')}>
                 {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
-                <Money cents={Math.abs(gain)} />
+                <Money cents={Math.abs(gain)} precision="dollars" />
               </span>
             )}
           </span>
-          <Percent worth={worth} className="text-base" />
+          <Percent worth={total.worth} className="text-base" />
         </span>
-        {worth.valueCents === null ? null : (
-          <span className="text-xs leading-normal text-muted @min-[40rem]:text-[13px]">
-            Worth{' '}
-            <span className="text-soft">
-              <Money cents={worth.valueCents} />
-            </span>{' '}
-            − cost{' '}
-            <span className="text-soft">
-              <Money cents={worth.costCents} />
-            </span>
-          </span>
-        )}
         {gainHelp.panel}
       </div>
-      <div className="grid grid-cols-2 gap-x-3.5 gap-y-4 border-t border-line pt-4 @min-[40rem]:grid-cols-3 @min-[40rem]:gap-x-6">
-        <Figure
-          label={taxable ? 'Taxable Bitcoin' : 'Your Bitcoin'}
-          sub={
-            <>
-              <span>In {countOf(view.wallets.length, 'wallet')}</span>
-              {view.all !== null ? (
-                <span>
-                  Of <Amount sats={view.all.total.sats} short showUnit interactive={false} /> in all
-                </span>
-              ) : null}
-            </>
-          }
-        >
-          <Amount sats={view.totalSats} short showUnit alwaysBtc />
-        </Figure>
-        <Figure
-          label={taxable ? 'Taxable average cost' : 'Your average cost'}
-          sub={
-            avg === null ? (
-              // No taxable Bitcoin at all is not a missing cost: just the dash.
-              view.totalSats > 0 ? <span>Some costs are not known yet</span> : null
+      <dl aria-label="What you paid, what it is worth now, the average cost and past losses" className="m-0 grid max-w-[26rem] grid-cols-2 gap-y-3 rounded-[14px] bg-surface-2 py-3">
+        <div className={cell}>
+          <dt className={dt}>Paid</dt>
+          <dd className={dd}>{shown.paidCents === null ? '—' : <Money cents={shown.paidCents} precision="dollars" />}</dd>
+        </div>
+        <div className={cx(cell, 'border-l border-line')}>
+          <dt className={dt}>Worth now</dt>
+          <dd className={dd}>{shown.valueCents === null ? '—' : <Money cents={shown.valueCents} precision="dollars" />}</dd>
+        </div>
+        <div className={cx(cell, lower, 'before:left-3.5 before:right-0')}>
+          <dt className={dt}>Average cost</dt>
+          <dd className={dd}>
+            {avg === null ? (
+              <span className="text-[13px] font-normal text-muted">{view.totalSats > 0 ? 'Some cost not logged' : '—'}</span>
             ) : (
               <>
-                <span>
-                  <Money cents={view.totalCostCents} /> ÷ <Amount sats={view.totalSats} short showUnit interactive={false} alwaysBtc />
-                </span>
-                {allAverage !== null ? (
-                  <span>
-                    All your Bitcoin: <Money cents={allAverage.centsPerBtc} /> per BTC
-                  </span>
-                ) : null}
+                <Money cents={avg} precision="dollars" /> <span className="text-[11px] font-medium text-muted">per BTC</span>
               </>
-            )
-          }
-        >
-          {avg === null ? (
-            '—'
-          ) : (
-            <>
-              <Money cents={avg} /> <span className="text-xs font-normal text-muted">per BTC</span>
-            </>
-          )}
-        </Figure>
-        <Figure
-          className="col-span-2 @min-[40rem]:col-span-1"
-          label={
-            <>
-              {LOSSES_TITLE}
-              {lossHelp.button}
-            </>
-          }
-          sub={
-            <>
-              {view.carryforwardCents > 0 ? (
-                <span>
-                  {view.carryforward.st > 0 && view.carryforward.lt > 0 ? (
-                    <>
-                      Short-term <Money cents={view.carryforward.st} /> + long-term <Money cents={view.carryforward.lt} />
-                    </>
-                  ) : view.carryforward.st > 0 ? (
-                    'All short-term'
-                  ) : (
-                    'All long-term'
-                  )}
-                </span>
-              ) : view.staleLossesFor === null ? (
-                <span>None saved for {year}</span>
-              ) : null}
-              {view.staleLossesFor === null ? null : (
-                <span className="leading-snug text-amber">
-                  Saved for {view.staleLossesFor}.{' '}
-                  <Link to="/settings#taxes" className="font-semibold text-amber underline underline-offset-2 hover:text-text">
-                    Update them for {year}
-                  </Link>
-                </span>
-              )}
-            </>
-          }
-        >
-          <Money cents={view.carryforwardCents} />
-        </Figure>
-      </div>
+            )}
+          </dd>
+        </div>
+        <div className={cx(cell, lower, 'border-l border-transparent before:-left-px before:right-3.5 after:absolute after:-left-px after:bottom-0 after:top-3 after:border-l after:border-line')}>
+          <dt className={cx(dt, 'flex items-center gap-1')}>
+            <span className="sr-only">{LOSSES_TITLE}</span>
+            <span aria-hidden="true">Past losses</span>
+            {lossHelp.button}
+          </dt>
+          <dd className={dd}>{view.carryforwardCents > 0 ? <Money cents={view.carryforwardCents} precision="dollars" /> : <span className="text-[13px] font-normal text-muted">None for {year}</span>}</dd>
+        </div>
+      </dl>
       {lossHelp.panel}
+      {view.staleLossesFor === null ? null : (
+        <p className="m-0 text-xs leading-snug text-amber">
+          Past losses are saved for {view.staleLossesFor}.{' '}
+          <Link to="/settings#taxes" className="font-semibold text-amber underline underline-offset-2 hover:text-text">
+            Update them for {year}
+          </Link>
+        </p>
+      )}
     </Card>
   );
 }

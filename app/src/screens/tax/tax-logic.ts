@@ -142,6 +142,11 @@ export interface YearTaxView {
   carriedIn: { st: Cents; lt: Cents };
   netting: Netting;
   carryOut: { st: Cents; lt: Cents };
+  /**
+   * The losses Settings hold for next year, when they differ from `carryOut` (a filed return also counts losses
+   * outside Bitcoin, or losses this year did not know of). Null when none are saved or they agree.
+   */
+  nextSavedCents: Cents | null;
   limitCents: Cents;
   tableYear: number;
   fellBack: boolean;
@@ -155,14 +160,17 @@ export interface YearTaxView {
 export function yearTaxView(state: LedgerState, settings: Settings, year: number, today: string): YearTaxView {
   const s = yearSummary(state, year);
   const carriedIn = lossesForYear(settings, year, today);
-  const r = taxForYear({ year, filingStatus: settings.filingStatus, wages: settings.wagesCents, st: s.stGainCents, lt: s.ltGainCents, carryforward: carriedIn, state: stateChoiceFromSettings(settings) });
+  const r = taxForYear({ year, filingStatus: settings.filingStatus, wages: settings.wagesCents + s.incomeCents, st: s.stGainCents, lt: s.ltGainCents, carryforward: carriedIn, state: stateChoiceFromSettings(settings) });
   const { table, fellBack } = federalTableFor(year);
+  const next = lossesForYear(settings, year + 1, today);
+  const nextSaved = next.st + next.lt;
   return {
     stCents: s.stGainCents,
     ltCents: s.ltGainCents,
     carriedIn,
     netting: r.netting,
     carryOut: r.carryforwardOut,
+    nextSavedCents: nextSaved > 0 && nextSaved !== r.carryforwardOut.st + r.carryforwardOut.lt ? nextSaved : null,
     limitCents: r.assumptions.capitalLossLimit,
     tableYear: table.year,
     fellBack,

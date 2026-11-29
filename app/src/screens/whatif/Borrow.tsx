@@ -4,6 +4,7 @@ import { NoIncomeNote } from '../tax/TaxProfilePrompt.tsx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
+import { PriceAgeLine } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { formatMoney } from '../../lib/format.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
@@ -211,6 +212,7 @@ export function Borrow() {
           </div>
           {room.kind === 'room' && room.marginCallNow ? <p className="m-0 text-[13px] font-semibold text-amber">Already past the margin call: the lender would ask you to add coins or pay some back.</p> : null}
           <Bar plan={plan} todayCents={price} />
+          <PriceAgeLine className="-mt-2 self-end" />
         </section>
         <section aria-label="Costs" className="rounded-[18px] border border-line bg-surface px-4 py-0.5">
           <dl className="m-0">

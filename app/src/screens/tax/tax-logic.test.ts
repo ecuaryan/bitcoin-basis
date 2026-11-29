@@ -61,6 +61,15 @@ describe('totalsByKind and yearTaxView', () => {
     expect(before.carriedIn).toEqual({ st: 0, lt: 0 });
     expect(now.giftExclusionCents).toBe(1_900_000);
   });
+  it('says when Settings hold different losses for next year than this year leaves', () => {
+    // The demo saves $24,800 for 2026; 2025 on its own leaves none.
+    const before = yearTaxView(state, state.settings, 2025, DEMO_TODAY);
+    expect(before.carryOut.st + before.carryOut.lt).toBe(0);
+    expect(before.nextSavedCents).toBe(state.settings.carryforwardLtCents);
+    expect(yearTaxView(state, state.settings, 2026, DEMO_TODAY).nextSavedCents).toBeNull();
+    const same = { ...state.settings, carryforwardByYear: { '2026': before.carryOut } };
+    expect(yearTaxView(state, same, 2025, DEMO_TODAY).nextSavedCents).toBeNull();
+  });
 });
 
 describe('losses from past years', () => {

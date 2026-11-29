@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
+import { PriceAge } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { formatMoney, shortDate } from '../../lib/format.ts';
 import { breakEvenWords, gaugeLeft, loanNudgeSnoozed, paymentNudge, snoozeLoanNudge } from '../../lib/loans-view.ts';
@@ -122,6 +123,7 @@ function Tile({ label, help, children, sub }: { label: string; help?: ReactNode;
 /** Price against break-even: break-even is the mark in the middle, the dot is today’s price (red below, green above). */
 function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakEven: number; masked: boolean; help?: ReactNode }) {
   const price = s.priceCents;
+  const { quote } = usePrice();
   const words = breakEvenWords(price, breakEven, masked);
   const short = breakEvenWords(price, breakEven, masked, true);
   const tone = price === null || price === breakEven ? 'text-soft' : price < breakEven ? 'text-loss' : 'text-gain';
@@ -162,6 +164,7 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
               <span className="font-semibold text-text">
                 <PlainMoney cents={price} precision="dollars" />
               </span>
+              <PriceAge quote={quote} />
             </>
           )}
         </span>

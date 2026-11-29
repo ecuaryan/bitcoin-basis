@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
+import { PriceAgeLine } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { confirmedLabel, countOf, heldLabel, shortDate } from '../../lib/format.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
@@ -89,7 +90,12 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wa
       ) : (
         <>
           <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} />} per BTC</span>
-          {worth !== null && counted ? <WorthSummary shown={shown ?? wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
+          {worth !== null && counted ? (
+            <>
+              <WorthSummary shown={shown ?? wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
+              <PriceAgeLine />
+            </>
+          ) : null}
         </>
       )}
     </section>
@@ -446,7 +452,12 @@ function RetirementBalance({ holding, worth, shown }: { holding: RetirementHoldi
       {from === 'purchases' ? (
         <>
           <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} />} per BTC</span>
-          {worth.valueCents !== null ? <WorthSummary shown={shown ?? (worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
+          {worth.valueCents !== null ? (
+            <>
+              <WorthSummary shown={shown ?? (worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
+              <PriceAgeLine />
+            </>
+          ) : null}
         </>
       ) : from === 'snapshot' && holding?.snapshot ? (
         <span className="text-[13px] text-muted">

@@ -116,6 +116,7 @@ Data files by year (federal brackets for all filing statuses, standard deduction
 - `taxForYear({ year, filingStatus, wages, st, lt, carryforward, state })` → federal (ordinary + LT + NIIT), state, total, and carryforward out by character.
 - Netting: ST and LT net within themselves; carryforward joins its own character first; then cross-net; a net loss deducts up to the limit against ordinary income (ST loss used first); the rest carries forward keeping character.
 - **Capital tax effect** = tax with the capital items − tax with none (wages only).
+- Planner wages = the wages in Settings + Bitcoin income logged that year (`TaxContext.incomeCents`), since that income is ordinary income.
 - **Incremental tax of a sale** = capital tax effect with the sale − capital tax effect without it (this is "Tax this adds" on the Sell screen, or "Tax this saves" when it is negative). For both effects the total is the exact sum rounded half-up, and federal and state split it by largest remainder (`addingParts`: each part its exact value rounded down or up), so federal + state = total to the cent. (`taxForYear` rounds each on its own; its total can differ from federal + state by a cent.)
 - Marginal rates for ranking lots.
 - State: flat rate on net capital gain included in income (net loss deduction as federal), Idaho 5.3%.

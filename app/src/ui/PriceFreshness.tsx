@@ -50,6 +50,18 @@ export function PriceAge({ quote, alone = false, className }: { quote: PriceQuot
 }
 
 /**
+ * `Price as of Nov 27, 2026, 3:12 PM` on a line of its own, under figures worked out at the live price, when that price
+ * is not current. Nothing otherwise.
+ */
+export function PriceAgeLine({ className }: { className?: string }) {
+  const { quote } = usePrice();
+  const now = useNow(quote?.source === 'live');
+  const age = priceAge(quote, Math.max(now, quote?.fetchedAt ?? 0));
+  if (age === null) return null;
+  return <span className={cx('text-xs', age.veryOld ? 'text-amber' : 'text-muted', className)}>Price {age.text}</span>;
+}
+
+/**
  * A small refresh icon beside the price: asks for the live price again now and spins while it loads. Its hit area
  * is 44px, made with padding and an equal negative margin, so the text around it does not move.
  */

@@ -77,6 +77,10 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
   await refresh.click();
   await expect(hero.getByRole('definition').last()).toContainText(/^\$[\d,]+\s*as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/);
   await expectNoViolations(page);
+  // The wallet page's worth uses the same price, so it says so too.
+  await page.getByRole('link', { name: /^Kraken/ }).click();
+  await expect(page.getByRole('region', { name: 'Balance' })).toContainText(/Price as of ([A-Z][a-z]{2} \d{1,2}, \d{4}, )?\d{1,2}:\d\d [AP]M/);
+  await page.goBack();
 
   // A current price again: the time goes away.
   await page.evaluate(() => {

@@ -189,7 +189,7 @@ export function Tax() {
         <p className="m-0 text-sm text-muted">No promo, reward or mining sats this year.</p>
       ) : (
         <>
-          <p className="m-0 text-xs text-muted">Counts as ordinary income, listed on Schedule 1 (Other income), at the value the day you got it.</p>
+          <p className="m-0 text-xs text-muted">Counts as ordinary income, listed on Schedule 1 (Other income), at the value the day you got it. Added to your wages in tax estimates.</p>
           <ul className="m-0 flex list-none flex-col p-0">
             {newestFirst(summary.income, (i) => i.date).map((i) => (
               <li key={i.entryId} className="flex items-center justify-between gap-3 border-t border-line-soft py-2 text-sm">

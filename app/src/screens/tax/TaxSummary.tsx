@@ -57,7 +57,8 @@ export function TaxSummary() {
         <section className="flex flex-col gap-1">
           <h2 className="m-0 text-base font-semibold">Assumptions used</h2>
           <p className="m-0">
-            {FILING[state.settings.filingStatus] ?? state.settings.filingStatus} · {noIncome ? 'wages and other income not entered ($0 assumed)' : `wages ${m(state.settings.wagesCents)}`} · {v.fellBack ? `${v.tableYear} tax table used (no ${year} table yet)` : `${year} tax table`}
+            {FILING[state.settings.filingStatus] ?? state.settings.filingStatus} · {noIncome ? 'wages and other income not entered ($0 assumed)' : `wages ${m(state.settings.wagesCents)}`}
+            {s.incomeCents > 0 ? ` + Bitcoin income ${m(s.incomeCents)}` : ''} · {v.fellBack ? `${v.tableYear} tax table used (no ${year} table yet)` : `${year} tax table`}
           </p>
         </section>
 
@@ -114,6 +115,13 @@ export function TaxSummary() {
                 <td className={td} />
                 <td className={`${td} text-right`}>{m(v.carryOut.st + v.carryOut.lt)}</td>
               </tr>
+              {v.nextSavedCents !== null && (
+                <tr>
+                  <td className={td}>Losses saved for {year + 1} in Settings</td>
+                  <td className={td} />
+                  <td className={`${td} text-right`}>{m(v.nextSavedCents)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>

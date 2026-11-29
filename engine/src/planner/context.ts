@@ -12,6 +12,8 @@ export interface TaxContext {
   readonly onDate: LocalDate;
   readonly filingStatus: FilingStatus;
   readonly wagesCents: Cents;
+  /** Bitcoin income logged that year (mining, rewards, interest): ordinary income on top of the wages in Settings. */
+  readonly incomeCents: Cents;
   readonly state: StateChoice;
   /** Losses from past years that apply to this year. */
   readonly carryforward: Carryforward;
@@ -28,6 +30,7 @@ export function taxContext(state: LedgerState, settings: Settings, year: number,
     onDate,
     filingStatus: settings.filingStatus,
     wagesCents: settings.wagesCents,
+    incomeCents: y.incomeCents,
     state: stateChoiceFromSettings(settings),
     carryforward: carryforwardFor(settings, year),
     ytdStCents: y.stGainCents,
@@ -40,7 +43,7 @@ export function taxInput(ctx: TaxContext, addSt: Cents, addLt: Cents): TaxInput 
   return {
     year: ctx.year,
     filingStatus: ctx.filingStatus,
-    wages: ctx.wagesCents,
+    wages: ctx.wagesCents + ctx.incomeCents,
     st: ctx.ytdStCents + addSt,
     lt: ctx.ytdLtCents + addLt,
     carryforward: ctx.carryforward,

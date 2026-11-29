@@ -7,7 +7,7 @@ import { carryforwardFor, stateChoiceFromSettings } from '../src/tax/settings.ts
 import { picksAfterMove } from '../src/picks.ts';
 import { planBorrow, planPrepareSale, planSale, taxContext, taxInput, DEFERRED_NOTE } from '../src/planner/index.ts';
 import type { Entry, LedgerState, Settings } from '../src/types.ts';
-import { buy, cents, give, noon, pick, sats, sell, testBook, TZ, wallet } from './helpers.ts';
+import { buy, cents, give, noon, pick, receive, sats, sell, testBook, TZ, wallet } from './helpers.ts';
 
 const DATE = '2026-11-15';
 const PRICE = cents('75000');
@@ -74,6 +74,17 @@ describe('sell planner: spec examples', () => {
     expect(oldestFirst.carryforwardOut).toEqual({ st: 0, lt: 0 });
     const ctx = taxContext(state, settings, 2026, DATE);
     expect(capitalTaxEffect(taxInput(ctx, oldestFirst.stGainCents, oldestFirst.ltGainCents)).total).toBe(cents('-216.25'));
+  });
+
+  test('Bitcoin income logged that year counts as other income, on top of the wages in Settings', () => {
+    const rich = { ...SETTINGS, wagesCents: cents('130000') + cents('20000') };
+    const withIncome = [...testBook(), receive('I', 'ex', '2026-06-01', '0.2', '20000', { type: 'income', description: 'Mining' })];
+    const ctx = taxContext(replay(withIncome), SETTINGS, 2026, DATE);
+    expect(ctx).toMatchObject({ wagesCents: cents('130000'), incomeCents: cents('20000') });
+    expect(taxInput(ctx, 0, cents('1000')).wages).toBe(cents('150000'));
+    // Same tax as typing the income into Settings yourself; other years are untouched.
+    expect(capitalTaxEffect(taxInput(ctx, 0, cents('50000'))).total).toBe(capitalTaxEffect(taxInput(taxContext(replay(testBook()), rich, 2026, DATE), 0, cents('50000'))).total);
+    expect(taxContext(replay(withIncome), SETTINGS, 2025, DATE).incomeCents).toBe(0);
   });
 
   test('losses from past years apply only to the year they are saved for', () => {

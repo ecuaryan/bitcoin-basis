@@ -116,7 +116,7 @@ export function SettingsView() {
             value={draft.wages}
             {...num('wages')}
             error={err('wages')}
-            {...(set.wages ? {} : { hint: 'Not set yet. Tax estimates assume $0 until you enter it; 0 is a fine answer.' })}
+            hint={set.wages ? 'Leave out Bitcoin income you log here (mining, rewards): it is added for you.' : 'Not set yet. Tax estimates assume $0 until you enter it; 0 is a fine answer. Leave out Bitcoin income you log here: it is added for you.'}
           />
         </SavedMark>
         <SavedMark show={saved('stateChoice') || (saved('stateRate') && !needsOwnRate(draft.stateChoice))}>
