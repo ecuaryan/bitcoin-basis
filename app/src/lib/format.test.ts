@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDecimal, countOf, formatDay, formatMoney, formatWhen, groupedBtc, groupedSats, maskDigits, prettyBtc, prettyDollars, satsToCents, satsToCentsRounded, sharePercents, shortBtc, wholeDollarParts, shortDate, shortWhen } from './format.ts';
+import { cleanDecimal, countOf, formatDay, formatMoney, formatWhen, groupedBtc, groupedSats, maskDigits, nearestDollar, prettyBtc, prettyDollars, satsToCents, satsToCentsRounded, sharePercents, shortBtc, wholeDollarParts, shortDate, shortWhen } from './format.ts';
 
 describe('format', () => {
   it('groups BTC in fours', () => {
@@ -91,7 +91,7 @@ describe('format', () => {
   it('says when a price is from, short', () => {
     const now = Date.parse('2026-11-20T23:00:00Z');
     expect(shortWhen(Date.parse('2026-11-20T15:12:00Z'), now, 'UTC')).toBe('3:12 PM');
-    expect(shortWhen(Date.parse('2026-11-19T15:12:00Z'), now, 'UTC')).toBe('Nov 19, 3:12 PM');
+    expect(shortWhen(Date.parse('2026-11-19T15:12:00Z'), now, 'UTC')).toBe('Nov 19, 2026, 3:12 PM');
     expect(shortWhen(Date.parse('2025-12-31T09:05:00Z'), now, 'UTC')).toBe('Dec 31, 2025, 9:05 AM');
   });
   it('cleans and prettifies typed numbers', () => {
@@ -136,8 +136,15 @@ describe('whole-dollar parts under a whole-dollar total', () => {
     // −$100.60 and −$50.70 = −$151.30: −$100 − $51 = −$151.
     expect(wholeDollarParts([-10_060, -5_070], -15_130)).toEqual([-10_000, -5_100]);
   });
-  it('keeps a part under $1 in cents and leaves null parts out', () => {
-    expect(wholeDollarParts([40, 1_000], 1_040)).toEqual([40, 1_000]);
+  it('a part under $1 is whole dollars too, so the parts still add up; under a total under $1 all keep their cents', () => {
+    // $0.40 + $10.00 = $10.40, shown $0 + $10 = $10 (not $0.40 + $10 against a $10 total).
+    expect(wholeDollarParts([40, 1_000], 1_040)).toEqual([0, 1_000]);
+    // $0.70 + $0.70 = $1.40: the dollar goes to the earlier one, $1 + $0 = $1.
+    expect(wholeDollarParts([70, 70], 140)).toEqual([100, 0]);
+    expect(wholeDollarParts([40, 50], 90)).toEqual([40, 50]);
+    // What was paid: under a total to the nearest dollar ($76,312.83 → $76,313), the dollars short go to the parts closest to their next dollar.
+    expect(wholeDollarParts([4_684_984, 2_946_299], 7_631_283, { nearest: true })).toEqual([4_685_000, 2_946_300]);
+    expect([nearestDollar(7_631_283), nearestDollar(7_631_249), nearestDollar(150), nearestDollar(-150), nearestDollar(61)]).toEqual([7_631_300, 7_631_200, 200, -200, 61]);
     expect(wholeDollarParts([10_060, null], 10_060)).toEqual([10_000, null]);
     expect(wholeDollarParts([], 0)).toEqual([]);
   });

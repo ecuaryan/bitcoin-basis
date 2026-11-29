@@ -124,8 +124,8 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
 
 /** A year's paid → worth now over its change: `$27,900 → $86,400` over `▲ $58,500 · 210%`. Plain text, inside the year's button. */
 function YearFigures({ row, wide = false }: { row: StackYear; wide?: boolean }) {
-  // Whole dollars that add up to the hero across the years (`row.shown`); paid is their difference.
-  const shown = wholeShown({ costCents: row.worth.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
+  // Whole dollars that add up to the hero across the years (`row.shown`); the change is their difference.
+  const shown = wholeShown({ costCents: row.shown.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
   return <WorthPair shown={shown} precision="dollars" align={wide ? 'center' : 'end'} className={wide ? 'w-full border-t border-line pt-2 text-[13px]' : 'text-xs'} changeClassName={wide ? 'text-xs' : 'text-[11px]'} />;
 }
 
@@ -510,7 +510,7 @@ export function heroShown(view: HoldingsView): ShownWorth | null {
   const total = view.all?.total;
   const t = view.walletsTotal;
   if (total !== undefined && total.unknownCostSats > 0) return null;
-  const shown = total !== undefined ? wholeShown(total) : wholeShown({ costCents: t.worth.costCents, valueCents: t.shownValueCents, gainCents: t.shownGainCents, percent: t.worth.percent });
+  const shown = total !== undefined ? wholeShown(total) : wholeShown({ costCents: t.shownCostCents, valueCents: t.shownValueCents, gainCents: t.shownGainCents, percent: t.worth.percent });
   return shown.gainCents === null ? null : shown;
 }
 
@@ -607,7 +607,7 @@ function SplitRowBody({ swatch, label, what, btc, worth, wide, costNote }: { swa
           </span>
         )}
       </span>
-      {/* Whole dollars that add up to the total at the top (`view.split`); paid is their difference. */}
+      {/* Whole dollars that add up to the total at the top (`view.split`); the change is their difference. */}
       <WorthPair
         shown={worth.valueCents !== null && worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth)}
         precision="dollars"

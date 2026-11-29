@@ -56,3 +56,14 @@ test('Holdings: a year of coins shows a total and per-coin up or down', async ({
   await expect(dialog.getByRole('button').filter({ hasText: NOW_LINE }).first()).toBeVisible();
   await expectNoViolations(page);
 });
+
+test('Wallet page: paid, worth now and change match its row on Holdings to the dollar', async ({ page }) => {
+  await openDemo(page);
+  // Cold storage is worth $135,581.74: its Holdings row rounds it up to $135,582 so the wallets add up to the total.
+  const row = page.getByRole('list', { name: 'Wallets, biggest first' }).getByRole('link', { name: /Cold storage/ });
+  await expect(row).toContainText('$46,850');
+  await expect(row).toContainText('$135,582');
+  await expect(row).toContainText('$88,732');
+  await go(page, '/wallet/wallet-cold');
+  await expect(page.getByRole('region', { name: 'Balance' }).getByRole('definition')).toHaveText(['$46,850', '$135,582', 'up $88,732, 189%']);
+});

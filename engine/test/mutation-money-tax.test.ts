@@ -90,10 +90,10 @@ describe('tax netting', () => {
 
 describe('tax table fallback notes', () => {
   test('before the first table: earliest is used and said so; after the last: latest', () => {
-    expect(capitalTaxEffect(io({ year: 2020, st: 5000_00 })).assumptions).toMatchObject({ tableYear: 2025, fellBack: true, notes: ['No 2020 federal table; used the earliest one (2025).'] });
+    expect(capitalTaxEffect(io({ year: 2020, st: 5000_00 })).assumptions).toMatchObject({ tableYear: 2024, fellBack: true, notes: ['No 2020 federal table; used the earliest one (2024).'] });
     expect(capitalTaxEffect(io({ year: 2035, st: 5000_00 })).assumptions).toMatchObject({ tableYear: 2027, fellBack: true, notes: ['No 2035 federal table; used the latest one (2027).'] });
-    expect(federalTableFor(2024).table.year).toBe(2025);
-    expect(federalTableFor(2025).fellBack).toBe(false);
+    expect(federalTableFor(2023).table.year).toBe(2024);
+    expect(federalTableFor(2024).fellBack).toBe(false);
     expect(federalTableFor(2028).table.year).toBe(2027);
   });
   test('statutory sources list the three Code sections', () => {

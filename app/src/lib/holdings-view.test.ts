@@ -1,6 +1,7 @@
 import { holdings, loanPurchases, loanSummary, replay, retirementPurchases, type Entry } from '@bitcoin-basis/engine';
 import { describe, expect, it } from 'vitest';
 import { buildDemoBook, DEMO_PRICE_CENTS, DEMO_TODAY } from '../demo/demo-data.ts';
+import { nearestDollar } from './format.ts';
 import { averageLines, buildHoldingsView } from './holdings-view.ts';
 import { sumWorth } from './worth-now.ts';
 
@@ -21,11 +22,22 @@ describe('Holdings: every worth is lot by lot, so the parts add up to the totals
     if (all === null) throw new Error('the demo has a retirement wallet');
     for (const r of view.stack) expect(r.worth).toEqual(sumWorth([...r.lots, ...r.retirement], DEMO_PRICE_CENTS));
     const whole = (c: number | null) => Math.trunc((c as number) / 100) * 100;
-    expect(view.stack.reduce((t, r) => t + (r.shown.valueCents as number), 0)).toBe(whole(all.total.valueCents));
-    expect(view.stack.reduce((t, r) => t + (r.shown.gainCents as number), 0)).toBe(whole(all.total.gainCents));
-    for (const r of view.stack) expect(Math.abs((r.shown.valueCents as number) - (r.worth.valueCents as number))).toBeLessThan(100);
+    const sum = (k: 'costCents' | 'valueCents' | 'gainCents') => view.stack.reduce((t, r) => t + (r.shown[k] as number), 0);
+    expect(sum('costCents')).toBe(nearestDollar(all.total.costCents));
+    expect(sum('valueCents')).toBe(whole(all.total.valueCents));
+    expect(sum('gainCents')).toBe(whole(all.total.valueCents) - nearestDollar(all.total.costCents));
+    for (const r of view.stack) {
+      expect(Math.abs(r.shown.costCents - r.worth.costCents)).toBeLessThan(100);
+      expect(Math.abs((r.shown.valueCents as number) - (r.worth.valueCents as number))).toBeLessThan(100);
+      expect(r.shown.gainCents).toBe((r.shown.valueCents as number) - r.shown.costCents);
+    }
+    // With no price: no worth or gain, and the paid column still adds up.
     const none = buildHoldingsView(state, holdings(state), null, DEMO_TODAY);
     expect(none.stack.every((r) => r.shown.valueCents === null && r.shown.gainCents === null)).toBe(true);
+    expect(none.stack.reduce((t, r) => t + r.shown.costCents, 0)).toBe(nearestDollar(all.total.costCents));
+    // Paid does not move with the price.
+    const low = buildHoldingsView(state, holdings(state), 3_000_000, DEMO_TODAY);
+    expect(low.stack.map((r) => r.shown.costCents)).toEqual(view.stack.map((r) => r.shown.costCents));
   });
 
   it('retirement is its purchases added up; taxable plus retirement is the total', () => {
@@ -42,12 +54,16 @@ describe('Holdings: every worth is lot by lot, so the parts add up to the totals
     if (all === null || split === null) throw new Error('the demo has a retirement wallet');
     const dollars = (c: number | null) => Math.trunc((c as number) / 100);
     expect(dollars(split.taxable.valueCents) + dollars(split.retirement.valueCents)).toBe(dollars(all.total.valueCents));
-    expect(dollars(split.taxable.gainCents) + dollars(split.retirement.gainCents)).toBe(dollars(all.total.gainCents));
+    expect((split.taxable.costCents + split.retirement.costCents) / 100).toBe(nearestDollar(all.total.costCents) / 100);
+    expect(dollars(split.taxable.gainCents) + dollars(split.retirement.gainCents)).toBe(dollars(all.total.valueCents) - nearestDollar(all.total.costCents) / 100);
     // $175,402.95 + $23,703.10 = $199,106.05: $175,403 + $23,703 = $199,106.
     expect([split.taxable.valueCents, split.retirement.valueCents]).toEqual([17_540_300, 2_370_300]);
+    // $76,312.83 + $12,320.00 = $88,632.83: $76,313 + $12,320 = $88,633, and the gains $99,090 + $11,383 = $110,473.
+    expect([split.taxable.costCents, split.retirement.costCents]).toEqual([7_631_300, 1_232_000]);
+    expect([split.taxable.gainCents, split.retirement.gainCents]).toEqual([9_909_000, 1_138_300]);
     expect(view.taxableGainShownCents).toBe(split.taxable.gainCents);
     // The Retirement card's one wallet shows the Retirement row's figures.
-    expect(view.retirement.map((r) => [r.shown.valueCents, r.shown.gainCents])).toEqual([[split.retirement.valueCents, split.retirement.gainCents]]);
+    expect(view.retirement.map((r) => [r.shown.costCents, r.shown.valueCents, r.shown.gainCents])).toEqual([[split.retirement.costCents, split.retirement.valueCents, split.retirement.gainCents]]);
   });
 
   it('the wallets add up: exact cents to the taxable worth and cost, whole dollars to the total row and the unrealized gain', () => {
@@ -59,9 +75,15 @@ describe('Holdings: every worth is lot by lot, so the parts add up to the totals
     expect(total.worth.valueCents).toBe(view.worthCents);
     expect(total.shownValueCents).toBe(view.split?.taxable.valueCents);
     expect(total.shownGainCents).toBe(view.taxableGainShownCents);
+    expect(total.shownCostCents).toBe(view.split?.taxable.costCents);
+    expect(counted.reduce((t, w) => t + (w.shown?.costCents as number), 0)).toBe(total.shownCostCents);
     expect(counted.reduce((t, w) => t + (w.shown?.valueCents as number), 0)).toBe(total.shownValueCents);
     expect(counted.reduce((t, w) => t + (w.shown?.gainCents as number), 0)).toBe(total.shownGainCents);
-    for (const w of counted) expect((w.shown?.valueCents as number) % 100).toBe(0);
+    for (const w of counted) {
+      expect((w.shown?.valueCents as number) % 100).toBe(0);
+      expect(w.shown?.gainCents).toBe((w.shown?.valueCents as number) - (w.shown?.costCents as number));
+      expect(Math.abs((w.shown?.costCents as number) - w.costCents)).toBeLessThan(100);
+    }
     // Frozen wallets are listed but never counted.
     expect(view.frozen.every((w) => w.worth === null && w.shown === null)).toBe(true);
   });
@@ -70,7 +92,9 @@ describe('Holdings: every worth is lot by lot, so the parts add up to the totals
     const v = buildHoldingsView(state, holdings(state), null, DEMO_TODAY);
     expect(v.walletsTotal.shownValueCents).toBeNull();
     expect(v.walletsTotal.shownGainCents).toBeNull();
-    expect(v.wallets.every((w) => w.shown === null && w.worth?.valueCents === null)).toBe(true);
+    expect(v.wallets.every((w) => w.shown?.valueCents === null && w.shown.gainCents === null && w.worth?.valueCents === null)).toBe(true);
+    // Paid still adds up to the total row: $46,849.84 + $29,462.99 = $76,312.83 shows as $46,850 + $29,463 = $76,313.
+    expect(v.wallets.reduce((t, w) => t + (w.shown?.costCents as number), 0)).toBe(v.walletsTotal.shownCostCents);
   });
 
   it('a loan’s coins are worth the same here as on the loan page', () => {

@@ -15,6 +15,12 @@ const R = [1000, 1200, 2200, 2400, 3200, 3500, 3700];
 const rows = (tops: number[], bases: number[]): Row[] => R.map((rate, i) => [i === 0 ? 0 : (tops[i - 1] as number), i === 0 ? 0 : (bases[i - 1] as number), rate]);
 
 const PUBLISHED: Record<number, Record<Exclude<TaxFilingStatus, 'qualifying-surviving-spouse'>, Row[]>> = {
+  2024: {
+    'married-joint': rows([23_200_00, 94_300_00, 201_050_00, 383_900_00, 487_450_00, 731_200_00], [2_320_00, 10_852_00, 34_337_00, 78_221_00, 111_357_00, 196_669_50]),
+    'head-of-household': rows([16_550_00, 63_100_00, 100_500_00, 191_950_00, 243_700_00, 609_350_00], [1_655_00, 7_241_00, 15_469_00, 37_417_00, 53_977_00, 181_954_50]),
+    single: rows([11_600_00, 47_150_00, 100_525_00, 191_950_00, 243_725_00, 609_350_00], [1_160_00, 5_426_00, 17_168_50, 39_110_50, 55_678_50, 183_647_25]),
+    'married-separate': rows([11_600_00, 47_150_00, 100_525_00, 191_950_00, 243_725_00, 365_600_00], [1_160_00, 5_426_00, 17_168_50, 39_110_50, 55_678_50, 98_334_75]),
+  },
   2025: {
     'married-joint': rows([23_850_00, 96_950_00, 206_700_00, 394_600_00, 501_050_00, 751_600_00], [2_385_00, 11_157_00, 35_302_00, 80_398_00, 114_462_00, 202_154_50]),
     'head-of-household': rows([17_000_00, 64_850_00, 103_350_00, 197_300_00, 250_500_00, 626_350_00], [1_700_00, 7_442_00, 15_912_00, 38_460_00, 55_484_00, 187_031_50]),
@@ -49,8 +55,8 @@ const wagesOnly = (year: number, filingStatus: TaxFilingStatus, wages: number): 
 });
 
 describe('federal tables', () => {
-  test('one table each for 2025, 2026 and 2027, each with an IRS source', () => {
-    expect(FEDERAL_TABLES.map((t) => t.year)).toEqual([2025, 2026, 2027]);
+  test('one table each for 2024 through 2027, each with an IRS source', () => {
+    expect(FEDERAL_TABLES.map((t) => t.year)).toEqual([2024, 2025, 2026, 2027]);
     for (const t of FEDERAL_TABLES) {
       expect(t.sources[0]?.url).toMatch(/^https:\/\/www\.irs\.gov\/pub\/irs-drop\/rp-\d\d-\d\d\.pdf$/);
       for (const s of TAX_FILING_STATUSES) {
@@ -70,7 +76,9 @@ describe('federal tables', () => {
   });
 
   test('standard deductions, long-term bands, gift exclusion per year', () => {
-    const [y25, y26, y27] = FEDERAL_TABLES;
+    const [y24, y25, y26, y27] = FEDERAL_TABLES;
+    expect(y24?.standardDeduction).toEqual({ 'married-joint': 29_200_00, 'qualifying-surviving-spouse': 29_200_00, 'head-of-household': 21_900_00, single: 14_600_00, 'married-separate': 14_600_00 });
+    expect(y24?.longTerm).toMatchObject({ single: { zeroTop: 47_025_00, fifteenTop: 518_900_00 }, 'married-joint': { zeroTop: 94_050_00, fifteenTop: 583_750_00 }, 'married-separate': { zeroTop: 47_025_00, fifteenTop: 291_850_00 }, 'head-of-household': { zeroTop: 63_000_00, fifteenTop: 551_350_00 } });
     expect(y25?.standardDeduction).toEqual({ 'married-joint': 31_500_00, 'qualifying-surviving-spouse': 31_500_00, 'head-of-household': 23_625_00, single: 15_750_00, 'married-separate': 15_750_00 });
     expect(y26?.standardDeduction).toEqual({ 'married-joint': 32_200_00, 'qualifying-surviving-spouse': 32_200_00, 'head-of-household': 24_150_00, single: 16_100_00, 'married-separate': 16_100_00 });
     expect(y27?.standardDeduction).toEqual({ 'married-joint': 33_200_00, 'qualifying-surviving-spouse': 33_200_00, 'head-of-household': 24_925_00, single: 16_600_00, 'married-separate': 16_600_00 });
@@ -79,6 +87,7 @@ describe('federal tables', () => {
     expect(y26?.longTerm['married-separate']).toEqual({ zeroTop: 49_450_00, fifteenTop: 306_850_00 });
     expect(y27?.longTerm['married-joint']).toEqual({ zeroTop: 102_100_00, fifteenTop: 633_600_00 });
     expect([y25?.giftAnnualExclusion, y26?.giftAnnualExclusion, y27?.giftAnnualExclusion]).toEqual([19_000_00, 19_000_00, 20_000_00]);
+    expect(y24?.giftAnnualExclusion).toBe(18_000_00);
   });
 
   test('statutory NIIT thresholds and loss limits', () => {
@@ -113,7 +122,7 @@ describe('federal tables', () => {
 
   test('property: ordinary tax equals the published schedule for any wages, year and status', () => {
     fc.assert(
-      fc.property(fc.constantFrom(2025, 2026, 2027), fc.constantFrom(...TAX_FILING_STATUSES), fc.integer({ min: 0, max: 2_000_000_00 }), (year, s, wages) => {
+      fc.property(fc.constantFrom(2024, 2025, 2026, 2027), fc.constantFrom(...TAX_FILING_STATUSES), fc.integer({ min: 0, max: 2_000_000_00 }), (year, s, wages) => {
         const t = federalTableFor(year).table;
         const taxable = Math.max(0, wages - t.standardDeduction[s]);
         const r = taxForYear(wagesOnly(year, s, wages));
@@ -128,7 +137,7 @@ describe('federal tables', () => {
   test('years after the tables use the latest; years before use the earliest', () => {
     expect(federalTableFor(2026)).toMatchObject({ fellBack: false, table: { year: 2026 } });
     expect(federalTableFor(2030)).toMatchObject({ fellBack: true, table: { year: 2027 } });
-    expect(federalTableFor(2019)).toMatchObject({ fellBack: true, table: { year: 2025 } });
+    expect(federalTableFor(2019)).toMatchObject({ fellBack: true, table: { year: 2024 } });
   });
 });
 

@@ -13,9 +13,11 @@
 - **The sell planner speaks the same way.** Each lot used in a plan reads paid → sold for, then ▲ or ▼ with the gain or loss and its percent of the cost; the Total row too. The plan cards' short- and long-term lines show ▲ or ▼ with the dollars (the label already says gain or loss). The tax figures stay as they were, and so do Tax season, For my CPA and Form 8949, where gains and losses keep their + and − signs to match the forms.
 - **The Holdings hero reads as one panel.** Under the big number and the BTC, one panel with no sentences to read: your Bitcoin on top (Paid · Change, ▲ or ▼ with the percent), one Bitcoin below (Average cost per BTC · Price now, with the 24-hour move as ▲ or ▼ and the refresh button). The "at $… ▼ …% in 24h" and "Average cost of all your Bitcoin: $… per BTC" lines are gone. A price that is not current says "as of 3:12 PM" under it; a typed-in price says "Your price"; with no price the panel shows a dash and the plain message with Retry follows it. Without retirement coins the average is the taxable one.
 - Loan card: the ≈ in "Left over after paying ≈ $…" stays with its amount, so hiding amounts no longer rewraps the line.
+- **Accuracy sweep.** Whole-dollar Paid is now what you paid, to the nearest dollar, whatever the price (it was worth minus change, so it could be off by more than a dollar and shift when the price moved); worth is still cut to the dollar and the change is the difference, so every row and total still adds up, and the Paid column adds up with no price too. A wallet page shows the same whole dollars as its row on Holdings (it could differ by $1). A price that is not from today always says its year ("as of Nov 19, 2026, 3:12 PM"). With no taxable Bitcoin, the taxable average no longer says "Some costs are not known yet".
 
 ### Added
 
+- **2024 federal tax table** (Rev. Proc. 2023-34). 2024 sales and gifts were estimated with 2025 figures; now with their own.
 - **"I bought it to give"** on the Gave tab: for the buy-then-send routine (a birthday, a holiday). Switch it on and the purchase fields (amount, wallet, total paid with fees, when, defaulting to now) sit above the gift (who it's for, an optional note). One review shows both, under Purchase and Gift, and one Save logs a purchase and, a second later, a gift of exactly that purchase's lot: all of it by default (give less under More details and the rest stays in the wallet), worth what was paid unless you change it, so the gift is never below cost by default. Each entry is its own row ("Bought", "Gave to Mom") and can be edited or removed as usual. The switch starts on when your last gift was logged this way.
 
 - **Retirement purchases**: a retirement wallet can now record purchases (date, BTC, cost with fees), edited and removed like any entry. Its page lists each purchase with its cost, worth now, gain or loss and time held, and the wallet shows its total cost, gain and average cost. A new entry kind, `retirement-buy`, kept apart from lots: it never reaches gains, Form 8949, tax estimates, the planners or loans (a property test checks this).
@@ -76,6 +78,7 @@
 
 ### Fixed (independent review)
 
+- **Holding period:** coins bought on Feb 28 the year before a leap year are long-term from March 1, not Feb 29 (the holding period starts the day after you buy; Pub. 544, Rev. Rul. 66-6).
 - **Loans:**
   - Paying a loan off in the middle of a statement cycle no longer leaves made-up interest owed.
   - Managing a loan's purchases no longer breaks a purchase that a spreadsheet import split across rows.

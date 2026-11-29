@@ -66,11 +66,17 @@ export function taxYear(at: IsoInstant, tz: string): number {
   return yearOf(localDate(at, tz));
 }
 
-/** One year after `acquired`. The anniversary of Feb 29 is Feb 28. */
+/**
+ * One year after `acquired`. The holding period starts the day after acquisition (Pub. 544), so coins bought on
+ * the last day of February are long-term from March 1 a year later (Rev. Rul. 66-6): the anniversary of Feb 29 is
+ * Feb 28, and of Feb 28 before a leap year is Feb 29.
+ */
 export function oneYearAnniversary(acquired: LocalDate): LocalDate {
-  const year = String(yearOf(acquired) + 1);
+  const next = yearOf(acquired) + 1;
+  const leap = (y: number): boolean => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   const monthDay = acquired.slice(5);
-  return `${year}-${monthDay === '02-29' ? '02-28' : monthDay}`;
+  const day = monthDay === '02-29' ? '02-28' : monthDay === '02-28' && leap(next) ? '02-29' : monthDay;
+  return `${String(next)}-${day}`;
 }
 
 /** Long-term if the disposal's local date is after the one-year anniversary of the acquisition's local date. */

@@ -1,4 +1,4 @@
-import { maskDigits } from '../lib/format.ts';
+import { maskDigits, nearestDollar } from '../lib/format.ts';
 import { cx } from '../lib/cx.ts';
 import type { WorthNow } from '../lib/worth-now.ts';
 import { Money } from './Amount.tsx';
@@ -117,16 +117,17 @@ export function shownOf(w: WorthNow): ShownWorth {
 }
 
 /**
- * Whole dollars that agree with each other: now and change cut to the dollar (as `precision="dollars"` shows them;
- * under $1 keeps its cents) and paid as their difference, so paid + change = now on the screen. With no price, paid is
- * the cost to the dollar. `valueCents`/`gainCents` may come already whole (parts that add up to a total).
+ * Whole dollars that agree with each other: now cut to the dollar (as `precision="dollars"` shows it, so it matches a
+ * big number above it), paid to the nearest dollar, and the change as their difference, so paid + change = now on the
+ * screen. Paid is what you paid, whatever the price. Under $1 keeps its cents. `costCents` and `valueCents` may come
+ * already whole (parts that add up to a total). No change with no price or no known gain.
  */
 export function wholeShown(w: { costCents: number; valueCents: number | null; gainCents: number | null; percent: number | null }): ShownWorth {
   const whole = (c: number): number => (Math.abs(c) < 100 ? c : Math.trunc(c / 100) * 100);
-  if (w.valueCents === null || w.gainCents === null) return { paidCents: whole(w.costCents), valueCents: w.valueCents === null ? null : whole(w.valueCents), gainCents: null, percent: null };
+  const paidCents = nearestDollar(w.costCents);
+  if (w.valueCents === null || w.gainCents === null) return { paidCents, valueCents: w.valueCents === null ? null : whole(w.valueCents), gainCents: null, percent: null };
   const valueCents = whole(w.valueCents);
-  const gainCents = whole(w.gainCents);
-  return { paidCents: valueCents - gainCents, valueCents, gainCents, percent: w.percent };
+  return { paidCents, valueCents, gainCents: valueCents - paidCents, percent: w.percent };
 }
 
 /**

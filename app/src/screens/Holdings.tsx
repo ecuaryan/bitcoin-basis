@@ -5,7 +5,8 @@ import { createLocalPriceCache, createLocalSeriesCache, floorToHour, loadChartHi
 import { usePrice } from '../data/price-provider.tsx';
 import { demoPriceSeries } from '../demo/demo-data.ts';
 import { cx } from '../lib/cx.ts';
-import { averageLines, buildHoldingsView, type AverageBasis, type HoldingsView } from '../lib/holdings-view.ts';
+import { averageLines, type AverageBasis, type HoldingsView } from '../lib/holdings-view.ts';
+import { useHoldingsView } from './use-holdings-view.ts';
 import { BalanceNudge } from './BalanceNudge.tsx';
 import { LoanNudge, LoansSection } from './loans/loan-parts.tsx';
 import { RecentPurchases } from './RecentPurchases.tsx';
@@ -86,13 +87,6 @@ function WorthPlaceholder({ loading }: { loading: boolean }) {
   return <span aria-label="No price right now">$—</span>;
 }
 
-function useHoldingsView(): { view: HoldingsView } {
-  const { state, holdings, today } = useLedger();
-  const { quote } = usePrice();
-  const priceCents = quote?.usdCents ?? null;
-  const view = useMemo(() => buildHoldingsView(state, holdings, priceCents, today), [state, holdings, priceCents, today]);
-  return { view };
-}
 
 const UNREALIZED_HELP = 'Unrealized: what you would gain if you sold today. No tax is due until you sell.';
 
@@ -328,7 +322,8 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
           label={taxable ? 'Taxable average cost' : 'Your average cost'}
           sub={
             avg === null ? (
-              <span>Some costs are not known yet</span>
+              // No taxable Bitcoin at all is not a missing cost: just the dash.
+              view.totalSats > 0 ? <span>Some costs are not known yet</span> : null
             ) : (
               <>
                 <span>

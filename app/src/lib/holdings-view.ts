@@ -1,5 +1,5 @@
 import { allBitcoin, averageCostPerBtc, carryforwardFor, retirementPurchases, retirementWorth, TIERS, valueOfPieces, yearOf, type AllBitcoin, type Holdings, type LedgerState, type Lot, type RetirementHolding, type RetirementPurchaseView, type Tier, type WalletType, type Worth, type WorthWithUnknown } from '@bitcoin-basis/engine';
-import { confirmedLabel, sharePercents, wholeDollarParts } from './format.ts';
+import { confirmedLabel, nearestDollar, sharePercents, wholeDollarParts } from './format.ts';
 import { staleLosses } from './losses.ts';
 import { fromParts, sumWorth, type WorthNow } from './worth-now.ts';
 import { WALLET_TYPE_LABEL } from './wallet-label.ts';
@@ -31,8 +31,18 @@ export interface StackYear {
   pieces: StackPiece[];
   /** What everything bought that year is worth now, each piece valued on its own, and its gain. */
   worth: WorthNow;
-  /** `worth`'s value and gain in whole dollars that add up to the years' total (`wholeDollarParts`); null with no price. */
-  shown: { valueCents: number | null; gainCents: number | null };
+  /**
+   * `worth`'s cost and value in whole dollars that add up to the years' totals (`wholeDollarParts`), and the gain as
+   * their difference. Value and gain are null with no price.
+   */
+  shown: Shown;
+}
+
+/** Paid and worth now in whole dollars that add up to a total shown above them; the gain is their difference. */
+export interface Shown {
+  costCents: number;
+  valueCents: number | null;
+  gainCents: number | null;
 }
 
 /** Retirement coins with no purchase dates (balance notes only): in the total, not in any year. */
@@ -58,10 +68,10 @@ export interface WalletCard {
   /** Its lots at the price, valued lot by lot (exact cents). Null for a frozen wallet (not counted). */
   worth: WorthNow | null;
   /**
-   * Worth and gain in whole dollars that add up to the Wallets total (`wholeDollarParts`), so the rows match the total
-   * and the unrealized gain. Null for a frozen wallet or before a price is known.
+   * Cost and worth in whole dollars that add up to the Wallets total (`wholeDollarParts`), the gain their difference,
+   * so the rows match the total. Null for a frozen wallet (not counted); value and gain are null before a price.
    */
-  shown: { valueCents: number; gainCents: number } | null;
+  shown: Shown | null;
 }
 
 /** A retirement wallet on Holdings. Never part of the taxable figures. */
@@ -72,7 +82,7 @@ export interface RetirementCard {
   balanceFrom: RetirementHolding['balanceFrom'];
   /** Worth and, when purchases are recorded, cost and gain. */
   worth: Worth;
-  /** `worth` in whole dollars as Held apart shows it: the wallets add up to the Retirement row under the hero. */
+  /** `worth` in whole dollars (cost and value; gain their difference): the wallets add up to the Retirement row under the hero. */
   shown: Worth;
   /** Cost and gain are known (purchases recorded). */
   costKnown: boolean;
@@ -102,13 +112,14 @@ export interface HoldingsView {
   all: AllBitcoin | null;
   /**
    * The Taxable and Retirement rows under the hero, in whole dollars that add up to the hero's (`wholeDollarParts`:
-   * worth to worth, gain to gain). Null without retirement coins.
+   * cost to cost to the nearest dollar, worth to worth toward zero; each gain is its worth − cost). Null without
+   * retirement coins.
    */
   split: { taxable: Worth; retirement: WorthWithUnknown } | null;
   /** The taxable unrealized gain as shown in whole dollars: the same figure as the Taxable row when there is one. */
   taxableGainShownCents: number | null;
   /** The counted wallets together (exact), and in whole dollars as the Wallets total row shows them. */
-  walletsTotal: { worth: WorthNow; shownValueCents: number | null; shownGainCents: number | null };
+  walletsTotal: { worth: WorthNow; shownCostCents: number; shownValueCents: number | null; shownGainCents: number | null };
   /** Losses from past years saved for this tax year. */
   carryforwardCents: number;
   /** The same, short-term and long-term. */
@@ -119,11 +130,22 @@ export interface HoldingsView {
 }
 
 
-/** The two rows under the all-Bitcoin hero, in whole dollars that add up to its worth and gain (see `wholeDollarParts`). */
+/** Dollars as shown: toward zero, under $1 with its cents (as `wholeShown`). */
+const wholeCents = (c: number): number => (Math.abs(c) < 100 ? c : Math.trunc(c / 100) * 100);
+
+/**
+ * The two rows under the all-Bitcoin hero, in whole dollars that add up to its cost and worth (see
+ * `wholeDollarParts`); each gain is its worth − cost, so the gains add up too.
+ */
 function splitShown(all: AllBitcoin): { taxable: Worth; retirement: WorthWithUnknown } {
+  const cost = wholeDollarParts([all.taxable.costCents, all.retirement.costCents], all.total.costCents, { nearest: true });
   const value = all.total.valueCents === null ? [all.taxable.valueCents, all.retirement.valueCents] : wholeDollarParts([all.taxable.valueCents, all.retirement.valueCents], all.total.valueCents);
-  const gain = all.total.gainCents === null ? [all.taxable.gainCents, all.retirement.gainCents] : wholeDollarParts([all.taxable.gainCents, all.retirement.gainCents], all.total.gainCents);
-  return { taxable: { ...all.taxable, valueCents: value[0] ?? null, gainCents: gain[0] ?? null }, retirement: { ...all.retirement, valueCents: value[1] ?? null, gainCents: gain[1] ?? null } };
+  const part = <W extends Worth>(w: W, i: number): W => {
+    const c = cost[i] as number;
+    const v = value[i] ?? null;
+    return { ...w, costCents: c, valueCents: v, gainCents: w.gainCents === null || v === null ? null : v - c };
+  };
+  return { taxable: part(all.taxable, 0), retirement: part(all.retirement, 1) };
 }
 
 /** Each tier's share of `mix` (see `sharePercents`). */
@@ -144,7 +166,7 @@ function stackOf(state: LedgerState, h: Holdings, lots: readonly Lot[], priceCen
   const rowFor = (year: number): StackYear => {
     let row = byYear.get(year);
     if (!row) {
-      row = { year, sats: 0, taxableSats: 0, retirementSats: 0, byTier: Object.fromEntries(TIERS.map((t) => [t, 0])) as Record<Tier, number>, lots: [], retirement: [], pieces: [], worth: fromParts(0, 0, null), shown: { valueCents: null, gainCents: null } };
+      row = { year, sats: 0, taxableSats: 0, retirementSats: 0, byTier: Object.fromEntries(TIERS.map((t) => [t, 0])) as Record<Tier, number>, lots: [], retirement: [], pieces: [], worth: fromParts(0, 0, null), shown: { costCents: 0, valueCents: null, gainCents: null } };
       byYear.set(year, row);
     }
     return row;
@@ -176,12 +198,13 @@ function stackOf(state: LedgerState, h: Holdings, lots: readonly Lot[], priceCen
     ].sort((a, b) => newestFirst(instant(a.kind === 'lot' ? a.lot.acquiredAt : a.purchase.at), instant(b.kind === 'lot' ? b.lot.acquiredAt : b.purchase.at)));
     row.worth = sumWorth([...row.lots, ...row.retirement], priceCents);
   }
-  if (priceCents !== null) {
-    const sum = (k: 'valueCents' | 'gainCents'): number => stack.reduce((t, r) => t + (r.worth[k] as number), 0);
-    const values = wholeDollarParts(stack.map((r) => r.worth.valueCents), sum('valueCents'));
-    const gains = wholeDollarParts(stack.map((r) => r.worth.gainCents), sum('gainCents'));
-    stack.forEach((r, i) => (r.shown = { valueCents: values[i] as number, gainCents: gains[i] as number }));
-  }
+  const costs = wholeDollarParts(stack.map((r) => r.worth.costCents), stack.reduce((t, r) => t + r.worth.costCents, 0), { nearest: true });
+  const values = priceCents === null ? null : wholeDollarParts(stack.map((r) => r.worth.valueCents), stack.reduce((t, r) => t + (r.worth.valueCents ?? 0), 0));
+  stack.forEach((r, i) => {
+    const c = costs[i] as number;
+    const v = values?.[i] ?? null;
+    r.shown = { costCents: c, valueCents: v, gainCents: v === null || r.worth.gainCents === null ? null : v - c };
+  });
   const undated = h.retirement.filter((r) => r.balanceFrom === 'snapshot' && r.sats > 0);
   const stackUndated = undated.length === 0 ? null : { sats: undated.reduce((t, r) => t + r.sats, 0), wallets: undated.map((r) => r.name) };
   return { stack, stackUndated };
@@ -223,9 +246,14 @@ export function buildHoldingsView(state: LedgerState, h: Holdings, priceCents: n
     return { id: r.wallet, name: r.name, sats: r.sats, balanceFrom: r.balanceFrom, worth: costKnown ? worth : { ...worth, gainCents: null, percent: null }, costKnown, noteDiffers: costKnown && r.snapshot !== null && !r.snapshot.matches };
   });
   // Whole dollars that add up to the Retirement row (or, without one, each wallet toward zero).
-  const values = wholeDollarParts(cards.map((c) => c.worth.valueCents), split?.retirement.valueCents ?? 0);
-  const gains = wholeDollarParts(cards.map((c) => c.worth.gainCents), split?.retirement.gainCents ?? 0);
-  const retirement: RetirementCard[] = cards.map((c, i) => ({ ...c, shown: split === null ? c.worth : { ...c.worth, valueCents: values[i] ?? null, gainCents: gains[i] ?? null } }));
+  const rCosts = wholeDollarParts(cards.map((c) => c.worth.costCents), split?.retirement.costCents ?? 0, { nearest: true });
+  const rValues = wholeDollarParts(cards.map((c) => c.worth.valueCents), split?.retirement.valueCents ?? 0);
+  const retirement: RetirementCard[] = cards.map((c, i) => {
+    if (split === null) return { ...c, shown: c.worth };
+    const cost = rCosts[i] as number;
+    const value = rValues[i] ?? null;
+    return { ...c, shown: { ...c.worth, costCents: cost, valueCents: value, gainCents: c.worth.gainCents === null || value === null ? null : value - cost } };
+  });
   // The counted wallets, biggest first, with whole dollars that add up to the total row (the taxable worth and the
   // unrealized gain as shown above).
   const counted = h.wallets
@@ -234,15 +262,16 @@ export function buildHoldingsView(state: LedgerState, h: Holdings, priceCents: n
     .sort((a, b) => b.sats - a.sats);
   const walletsWorth = fromParts(h.totalSats, h.totalCostCents, worthCents);
   const taxableGainShownCents = split === null ? (worthCents === null ? null : worthCents - h.totalCostCents) : split.taxable.gainCents;
-  const shownValueCents = worthCents === null ? null : split === null ? Math.trunc(worthCents / 100) * 100 : split.taxable.valueCents;
-  const shownGainCents = taxableGainShownCents === null ? null : split === null ? Math.trunc(taxableGainShownCents / 100) * 100 : taxableGainShownCents;
-  if (shownValueCents !== null && shownGainCents !== null) {
-    const values = wholeDollarParts(counted.map((c) => c.worth?.valueCents ?? null), shownValueCents);
-    const gains = wholeDollarParts(counted.map((c) => c.worth?.gainCents ?? null), shownGainCents);
-    counted.forEach((c, i) => {
-      c.shown = { valueCents: values[i] ?? 0, gainCents: gains[i] ?? 0 };
-    });
-  }
+  const shownCostCents = split === null ? nearestDollar(h.totalCostCents) : split.taxable.costCents;
+  const shownValueCents = worthCents === null ? null : split === null ? wholeCents(worthCents) : split.taxable.valueCents;
+  const shownGainCents = shownValueCents === null ? null : shownValueCents - shownCostCents;
+  const costs = wholeDollarParts(counted.map((c) => c.costCents), shownCostCents, { nearest: true });
+  const values = shownValueCents === null ? null : wholeDollarParts(counted.map((c) => c.worth?.valueCents ?? null), shownValueCents);
+  counted.forEach((c, i) => {
+    const cost = costs[i] as number;
+    const value = values?.[i] ?? null;
+    c.shown = { costCents: cost, valueCents: value, gainCents: value === null ? null : value - cost };
+  });
   const carryforward = carryforwardFor(state.settings, yearOf(today), yearOf(today));
   return {
     totalSats: h.totalSats,
@@ -261,7 +290,7 @@ export function buildHoldingsView(state: LedgerState, h: Holdings, priceCents: n
     all,
     split,
     taxableGainShownCents,
-    walletsTotal: { worth: walletsWorth, shownValueCents, shownGainCents },
+    walletsTotal: { worth: walletsWorth, shownCostCents, shownValueCents, shownGainCents },
     carryforwardCents: carryforward.st + carryforward.lt,
     carryforward: { st: carryforward.st, lt: carryforward.lt },
     staleLossesFor: staleLosses(state.settings, yearOf(today))?.savedFor ?? null,

@@ -42,7 +42,7 @@ If you hold your own coins, nobody sends you a tax statement, yet the IRS still 
 - **Log:** buy, receive (income, gift, inherited, payout from a frozen platform), move between wallets (with the fee), sell or spend, give, and record lost coins.
 - **Wallet by wallet:** coins are tracked per wallet, as the 2025 IRS rules ask (Rev. Proc. 2024-28). Saved lot choices: every sale remembers exactly which lots it used (a lot is Bitcoin you got at one time for one cost, usually one purchase), so adding an older purchase later never changes a past sale.
 - **Sell and Borrow planners:** compare oldest first with lowest tax (lots used, short- and long-term gain, tax this adds, losses left for next year). Borrow shows loan-to-value, margin-call and liquidation prices, and the tax a liquidation would add.
-- **Tax season:** gains, losses, income and gifts for a year, the 1040 digital-asset answer, and CSV downloads (Form 8949-style, income) for your preparer. Federal tables for 2025 to 2027; state as a flat rate, no tax, or a custom rate.
+- **Tax season:** gains, losses, income and gifts for a year, the 1040 digital-asset answer, and CSV downloads (Form 8949-style, income) for your preparer. Federal tables for 2024 to 2027; state as a flat rate, no tax, or a custom rate.
 - **Records:** entries with history (edits and deletes are new entries, nothing is overwritten), close a year, import your lots from a spreadsheet (CSV), and export everything as a spreadsheet or a full backup file.
 - **Settings** (the gear at the top, or Settings in the sidebar): taxes, security and devices, the emergency kit, and app options.
 - **Frozen or failed platform:** close-out with the loss, and later payouts as recovery gains.

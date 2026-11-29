@@ -29,7 +29,9 @@ import { checkHistory, lastConfirmed, walletEntries, walletLots } from './model.
 import { WalletMenu, type WalletMenuStart } from './WalletMenu.tsx';
 import { LotsSection } from './LotsTable.tsx';
 import { useTitle } from '../../ui/use-title.ts';
-import { WorthPair, WorthSummary, shownOf, wholeShown } from '../../ui/WorthLine.tsx';
+import { WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../../ui/WorthLine.tsx';
+import { useHoldingsView } from '../use-holdings-view.ts';
+import { walletShown } from '../WalletsTable.tsx';
 import { fromParts } from '../../lib/worth-now.ts';
 import { WALLET_TYPE_LABEL } from '../../lib/wallet-label.ts';
 
@@ -66,7 +68,7 @@ function Header({ wallet, onMenu, wide }: { wallet: Wallet; onMenu(): void; wide
 
 // ---- Balance ---------------------------------------------------------------------------
 
-function Balance({ wallet, lots, sats, costCents, avg, priceCents }: { wallet: Wallet; lots: readonly Lot[]; sats: number; costCents: number; avg: number | null; priceCents: number | null }) {
+function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wallet: Wallet; lots: readonly Lot[]; sats: number; costCents: number; avg: number | null; priceCents: number | null; shown: ShownWorth | null }) {
   // Lot by lot, so the lots listed on this page add up to it exactly.
   const worth = valueOfPieces(lots, priceCents);
   // Archived wallets still count (their coins are in your totals); only frozen wallets are left out.
@@ -87,7 +89,7 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents }: { wallet: W
       ) : (
         <>
           <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} />} per BTC</span>
-          {worth !== null && counted ? <WorthSummary shown={wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
+          {worth !== null && counted ? <WorthSummary shown={shown ?? wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
         </>
       )}
     </section>
@@ -435,7 +437,7 @@ function FrozenSections({ wallet, sats, costCents, rows, onCloseOut }: { wallet:
 // ---- Retirement wallets ----------------------------------------------------------------
 
 /** The balance a retirement wallet shows: its purchases' total (with cost and gain), else its latest balance note. */
-function RetirementBalance({ holding, worth }: { holding: RetirementHolding | undefined; worth: Worth }) {
+function RetirementBalance({ holding, worth, shown }: { holding: RetirementHolding | undefined; worth: Worth; shown: ShownWorth | null }) {
   const from = holding?.balanceFrom ?? 'none';
   return (
     <section aria-label="Balance" className="flex flex-col gap-1.5">
@@ -444,7 +446,7 @@ function RetirementBalance({ holding, worth }: { holding: RetirementHolding | un
       {from === 'purchases' ? (
         <>
           <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} />} per BTC</span>
-          {worth.valueCents !== null ? <WorthSummary shown={worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth)} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
+          {worth.valueCents !== null ? <WorthSummary shown={shown ?? (worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth))} precision="dollars" className="mt-2 max-w-[26rem]" /> : null}
         </>
       ) : from === 'snapshot' && holding?.snapshot ? (
         <span className="text-[13px] text-muted">
@@ -594,11 +596,14 @@ function RetirementDetail({ wallet, onMenu, wide }: { wallet: Wallet; onMenu(): 
   const purchases = useMemo(() => retirementPurchases(state, wallet.id, priceCents, today), [state, wallet.id, priceCents, today]);
   // Purchase by purchase, so the purchases listed on this page add up to it exactly.
   const worth = holding === undefined ? worthOf(0, 0, priceCents) : retirementWorth(state, holding, priceCents);
+  // As its row on Holdings shows it, so the whole dollars match there.
+  const card = useHoldingsView().view.retirement.find((r) => r.id === wallet.id);
+  const shown = card === undefined || card.shown.valueCents === null ? null : card.costKnown ? wholeShown(card.shown) : null;
   const log = (sats?: number) => open({ kind: 'retirement-buy', wallet: wallet.id, ...(sats === undefined ? {} : { sats }) });
   const differs = holding?.balanceFrom === 'purchases' && holding.snapshot !== null && !holding.snapshot.matches ? holding.snapshot : null;
   const left = (
     <>
-      <RetirementBalance holding={holding} worth={worth} />
+      <RetirementBalance holding={holding} worth={worth} shown={shown} />
       {differs !== null ? <NoteDiffers wallet={wallet} check={differs} onLog={(sats) => log(sats)} /> : null}
       <BalanceNote wallet={wallet} holding={holding} />
     </>
@@ -644,6 +649,8 @@ export function WalletDetail() {
   const holding = holdings.wallets.find((w) => w.wallet === id);
   const lots = useMemo(() => (id === undefined ? [] : walletLots(state, id)), [state, id]);
   const rows = useMemo(() => (id === undefined ? [] : walletEntries(entries, state, id)), [entries, state, id]);
+  // As its row on Holdings shows it (whole dollars that add up to the Wallets total), so the two always match.
+  const card = useHoldingsView().view.wallets.find((w) => w.id === id);
   useTitle(ready ? (wallet?.name ?? 'Wallet') : null);
 
   if (!ready) return <div aria-busy="true" className="min-h-[60dvh]" />;
@@ -699,7 +706,7 @@ export function WalletDetail() {
       {frozenView ? (
         <FrozenSections wallet={wallet} sats={holdingSats} costCents={costCents} rows={rows} onCloseOut={() => setCloseOut(true)} />
       ) : (
-        <Balance wallet={wallet} lots={lots} sats={holdingSats} costCents={costCents} avg={holding?.averageCostCentsPerBtc ?? null} priceCents={priceCents} />
+        <Balance wallet={wallet} lots={lots} sats={holdingSats} costCents={costCents} avg={holding?.averageCostCentsPerBtc ?? null} priceCents={priceCents} shown={card === undefined ? null : walletShown(card)} />
       )}
       {!frozenView ? <ConfirmBalance wallet={wallet} sats={holdingSats} inputRef={confirmRef} onLost={openLost} /> : null}
     </>

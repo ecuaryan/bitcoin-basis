@@ -217,8 +217,8 @@ describe('years', () => {
     expect(r.assumptions).toMatchObject({ year: 2031, tableYear: 2027, fellBack: true, standardDeduction: 33_200_00 });
     expect(r.assumptions.notes).toEqual(['No 2031 federal table; used the latest one (2027).', 'State rate is the 2026 rate.']);
     const early = taxForYear(io({ year: 2019, lt: 1_000_00 }));
-    expect(early.assumptions).toMatchObject({ year: 2019, tableYear: 2025, fellBack: true, standardDeduction: 31_500_00 });
-    expect(early.assumptions.notes[0]).toBe('No 2019 federal table; used the earliest one (2025).');
+    expect(early.assumptions).toMatchObject({ year: 2019, tableYear: 2024, fellBack: true, standardDeduction: 29_200_00 });
+    expect(early.assumptions.notes[0]).toBe('No 2019 federal table; used the earliest one (2024).');
   });
 
   test('2025 and 2027 tables are used for their own years', () => {
@@ -226,6 +226,14 @@ describe('years', () => {
     expect(r25.assumptions).toMatchObject({ tableYear: 2025, fellBack: false, standardDeduction: 31_500_00 });
     expect(r25.assumptions.notes).toEqual(['State rate is the 2026 rate.']);
     expect(taxForYear(io({ year: 2027, state: { customRate: 500 } })).assumptions.notes).toEqual([]);
+  });
+
+  test('2024 uses its own table (Rev. Proc. 2023-34): single, $100,000 wages, $50,000 long-term → $21,341', () => {
+    // Taxable $135,400 after the $14,600 deduction. Ordinary $85,400: $5,426 + 22% × $38,250 = $13,841.
+    // Long-term $50,000 sits above the $47,025 zero-rate top: 15% = $7,500.
+    const r = taxForYear(io({ year: 2024, filingStatus: 'single', wages: 100_000_00, lt: 50_000_00, state: { code: 'TX' } }));
+    expect(r.assumptions).toMatchObject({ tableYear: 2024, fellBack: false, standardDeduction: 14_600_00 });
+    expect(r.federal).toBe(21_341_00);
   });
 });
 

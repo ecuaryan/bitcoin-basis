@@ -62,18 +62,20 @@ export interface MoneyFormat {
  * Parts shown in whole dollars under a total shown in whole dollars, so the parts add up to the total exactly (largest
  * remainder). Each part starts at its whole dollars toward zero, as `formatMoney` shows it; the dollar or two they fall
  * short of the total's (toward zero) go to the parts closest to their next dollar, in the total's direction. Returns cents
- * (whole dollars) to show with `precision: 'dollars'`. A part under $1 (not $0) keeps its cents, as `formatMoney` shows
- * it. Null parts stay null and are left out.
+ * (whole dollars) to show with `precision: 'dollars'`. `nearest`: under a total cut to the nearest dollar instead (what
+ * was paid). Under a total that is itself under $1 (shown with its cents), the
+ * parts keep their cents too, so they still add up. Null parts stay null and are left out.
  */
-export function wholeDollarParts(parts: readonly (number | null)[], total: number): (number | null)[] {
+export function wholeDollarParts(parts: readonly (number | null)[], total: number, { nearest = false }: { nearest?: boolean } = {}): (number | null)[] {
   const whole = (c: number): number => Math.trunc(c / 100) * 100;
-  const out = parts.map((p) => (p === null ? null : Math.abs(p) < 100 ? p : whole(p)));
+  if (Math.abs(total) < 100) return [...parts];
+  const out = parts.map((p) => (p === null ? null : whole(p)));
   const shown = out.reduce<number>((t, p) => t + (p ?? 0), 0);
-  let left = Math.round((whole(total) - shown) / 100);
+  let left = Math.round(((nearest ? nearestDollar(total) : whole(total)) - shown) / 100);
   const step = Math.sign(left);
-  // Closest to the next dollar in the total's direction first; earlier first on a tie. Parts under $1 keep their cents.
+  // Closest to the next dollar in the total's direction first; earlier first on a tie.
   const order = parts
-    .map((p, i) => ({ i, rem: p === null || Math.abs(p) < 100 ? -1 : (step > 0 ? p - whole(p) : whole(p) - p) }))
+    .map((p, i) => ({ i, rem: p === null ? -1 : step > 0 ? p - whole(p) : whole(p) - p }))
     .filter((x) => x.rem > 0)
     .sort((a, b) => b.rem - a.rem || a.i - b.i);
   for (const { i } of order) {
@@ -82,6 +84,11 @@ export function wholeDollarParts(parts: readonly (number | null)[], total: numbe
     left -= step;
   }
   return out;
+}
+
+/** Cents to the nearest whole dollar, half away from zero; under $1 keeps its cents. */
+export function nearestDollar(c: number): number {
+  return Math.abs(c) < 100 ? c : Math.sign(c) * Math.floor(Math.abs(c) / 100 + 0.5) * 100;
 }
 
 /** Cents as dollars: `$1,234.56`, `−$1,234.56` (a real minus sign), `+$180,329`. */
@@ -199,13 +206,12 @@ export function formatWhen(at: string | number, nowMs: number, tz?: string): str
   return `${MONTHS[c.mo - 1] ?? ''} ${c.d}, ${c.y} \u00b7 ${c.time}`;
 }
 
-/** When a price is from, short: `3:12 PM` today, `Nov 19, 3:12 PM` this year, `Nov 19, 2025, 3:12 PM` before. */
+/** When a price is from, short: `3:12 PM` today, else `Nov 19, 2026, 3:12 PM` (every date with its year). */
 export function shortWhen(at: number, nowMs: number, tz?: string): string {
   const c = clockIn(at, tz);
   const n = clockIn(nowMs, tz);
   if (c.y === n.y && c.mo === n.mo && c.d === n.d) return c.time;
-  const day = `${MONTHS[c.mo - 1] ?? ''} ${c.d}`;
-  return c.y === n.y ? `${day}, ${c.time}` : `${day}, ${c.y}, ${c.time}`;
+  return `${MONTHS[c.mo - 1] ?? ''} ${c.d}, ${c.y}, ${c.time}`;
 }
 
 /** A calendar day as `Today` or `Nov 20, 2026`. */

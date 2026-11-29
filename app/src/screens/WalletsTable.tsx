@@ -33,9 +33,9 @@ function status(w: WalletCard): { text: string; amber: boolean } {
   return { text: w.confirmedLabel, amber: false };
 }
 
-/** Whole dollars that add up to the Wallets total (`w.shown`), paid as their difference; cost alone before a price. */
-function walletShown(w: WalletCard): ShownWorth {
-  return wholeShown({ costCents: w.costCents, valueCents: w.shown?.valueCents ?? null, gainCents: w.shown?.gainCents ?? null, percent: w.worth?.percent ?? null });
+/** Whole dollars that add up to the Wallets total (`w.shown`), the change their difference; cost alone before a price. */
+export function walletShown(w: WalletCard): ShownWorth {
+  return wholeShown({ costCents: w.shown?.costCents ?? w.costCents, valueCents: w.shown?.valueCents ?? null, gainCents: w.shown?.gainCents ?? null, percent: w.worth?.percent ?? null });
 }
 
 function WalletLine({ w }: { w: WalletCard }) {
@@ -90,7 +90,7 @@ export function WalletsCard({ view }: { view: HoldingsView }) {
               </span>
             </span>
             <WorthPair
-              shown={wholeShown({ costCents: total.worth.costCents, valueCents: total.shownValueCents, gainCents: total.shownGainCents, percent: total.worth.percent })}
+              shown={wholeShown({ costCents: total.shownCostCents, valueCents: total.shownValueCents, gainCents: total.shownGainCents, percent: total.worth.percent })}
               precision="dollars"
               className={cx(C.figures, 'font-semibold')}
               changeClassName="text-xs"

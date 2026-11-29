@@ -39,6 +39,13 @@ describe('holding period and local-date edges', () => {
     expect(isLongTerm('2025-01-15', '2026-01-16')).toBe(true);
     expect(isLongTerm('2024-02-29', '2025-02-28')).toBe(false);
     expect(isLongTerm('2024-02-29', '2025-03-01')).toBe(true);
+    // Bought on Feb 28 before a leap year: the holding period starts Mar 1, so Feb 29 is still short-term.
+    expect(isLongTerm('2023-02-28', '2024-02-29')).toBe(false);
+    expect(isLongTerm('2023-02-28', '2024-03-01')).toBe(true);
+    expect(isLongTerm('2024-02-28', '2025-03-01')).toBe(true);
+    expect(isLongTerm('2024-02-28', '2025-02-28')).toBe(false);
+    expect(isLongTerm('2099-02-28', '2100-03-01')).toBe(true);
+    expect(isLongTerm('2399-02-28', '2400-02-29')).toBe(false);
     expect(isLongTerm('2023-03-01', '2024-03-01')).toBe(false);
   });
   test('23:30 Dec 31 in Boise is the old year; Kiritimati (UTC+14) and Pago Pago (UTC−11) edges', () => {

@@ -17,7 +17,7 @@ Not tax advice. Estimates are labeled as estimates.
 
 - `at` is an ISO-8601 UTC instant. Each entry also stores `tz` (IANA name, default `America/Boise`).
 - The **local date** (`YYYY-MM-DD` in `tz`, via `Intl.DateTimeFormat`) decides the tax year and the holding period.
-- **Long-term** if the disposal's local date is after the one-year anniversary of the acquisition's local date. Anniversary of Feb 29 is Feb 28.
+- **Long-term** if the disposal's local date is after the one-year anniversary of the acquisition's local date. Anniversary of Feb 29 is Feb 28, and of Feb 28 before a leap year is Feb 29: the holding period starts the day after acquisition, so coins bought on the last day of February are long-term from March 1 a year later (Pub. 544, Rev. Rul. 66-6).
   - Bought 2025-01-15 → sold 2026-01-15 is short-term; 2026-01-16 is long-term.
   - Bought 2024-02-29 → sold 2025-02-28 short-term; 2025-03-01 long-term.
 - A buy at 23:30 local on Dec 31 belongs to that tax year even though it is Jan 1 in UTC.

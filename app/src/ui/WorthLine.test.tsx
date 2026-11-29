@@ -92,8 +92,19 @@ describe('wholeShown', () => {
     expect(s).toEqual({ paidCents: 72_000, valueCents: 100_000, gainCents: 28_000, percent: 39 });
     expect((s.paidCents as number) + (s.gainCents as number)).toBe(s.valueCents);
   });
-  it('cuts a loss toward zero, and keeps cents under $1', () => {
-    expect(wholeShown({ costCents: 104_050, valueCents: 100_099, gainCents: -3_951, percent: -4 })).toEqual({ paidCents: 103_900, valueCents: 100_000, gainCents: -3_900, percent: -4 });
+  it('paid is what you paid to the nearest dollar, whatever the price; now is cut to the dollar; change is the difference', () => {
+    for (const valueCents of [3_000_000, 9_481_240, 17_540_295]) {
+      const s = wholeShown({ costCents: 7_631_283, valueCents, gainCents: valueCents - 7_631_283, percent: null });
+      expect(s.paidCents).toBe(7_631_300);
+      expect(s.valueCents).toBe(Math.trunc(valueCents / 100) * 100);
+      expect((s.paidCents as number) + (s.gainCents as number)).toBe(s.valueCents);
+      expect(Math.abs((s.gainCents as number) - (valueCents - 7_631_283))).toBeLessThan(150);
+    }
+    // The demo's taxable coins: worth $175,402.95 − cost $76,312.83 = $99,090.12, shown $76,313 + $99,090 = $175,403 (as split).
+    expect(wholeShown({ costCents: 7_631_283, valueCents: 17_540_300, gainCents: 9_909_012, percent: 130 })).toMatchObject({ paidCents: 7_631_300, gainCents: 9_909_000 });
+  });
+  it('on a loss too, and keeps cents under $1', () => {
+    expect(wholeShown({ costCents: 104_020, valueCents: 100_099, gainCents: -3_921, percent: -4 })).toEqual({ paidCents: 104_000, valueCents: 100_000, gainCents: -4_000, percent: -4 });
     expect(wholeShown({ costCents: 0, valueCents: 61, gainCents: 61, percent: null })).toEqual({ paidCents: 0, valueCents: 61, gainCents: 61, percent: null });
   });
   it('with no price: the cost to the dollar, and nothing else', () => {
