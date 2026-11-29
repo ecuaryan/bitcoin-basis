@@ -17,7 +17,10 @@ import { PageHeader } from '../../ui/PageHeader.tsx';
 import { Sheet } from '../../ui/Sheet.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { entryInstant, newIdGenerator } from '../../ui/new-entry.ts';
-import { LockIcon } from '../../ui/icons.tsx';
+import { ChevronRightIcon, LockIcon } from '../../ui/icons.tsx';
+import { PlainMoney } from '../../ui/plain-money.tsx';
+import { buildItems } from '../../lib/entry-list.ts';
+import { EntrySheet } from '../entry-parts.tsx';
 import { answerReason, CHARITY_RULE, charityRows, defaultTaxYear, TERM_WORDS, FEE_SALE_HELP, feeOnlyYes, flagsForYear, form1099Rows, nextYearLosses, overExclusion, totalsByKind, yearIsOver, yearsAvailable, yearTaxView } from './tax-logic.ts';
 import { LOSSES_CHECK, staleLosses } from '../../lib/losses.ts';
 import { useWriter } from '../../ui/use-writer.ts';
@@ -139,6 +142,9 @@ export function Tax() {
   const asked = Number(params.get('year'));
   const year = years.includes(asked) ? asked : defaultTaxYear(years, today);
   const [sheet, setSheet] = useState<'close' | 'unlock' | null>(null);
+  // An income row opens its entry, to edit it (say, a gift logged as income) or remove it.
+  const [openIncome, setOpenIncome] = useState<string | null>(null);
+  const incomeItem = useMemo(() => (openIncome === null ? null : (buildItems(entries).find((i) => i.current.id === openIncome) ?? null)), [entries, openIncome]);
   useTitle('Tax season');
 
   const summary = useMemo(() => yearSummary(state, year), [state, year]);
@@ -192,11 +198,21 @@ export function Tax() {
           <p className="m-0 text-xs text-muted">Counts as ordinary income, listed on Schedule 1 (Other income), at the value the day you got it. Added to your wages in tax estimates.</p>
           <ul className="m-0 flex list-none flex-col p-0">
             {newestFirst(summary.income, (i) => i.date).map((i) => (
-              <li key={i.entryId} className="flex items-center justify-between gap-3 border-t border-line-soft py-2 text-sm">
-                <span className="text-soft">
-                  {i.description ?? 'Income'} · {shortDate(i.date)}
-                </span>
-                <Money cents={i.valueCents} />
+              <li key={i.entryId} className="border-t border-line-soft">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpenIncome(i.entryId)}
+                  className="group flex min-h-11 w-full items-center justify-between gap-3 bg-transparent py-2 text-left text-sm text-text"
+                >
+                  <span className="text-soft">
+                    {i.description ?? 'Income'} · {shortDate(i.date)}
+                  </span>
+                  <span className="flex flex-none items-center gap-2">
+                    <PlainMoney cents={i.valueCents} />
+                    <ChevronRightIcon size={14} className="text-muted transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
@@ -402,6 +418,7 @@ export function Tax() {
       </div>
       {sheet === 'close' && <CloseYearSheet year={year} onClose={() => setSheet(null)} />}
       {sheet === 'unlock' && <UnlockYearSheet year={year} onClose={() => setSheet(null)} />}
+      {incomeItem ? <EntrySheet run={{ item: incomeItem, count: 1, items: [incomeItem], net: null }} state={state} today={today} onClose={() => setOpenIncome(null)} /> : null}
     </div>
   );
 }

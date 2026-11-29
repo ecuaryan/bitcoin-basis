@@ -80,3 +80,15 @@ test('Tax season: the year’s result shows exactly the engine’s netting, in w
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
   expect(await result.innerText()).not.toMatch(/\$\d/);
 });
+
+test('Tax season: an income row opens its entry, so a gift logged as income can be changed', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/tax?year=2026');
+  const income = page.getByRole('region', { name: 'Income received' });
+  await income.getByRole('button', { name: /Promo sats/ }).click();
+  const sheet = page.getByRole('dialog', { name: /Received: income/ });
+  await expect(sheet).toContainText('$45.87');
+  await sheet.getByRole('button', { name: 'Edit income' }).click();
+  await expect(page.getByRole('dialog').last()).toContainText('Gift');
+  await expectNoViolations(page);
+});
