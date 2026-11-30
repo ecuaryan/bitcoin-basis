@@ -8,7 +8,10 @@ import { expectNoViolations, go } from './helpers.ts';
 const PRICE = formatMoney(DEMO_PRICE_CENTS);
 /** The hero's panel shows the price of one Bitcoin in whole dollars. */
 const PRICE_WHOLE = formatMoney(DEMO_PRICE_CENTS, { precision: 'dollars' });
-const heroOf = (page: Page) => page.getByRole('region', { name: /Bitcoin is worth/ });
+// Today's price lives in the header on every screen: a card in the desktop sidebar, a chip (also the refresh) on a phone.
+const priceOf = (page: Page) => page.getByRole('region', { name: 'Bitcoin price' }).or(page.getByRole('button', { name: /^Bitcoin price/ }));
+const refreshOf = (page: Page) => page.getByRole('button', { name: /Refresh the price/ });
+const AS_OF = /as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/;
 
 async function addWallet(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Add a wallet' }).first().click();
@@ -42,8 +45,9 @@ test('the test build serves a fixed price, so Holdings and Sell show real figure
   await setUp(page);
   await addWallet(page, 'Kraken');
   await logPurchase(page);
-  await expect(heroOf(page).getByRole('definition').last()).toContainText(PRICE_WHOLE);
+  await expect(priceOf(page)).toContainText(PRICE_WHOLE);
   await go(page, '/what-if');
+  await expect(priceOf(page)).toContainText(PRICE_WHOLE);
   await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText(`at ${PRICE}`);
 });
 
@@ -51,10 +55,10 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
   await setUp(page);
   await addWallet(page, 'Kraken');
   await logPurchase(page);
-  const hero = heroOf(page);
+  const hero = priceOf(page);
   await expect(hero).toContainText(PRICE_WHOLE);
   await expect(hero).not.toContainText('as of');
-  const refresh = hero.getByRole('button', { name: 'Refresh the price' });
+  const refresh = refreshOf(page);
   await expect(refresh).toBeVisible();
   const box = await refresh.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -75,7 +79,7 @@ test('a flaky price: a failed refresh keeps the price; a kept price says when it
     if (server) server.priceKeptAt = Date.now();
   });
   await refresh.click();
-  await expect(hero.getByRole('definition').last()).toContainText(/^\$[\d,]+\s*as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/);
+  await expect(hero).toContainText(AS_OF);
   await expectNoViolations(page);
   // The wallet page's worth uses the same price, so it says so too.
   await page.getByRole('link', { name: /^Kraken/ }).click();
@@ -104,7 +108,7 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
 
   // Sell explains it needs a price, and offers the same.
   await go(page, '/what-if');
-  const price = page.getByRole('region', { name: 'Price' });
+  const price = page.getByRole('region', { name: 'Price', exact: true });
   await expect(price).toContainText('Can’t load today’s Bitcoin price.');
   await expect(price).toContainText('Selling needs a price');
   await expectNoViolations(page);
@@ -118,7 +122,8 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
   await expect(banner).toContainText('Using your price $90,000.00 per BTC. Not saved.');
   await go(page, '/');
   await expect(page.getByText('Using your price $90,000.00').first()).toBeVisible();
-  await expect(heroOf(page).getByRole('definition').last()).toHaveText('$90,000Your price');
+  await expect(priceOf(page)).toContainText('$90,000');
+  await expect(priceOf(page)).toContainText('Your price');
   await expect(page.getByRole('region', { name: 'Your price' })).toBeVisible();
 
   // Stop goes back to asking; Retry picks the live price up once it answers again.
@@ -127,7 +132,7 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
   await expect(page.getByText('Can’t load today’s Bitcoin price.').first()).toBeVisible();
   await priceDown(page, false);
   await page.getByRole('button', { name: 'Retry' }).first().click();
-  await expect(heroOf(page)).toContainText(PRICE_WHOLE);
+  await expect(priceOf(page)).toContainText(PRICE_WHOLE);
 });
 
 test('a price you enter is used for a purchase in dollars only if you save it, and the note says it was yours', async ({ page }) => {

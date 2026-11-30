@@ -433,7 +433,7 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
                 <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2 inline-flex min-h-11 items-center" />
               </span>
             </span>
-            <HeroSummary view={view} row className="mb-1" />
+            <HeroSummary view={view} className="mb-1" />
           </div>
         </section>
       </header>

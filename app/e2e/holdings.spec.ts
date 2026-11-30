@@ -27,9 +27,10 @@ test('Holdings loads with demo data and has no accessibility violations', async 
   // 2.1 BTC in all: the demo's Easter egg.
   await expect(hero.getByText('2.1000 0000 BTC')).toBeVisible();
   // Paid and the change under it, in whole dollars that add up to the big number: $88,633 + $110,473 = $199,106.
-  // Then one Bitcoin: its average cost ($42,206.11) and the price now, in whole dollars.
-  await expect(hero.getByRole('term')).toHaveText(['Paid', 'Change', 'Average cost', 'Price now']);
-  await expect(hero.getByRole('definition')).toHaveText(['$88,633', 'up $110,473, 125%', '$42,206 per BTC', /^\$94,812/]);
+  // Then the average cost of one Bitcoin ($42,206.11), in whole dollars. Today's price is in the header, on every screen.
+  await expect(hero.getByRole('term')).toHaveText(['Paid', 'Change', 'Average cost']);
+  await expect(hero.getByRole('definition')).toHaveText(['$88,633', 'up $110,473, 125%', '$42,206 per BTC']);
+  await expect(page.getByRole('region', { name: 'Bitcoin price' }).or(page.getByRole('button', { name: /^Bitcoin price/ }))).toContainText('$94,812');
   await expect(page.getByRole('heading', { name: 'Your stack, by year bought' })).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();

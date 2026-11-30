@@ -44,23 +44,23 @@ describe('Hero: all your Bitcoin', () => {
   it('under all your Bitcoin: what you paid and the change, in whole dollars that add up to it; then one Bitcoin', async () => {
     app = await renderApp(<HeroSummary view={viewOf([...base, ...ira])} />, at);
     // $25,000 for 0.6 BTC is $41,666.67 per BTC.
-    expect(summary()).toEqual(['Paid', '$25,000', 'Change', 'up $35,000, 140%', 'Average cost', '$41,666 per BTC', 'Price now', '$100,000']);
+    expect(summary()).toEqual(['Paid', '$25,000', 'Change', 'up $35,000, 140%', 'Average cost', '$41,666 per BTC']);
   });
   it('without retirement coins: the taxable total and the taxable average', async () => {
     app = await renderApp(<HeroSummary view={viewOf(base)} />, at);
-    expect(summary()).toEqual(['Paid', '$20,000', 'Change', 'up $30,000, 150%', 'Average cost', '$40,000 per BTC', 'Price now', '$100,000']);
+    expect(summary()).toEqual(['Paid', '$20,000', 'Change', 'up $30,000, 150%', 'Average cost', '$40,000 per BTC']);
   });
-  it('only the price row while some retirement cost is not logged, or with no price', async () => {
+  it('only the average cost while some retirement cost is not logged, or with no price', async () => {
     const roth: Entry[] = [
       { id: 'w3', kind: 'wallet', at: '2024-01-01T00:00:00Z', tz: TZ, wallet: 'roth', name: 'Roth', type: 'retirement', defaultProof: '' },
       { id: 's2', kind: 'retirement-snapshot', at: '2024-04-01T19:00:00Z', tz: TZ, wallet: 'roth', sats: 5_000_000 },
     ];
     app = await renderApp(<HeroSummary view={viewOf([...base, ...ira, ...roth])} />, at);
-    expect(summary()).toEqual(['Average cost', 'Some cost not logged', 'Price now', '$100,000']);
+    expect(summary()).toEqual(['Average cost', 'Some cost not logged']);
     app.unmount();
     const state = replay(base);
     app = await renderApp(<HeroSummary view={buildHoldingsView(state, holdings(state), null, '2026-11-20')} />, at);
-    expect(summary()).toEqual(['Average cost', '$40,000 per BTC', 'Price now', '$100,000']);
+    expect(summary()).toEqual(['Average cost', '$40,000 per BTC']);
   });
 });
 
@@ -106,14 +106,13 @@ describe('Retirement half of Taxable and retirement', () => {
     const view = viewOf([...base, ...ira]);
     app = await renderApp(
       <MemoryRouter>
-        <HeroSummary view={view} row />
+        <HeroSummary view={view} />
         <RetirementFigures view={view} />
       </MemoryRouter>,
       { hidden: true },
     );
-    // The market price is public and stays (as it always has); none of your amounts do.
-    expect(text()).toContain('$94,812');
-    expect(text().replace('$94,812', '')).not.toMatch(/\$\d/);
+    // None of your amounts show (the market price, which stays, is in the header now).
+    expect(text()).not.toMatch(/\$\d/);
     expect(text()).not.toMatch(/\d\.\d{4}/);
     expect(text()).not.toContain('%');
     expect(text()).toContain('Paid');

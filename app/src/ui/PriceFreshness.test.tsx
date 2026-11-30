@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceQuote, PriceService } from '../data/price.ts';
 import { PriceProvider } from '../data/price-provider.tsx';
 import { shortWhen } from '../lib/format.ts';
-import { PriceNow } from '../screens/holdings-parts.tsx';
+import { PriceNow } from './PriceTicker.tsx';
 import { click } from '../test/render.tsx';
 import { PrefsProvider } from './prefs.tsx';
 import { priceAge } from './PriceFreshness.tsx';

@@ -1,9 +1,8 @@
 import { averageCostPerBtc, type Lot, type Tier } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { dayChangeTenthsPercent } from '../data/price.ts';
 import { cx } from '../lib/cx.ts';
-import { countOf, formatMoney, shortDate } from '../lib/format.ts';
+import { countOf, shortDate } from '../lib/format.ts';
 import { type HoldingsView, type StackRetirementPurchase, type StackYear, type WalletCard } from '../lib/holdings-view.ts';
 import { describeOrigin, TIER_HELP, TIER_LABEL } from '../lib/origin.ts';
 import { useLedger } from '../data/ledger-provider.tsx';
@@ -14,7 +13,6 @@ import { useHelp, useLotHelp } from '../ui/Help.tsx';
 import { ChevronRightIcon } from '../ui/icons.tsx';
 import { usePrice } from '../data/price-provider.tsx';
 import { PriceUnavailableLine } from '../ui/PriceProblem.tsx';
-import { PriceAge, PriceRefreshButton } from '../ui/PriceFreshness.tsx';
 import { sumWorth, worthNow } from '../lib/worth-now.ts';
 import { ChangeIcon, ChangeStack, PANEL, percentText, WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
@@ -30,52 +28,6 @@ export const TIER_BG: Record<Tier, string> = {
 const TIER_ORDER: Tier[] = ['documented', 'reconstructed', 'estimated', 'unknown'];
 
 // ---- Hero ------------------------------------------------------------------------------
-
-/** The 24-hour change: an arrow and color by its sign; one that rounds to 0.0% is plain (`0.0% in 24h`). */
-export function DayChange({ tenths, className }: { tenths: number; className?: string | undefined }) {
-  const text = `${(Math.abs(tenths) / 10).toFixed(1)}% in 24h`;
-  if (tenths === 0) return <span className={cx('text-muted', className)}>{text}</span>;
-  return (
-    <span className={cx('inline-flex items-center gap-[0.35em]', tenths > 0 ? 'text-gain' : 'text-loss', className)}>
-      <ChangeIcon down={tenths < 0} />
-      <span>
-        <span className="sr-only">{tenths > 0 ? 'Up ' : 'Down '}</span>
-        {text}
-      </span>
-    </span>
-  );
-}
-
-/**
- * The price of one Bitcoin in the hero's panel: the price, when it is from if not current, and the change over the
- * past 24 hours beside a small refresh button. `—` with no price (the panel then says why, below it); a typed-in price
- * says it is yours. A failed refresh keeps the price it had.
- */
-export function PriceNow() {
-  const { quote, status } = usePrice();
-  if (quote === null) return <span className={status === 'error' ? undefined : 'text-[13px] font-normal text-muted'}>{status === 'error' ? '—' : 'Getting the price…'}</span>;
-  if (quote.source === 'manual') {
-    return (
-      <>
-        {formatMoney(quote.usdCents, { precision: 'dollars' })}
-        <span className="text-xs font-medium text-amber">Your price</span>
-      </>
-    );
-  }
-  const tenths = dayChangeTenthsPercent(quote);
-  return (
-    <>
-      {/* The market price, public: shown even with amounts hidden, as before. */}
-      {formatMoney(quote.usdCents, { precision: 'dollars' })}
-      <PriceAge quote={quote} alone className="text-xs font-medium" />
-      {/* The change and the button stay together, so the button never sits alone on a line. */}
-      <span className="inline-flex items-center gap-x-2.5 whitespace-nowrap text-xs font-medium">
-        {tenths === null ? null : <DayChange tenths={tenths} />}
-        <PriceRefreshButton />
-      </span>
-    </>
-  );
-}
 
 // ---- Stack -----------------------------------------------------------------------------
 
@@ -518,21 +470,16 @@ export function heroAverage(view: HoldingsView): { cents: number | null; unknown
  * that add up to the big number), one Bitcoin below (Average cost · Price now, with its 24-hour move). With no price,
  * the top row waits and the plain message with Retry follows the panel.
  */
-export function HeroSummary({ view, row = false, className }: { view: HoldingsView; row?: boolean; className?: string }) {
+export function HeroSummary({ view, className }: { view: HoldingsView; className?: string }) {
   const { quote, status } = usePrice();
   const shown = heroShown(view);
   const average = heroAverage(view);
   const { dt, dd } = PANEL;
-  // Four cells in one grid (a `dl` may hold only dt/dd groups). The right column has a divider; with two rows, a line
-  // between them, and the lower divider starts below that line so the two never touch.
-  const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
-  const divider = 'border-l border-line';
-  // In a row (desktop, beside the big number) the four sit side by side, each after the first with a divider.
-  const lower = row || shown === null ? (row && shown !== null ? divider : '') : 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
-  const lowerDivider = row || shown === null ? divider : 'border-l border-transparent after:absolute after:top-3 after:bottom-0 after:-left-px after:border-l after:border-line';
+  // One row: Paid · Change · Average cost (the price is in the header on every screen), each after the first with a divider.
+  const cell = 'flex min-w-0 flex-col gap-1 px-3.5 [&+&]:border-l [&+&]:border-line';
   return (
     <div className={cx('flex flex-col gap-2', className)}>
-      <dl aria-label="What you paid, how it has changed, and the price" className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', row ? (shown === null ? 'grid-cols-2' : 'grid-cols-[auto_auto_auto_auto] py-3.5 [&>div]:px-5') : 'grid-cols-[1fr_1.3fr] gap-y-3')}>
+      <dl aria-label="What you paid, how it has changed, and the average cost" className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', shown === null ? 'grid-cols-1' : 'grid-cols-[auto_auto_auto] lg:py-3.5 lg:[&>div]:px-5')}>
         {shown === null ? null : (
           <>
             <div className={cell}>
@@ -541,7 +488,7 @@ export function HeroSummary({ view, row = false, className }: { view: HoldingsVi
                 <Money cents={shown.paidCents ?? 0} precision="dollars" />
               </dd>
             </div>
-            <div className={cx(cell, divider)}>
+            <div className={cell}>
               <dt className={dt}>Change</dt>
               <dd className={cx(dd, 'flex flex-col gap-1')}>
                 <ChangeStack gainCents={shown.gainCents} percent={shown.percent} precision="dollars" />
@@ -549,22 +496,17 @@ export function HeroSummary({ view, row = false, className }: { view: HoldingsVi
             </div>
           </>
         )}
-        <div className={cx(cell, lower, 'before:left-3.5 before:right-0')}>
+        <div className={cell}>
           <dt className={dt}>Average cost</dt>
-          <dd className={dd}>
+          <dd className={cx(dd, 'flex flex-col gap-1')}>
             {average.cents === null ? (
               <span className="text-[13px] font-normal text-muted">{average.unknown ? 'Some cost not logged' : '—'}</span>
             ) : (
               <>
-                <Money cents={average.cents} precision="dollars" /> <span className="text-[11px] font-medium text-muted">per BTC</span>
+                <Money cents={average.cents} precision="dollars" />{' '}
+                <span className="text-[11px] font-medium text-muted">per BTC</span>
               </>
             )}
-          </dd>
-        </div>
-        <div className={cx(cell, lower, lowerDivider, 'before:-left-px before:right-3.5')}>
-          <dt className={dt}>Price now</dt>
-          <dd className={cx(dd, 'flex flex-col items-start gap-1')}>
-            <PriceNow />
           </dd>
         </div>
       </dl>

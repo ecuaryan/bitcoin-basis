@@ -8,6 +8,7 @@ import { useVaultOptional } from '../data/vault-provider.tsx';
 import { cx } from '../lib/cx.ts';
 import { LinkHistoryPrompt } from './LinkHistoryPrompt.tsx';
 import { ManualPriceBanner } from './PriceProblem.tsx';
+import { PriceCard, PriceChip } from './PriceTicker.tsx';
 import { SyncIndicator } from './SyncIndicator.tsx';
 import type { LogPreset } from '../screens/log/draft.ts';
 import { EyeIcon, EyeOffIcon, GearIcon, HoldingsIcon, LockIcon, PlusIcon, RecordsIcon, TaxIcon, WhatIfIcon } from './icons.tsx';
@@ -108,22 +109,24 @@ export function LockButton({ variant = 'icon' }: { variant?: 'icon' | 'text' }) 
   );
 }
 
-export function Brand({ size = 32, className }: { size?: number; className?: string }) {
+export function Brand({ size = 32, name = true, className }: { size?: number; name?: boolean; className?: string }) {
   return (
     <span className={cx('flex items-center gap-2.5', className)}>
       <img src="/icons/brand-112.webp" width={size} height={size} alt="" className="block flex-none rounded-[22%]" />
-      <span className="font-display font-semibold tracking-[-0.01em]" style={{ fontSize: size >= 34 ? 18 : 17 }}>
-        Bitcoin Basis
-      </span>
+      {name ? (
+        <span className="font-display font-semibold tracking-[-0.01em]" style={{ fontSize: size >= 34 ? 18 : 17 }}>
+          Bitcoin Basis
+        </span>
+      ) : null}
     </span>
   );
 }
 
 /** The logo and name as a link to Holdings. Looks the same as the plain Brand; keyboard focus is outlined. */
-function BrandLink({ size, className }: { size?: number; className?: string }) {
+function BrandLink({ size, name = true, className }: { size?: number; name?: boolean; className?: string }) {
   return (
-    <Link to="/" aria-label="Bitcoin Basis, go to Holdings" className="-m-1 block min-w-0 rounded-xl p-1 text-text no-underline hover:text-text">
-      <Brand {...(size === undefined ? {} : { size })} {...(className === undefined ? {} : { className })} />
+    <Link to="/" aria-label="Bitcoin Basis, go to Holdings" className="-m-1 block flex-none rounded-xl p-1 text-text no-underline hover:text-text">
+      <Brand name={name} {...(size === undefined ? {} : { size })} {...(className === undefined ? {} : { className })} />
     </Link>
   );
 }
@@ -207,8 +210,12 @@ function PhoneShell({ onLog }: { onLog(): void }) {
   return (
     <div className="relative mx-auto flex min-h-dvh max-w-[560px] flex-col overflow-x-clip">
       <div aria-hidden="true" className="pointer-events-none absolute -top-[180px] left-1/2 h-[420px] w-[520px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(247_147_26/0.20),rgb(247_147_26/0))]" />
-      <header className="relative flex items-center justify-between px-5 pt-5">
-        <BrandLink />
+      <header className="relative flex items-center gap-2 px-5 pt-5">
+        <BrandLink name={false} />
+        {/* Today's price on every screen; the name gives way to it (the logo still links to Holdings). */}
+        <div className="flex min-w-0 flex-1 justify-end">
+          <PriceChip />
+        </div>
         <div className="flex flex-none items-center gap-2">
           <SyncIndicator />
           <HideButton />
@@ -260,8 +267,9 @@ function DesktopShell({ onLog }: { onLog(): void }) {
     <div className="relative flex min-h-dvh overflow-x-clip">
       <div aria-hidden="true" className="pointer-events-none absolute -top-[260px] left-[30%] h-[620px] w-[900px] bg-[radial-gradient(closest-side,rgb(247_147_26/0.16),rgb(247_147_26/0))]" />
       <nav aria-label="Main" className="sticky top-0 flex h-dvh w-[220px] flex-none flex-col gap-1.5 border-r border-line-soft px-[18px] py-7">
-        <div className="pb-[22px]">
+        <div className="flex flex-col gap-4 pb-[22px]">
           <BrandLink size={34} className="px-1.5" />
+          <PriceCard />
         </div>
         <SideLink to="/" end also={inWallet} label="Holdings" icon={<HoldingsIcon size={20} />} />
         <SideLink to="/what-if" label="What if" icon={<WhatIfIcon size={20} />} />
