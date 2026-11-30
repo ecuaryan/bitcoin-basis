@@ -45,7 +45,7 @@ function displayFontPreload(): Plugin {
       order: 'post',
       handler: (_html, ctx) =>
         Object.keys(ctx.bundle ?? {})
-          .filter((f) => /(^|\/)space-grotesk-latin-wght-normal-[\w-]+\.woff2$/.test(f))
+          .filter((f) => /(^|\/)inter-tight-latin-wght-normal-[\w-]+\.woff2$/.test(f))
           .sort()
           .map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const })),
     },

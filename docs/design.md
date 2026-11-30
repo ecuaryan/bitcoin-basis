@@ -5,7 +5,7 @@ For agents building the remaining screens. The approved mockups are the source o
 ## Rules
 
 1. Bitcoin orange `#F7931A` is the only accent. Amber `#FFB547` only for the gradient end, hover and active nav text. No other hues, with two exceptions for data: gains (and other good-news money: "left over", a price above your average, the 24-hour "up" arrow) are green (`gain`), so they never read like the orange accent or the red loss; and documentation tiers use orange, cream, tan, grey (see below), and retirement Bitcoin is a soft slate blue (`retire`), the one cool colour, so it never reads as a tier. Never use `retire` for buttons, links, text or anything but marking retirement Bitcoin.
-2. Every number is tabular (`font-variant-numeric: tabular-nums` is set globally). Big numbers use `font-display` (Space Grotesk); everything else Inter.
+2. Every number is tabular (`font-variant-numeric: tabular-nums` is set globally). Big numbers and screen titles use `font-display` (Inter Tight, Inter's display cut, so the two match); everything else Inter.
 3. Money is cents, BTC is sats, integers only. Format with `lib/format.ts`; show them with `<Money>` and `<Amount>` so hide-amounts works. Never print a raw number that is the user's money.
 4. Whole-dollar worth rounds toward zero (it matches the big number above it); whole-dollar paid rounds to the nearest dollar, and the change is now minus paid (`wholeShown`), so paid + change = now on screen and paid never moves with the price. An amount under $1 that is not $0 keeps its cents (`▲ $0.40`, never `▲ $0`). Where whole-dollar parts sit under a whole-dollar total (the Taxable and Retirement rows under the hero, the Wallets rows, the stack years, the Retirement card's wallets), cost and worth each use `wholeDollarParts` (largest remainder; cost against the nearest-dollar total) so both columns add up to it, with or without a price, and each row's change is its worth − cost; a wallet page shows its Holdings row's figures; the taxable Unrealized gain shows the Taxable row's figure (`view.split`, `taxableGainShownCents`). The Holdings loan lines show cents, like the loan page. Coins are valued lot by lot everywhere (`valueOfPieces`). A short BTC amount (`short`, 4 decimals) too small to show keeps all 8 (`0.0000 4999`), never `0.0000`. A short BTC figure that must not look better than it is rounds one way (`Amount round="up"` for a shortfall, `"down"` for a leftover; USD to the cent the same way; sats exact).
 5. Hide amounts is OFF by default; only the user turns it on (the choice is remembered on that device). Anything showing the user's balances, cost, gain or income must go through `Money`/`Amount` (or `maskDigits`). Market price is public and may be shown plainly.
@@ -37,7 +37,7 @@ For agents building the remaining screens. The approved mockups are the source o
 
 Radii: cards 20px (`Card`), small tiles 16-18px, buttons 12px, sheets 28px, FAB full round. Hero glow: radial orange at 20% (phone) / 16% (desktop) behind the top (already in `AppShell`).
 
-Type: hero 46px (phone) / 64px (desktop) Space Grotesk 600, tracking -0.03em, `leading-none`. Page title 28px / 36px. Card title 15px/600. Values 20-24px/600. Labels 12-13px muted. Tailwind text sizes have `normal` line height to match the mockups.
+Type: hero 46px (phone) / 64px (desktop) Inter Tight 600, tracking -0.03em, `leading-none`. Page title 28px / 36px. Card title 15px/600. Values 20-24px/600. Labels 12-13px muted. Tailwind text sizes have `normal` line height to match the mockups.
 
 ## Layout
 
