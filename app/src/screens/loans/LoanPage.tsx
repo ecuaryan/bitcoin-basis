@@ -174,7 +174,7 @@ function StatementCheck({ loan, s, onPay }: { loan: Loan; s: LoanSummary; onPay(
           </span>
           Matches your {shortDate(ask.date)} statement
         </span>
-        <button type="button" onClick={() => setDifferent(true)} className="min-h-11 bg-transparent p-0 text-sm font-semibold text-soft hover:text-text">
+        <button type="button" onClick={() => setDifferent(true)} className="min-h-11 bg-transparent p-0 text-sm text-link">
           Check another statement
         </button>
       </Card>

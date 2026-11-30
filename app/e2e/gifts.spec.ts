@@ -91,9 +91,9 @@ test('"I bought it to give" logs the purchase and the gift together; the gift us
   const entries = page.getByRole('region', { name: 'Entries' });
   const rows = entries.getByRole('listitem');
   await expect(rows.nth(0)).toContainText('Gave to Mom');
-  await expect(rows.nth(0)).toContainText('Strike · Nov 20, 2026');
+  await expect(rows.nth(0)).toContainText('Nov 20, 2026');
   await expect(rows.nth(1)).toContainText('Bought');
-  await expect(rows.nth(1)).toContainText('Strike · Nov 20, 2026');
+  await expect(rows.nth(1)).toContainText('Nov 20, 2026');
 
   // Tax season counts the gift, at its value and the giver's cost.
   await go(page, '/tax');

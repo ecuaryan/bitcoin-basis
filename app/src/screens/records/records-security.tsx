@@ -213,7 +213,7 @@ function RealSecurity() {
                   toast.show(r.ok ? 'Synced.' : 'Could not sync right now.', { success: r.ok });
                 })
               }
-              className="flex min-h-11 items-center gap-1.5 bg-transparent px-1 text-sm font-semibold text-amber underline-offset-2 hover:underline disabled:opacity-50"
+              className="flex min-h-11 items-center gap-1.5 bg-transparent px-1 text-sm text-link disabled:opacity-50"
             >
               <RefreshIcon size={16} />
               Check now
@@ -404,7 +404,7 @@ function AddDeviceGroup() {
 function Disclosure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="text-[13px]">
-      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-amber">{label}</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-soft">{label}</summary>
       <div className="pb-1 pt-1">{children}</div>
     </details>
   );

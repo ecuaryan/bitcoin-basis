@@ -123,7 +123,7 @@ export function AddWalletButton({ className, compact = false }: { className?: st
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Add a wallet"
-          className={cx('press-soft flex min-h-11 items-center gap-1 bg-transparent px-1 text-[13px] font-semibold text-accent hover:text-amber', className)}
+          className={cx('press-soft flex min-h-11 items-center gap-1 bg-transparent px-1 text-[13px] text-link', className)}
         >
           <PlusIcon size={14} />
           Add

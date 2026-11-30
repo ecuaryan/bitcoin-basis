@@ -50,7 +50,7 @@ test('scrubbing the price chart shows a point label, by pointer and keyboard', a
   await expectNoViolations(page);
 });
 
-test('the chart is drawn from daily prices and marks the high, with its date; Hide amounts masks its dollars', async ({ page }) => {
+test('the chart is drawn from daily prices and marks the high, with its date; a market price, so Hide amounts leaves it shown', async ({ page }) => {
   await openDemo(page);
   const card = page.getByRole('region', { name: 'Average cost versus price' }).first();
   const high = card.getByTestId('chart-high-label');
@@ -63,5 +63,5 @@ test('the chart is drawn from daily prices and marks the high, with its date; Hi
   await page.keyboard.press('PageDown');
   await expect(chart).toHaveAttribute('aria-valuetext', /^[A-Z][a-z]{2} \d{1,2}, 20\d{2}: BTC price/);
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
-  await expect(high).toHaveText(/^High \$•+ · [A-Z][a-z]{2} \d{1,2}, 20\d{2}$/);
+  await expect(high).toHaveText(/^High \$\d{2,3},\d{3} · [A-Z][a-z]{2} \d{1,2}, 20\d{2}$/);
 });

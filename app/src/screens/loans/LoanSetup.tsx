@@ -117,7 +117,7 @@ export function PurchasePicker({ options, loanId, chosen, onChange }: { options:
                 ) : (
                   <span className="-mt-1 mb-1 ml-8 flex items-center gap-1 text-xs text-muted">
                     Drawn {shortDate(draw ?? o.drawDefault)}
-                    <button type="button" onClick={() => setEditing(o.lotId)} aria-label={`Change the draw date for the ${shortDate(o.date)} purchase`} className="min-h-11 bg-transparent px-1.5 text-xs font-semibold text-amber">
+                    <button type="button" onClick={() => setEditing(o.lotId)} aria-label={`Change the draw date for the ${shortDate(o.date)} purchase`} className="min-h-11 bg-transparent px-1.5 text-xs text-link">
                       Change
                     </button>
                   </span>

@@ -78,7 +78,7 @@ export function PriceChip() {
           <span className="sr-only">Bitcoin price </span>
           {formatMoney(quote.usdCents, { precision: 'dollars' })}
         </span>
-        <span className="max-w-full truncate text-[11px] font-semibold">
+        <span className="max-w-full truncate text-xs font-semibold">
           {quote.source === 'manual' ? (
             <span className="text-amber">Your price</span>
           ) : (

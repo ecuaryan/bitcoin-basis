@@ -260,14 +260,14 @@ export function prettyBtc(clean: string): string {
 }
 
 /**
- * How long coins have been held, in whole units toward zero: `Bought today`, `Held 12 days`, `Held 8 months`, `Held 2 yr
- * 3 mo`. Days until two whole months have passed, so the count never drops (`Held 60 days`, then `Held 2 months`).
+ * How long coins have been held, in whole units toward zero: `Bought today`, `Held 12 days`, `Held 8 mo`, `Held 2 yr
+ * 3 mo`. Days until two whole months have passed, so the count never drops (`Held 60 days`, then `Held 2 mo`).
  */
 export function heldLabel(days: number): string {
   if (days < 1) return 'Bought today';
   const months = Math.floor((days * 12) / 365);
   if (months < 2) return `Held ${countOf(days, 'day')}`;
-  if (months < 12) return `Held ${countOf(months, 'month')}`;
+  if (months < 12) return `Held ${months} mo`;
   const years = Math.floor(months / 12);
-  return months % 12 === 0 ? `Held ${countOf(years, 'year')}` : `Held ${years} yr ${months % 12} mo`;
+  return months % 12 === 0 ? `Held ${years} yr` : `Held ${years} yr ${months % 12} mo`;
 }

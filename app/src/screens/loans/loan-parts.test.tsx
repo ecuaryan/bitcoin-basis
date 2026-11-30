@@ -25,6 +25,12 @@ describe('The result after interest: cents, the same on the card and the loan pa
   it('hides with Hide amounts', async () => {
     app = await renderApp(<HeroMoney cents={-68_873} plain />, { hidden: true });
     expect(text()).not.toMatch(/\d/);
+    // A loss stays a loss when hidden: ▼, the loss colour, and no + sign.
+    expect(text()).toMatch(/^down \$/);
+    expect(app.container.querySelector('.text-gain')).toBeNull();
+    app.unmount();
+    app = await renderApp(<HeroMoney cents={68_873} plain={false} />, { hidden: true });
+    expect(text()).toMatch(/^up \$/);
   });
 });
 

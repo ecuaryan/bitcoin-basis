@@ -185,7 +185,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
       ) : (
         <>
           <div className={TABLE}>
-            <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
+            <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
               <span className="col-start-1">Date</span>
               <span className={C.btc}>Bitcoin</span>
               <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>

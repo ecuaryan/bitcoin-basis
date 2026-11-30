@@ -55,7 +55,7 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
           >
             <span className="flex flex-col gap-px">
               <span className="text-[13px] font-semibold">{row.year}</span>
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 <ShortBtc sats={row.sats} />
               </span>
             </span>
@@ -79,7 +79,7 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
 function YearFigures({ row, wide = false }: { row: StackYear; wide?: boolean }) {
   // Whole dollars that add up to the hero across the years (`row.shown`); the change is their difference.
   const shown = wholeShown({ costCents: row.shown.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
-  return <WorthPair shown={shown} precision="dollars" align={wide ? 'center' : 'end'} className={wide ? 'w-full border-t border-line pt-2 text-[13px]' : 'text-xs'} changeClassName={wide ? 'text-xs' : 'text-[11px]'} />;
+  return <WorthPair shown={shown} precision="dollars" align={wide ? 'center' : 'end'} className={wide ? 'w-full border-t border-line pt-2 text-[13px]' : 'text-xs'} changeClassName={wide ? 'text-xs' : 'text-xs'} />;
 }
 
 function ShortBtc({ sats }: { sats: number }) {
@@ -122,7 +122,7 @@ export function StackColumns({ stack, onPick }: { stack: StackYear[]; onPick(yea
 /** What the colors mean: the documentation tiers given, then Retirement when `retirement`. */
 export function TierLegend({ tiers, shares, retirement = false, className }: { tiers: Tier[]; shares?: Record<Tier, string>; retirement?: boolean; className?: string }) {
   return (
-    <div className={cx('flex flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-muted lg:text-xs lg:gap-x-4', className)}>
+    <div className={cx('flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted lg:text-xs lg:gap-x-4', className)}>
       {tiers.map((t) => (
         <span key={t} className="flex items-center gap-1.5">
           <span className={cx('size-2.5 rounded-[3px]', TIER_BG[t])} aria-hidden="true" />
@@ -512,7 +512,7 @@ export function HeroSummary({ view, className }: { view: HoldingsView; className
             ) : (
               <>
                 <Money cents={average.cents} precision="dollars" />{' '}
-                <span className="text-[11px] font-medium text-muted">per BTC</span>
+                <span className="text-xs font-medium text-muted">per BTC</span>
               </>
             )}
           </dd>

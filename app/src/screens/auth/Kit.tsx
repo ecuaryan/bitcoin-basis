@@ -150,7 +150,7 @@ export function Kit() {
             <ol aria-label="Recovery code groups" className="m-0 grid list-none grid-cols-3 gap-2 p-0">
               {slots.map((g, i) => (
                 <li key={i} className={cx('relative flex h-10 items-center justify-center rounded-lg border-[1.5px] border-[#161514] font-display text-[17px] font-semibold tracking-[0.08em]', g === '' ? 'text-[#595550]' : 'text-[#161514]')}>
-                  <span aria-hidden="true" className="absolute left-2 top-1 font-sans text-[10px] font-bold tracking-normal text-[#595550]">
+                  <span aria-hidden="true" className="absolute left-2 top-1 font-sans text-xs font-bold tracking-normal text-[#595550]">
                     {i + 1}
                   </span>
                   <span className="sr-only">Group {i + 1}: </span>

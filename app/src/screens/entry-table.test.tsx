@@ -75,7 +75,8 @@ describe('EntryTable', () => {
     expect(t).toContain('Moved to Cold card');
     expect(t).toContain('0.0500 0000 BTC arrived · fee 0.0000 1840 BTC');
     expect(t).toContain('−0.0500 1840 BTC');
-    expect(t).toContain('Moved to Cold card, Strike · 0.0500');
+    expect(t).toContain('Moved to Cold card, 0.0500');
+    expect(t).not.toContain('Strike');
     expect(document.querySelector('[aria-hidden="true"]')?.textContent).toBe('DateWhatBitcoinDollars'); // no Wallet column
   });
   it('hides every figure under Hide amounts, but keeps the dates', async () => {

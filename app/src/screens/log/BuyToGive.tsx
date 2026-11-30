@@ -230,7 +230,7 @@ function ResetLink({ onClick, children }: { onClick(): void; children: string })
   return (
     <span>
       You changed this.{' '}
-      <button type="button" onClick={onClick} className="min-h-6 bg-transparent p-0 text-xs font-semibold text-amber underline-offset-2 hover:underline">
+      <button type="button" onClick={onClick} className="min-h-6 bg-transparent p-0 text-xs text-link">
         {children}
       </button>
     </span>

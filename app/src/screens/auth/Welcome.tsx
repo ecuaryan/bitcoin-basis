@@ -406,7 +406,7 @@ function DoneStep({ onFinish, onImport }: { onFinish(): void; onImport(): void }
           Import a spreadsheet or backup
         </BigButton>
         <div className="flex flex-col items-center">
-          <Link to="/kit" className="flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-amber no-underline underline-offset-2 hover:underline">
+          <Link to="/kit" className="flex min-h-11 items-center gap-1.5 px-2 text-sm text-link">
             <PrinterIcon size={16} />
             Print the emergency kit
           </Link>

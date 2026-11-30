@@ -83,7 +83,7 @@ export function PriceUnavailable({ need, className }: { need?: string; className
 export function PriceUnavailableLine({ className }: { className?: string | undefined }) {
   const { refresh } = usePrice();
   const [entering, setEntering] = useState(false);
-  const quiet = 'min-h-11 bg-transparent px-1 font-semibold text-amber underline-offset-2 hover:underline';
+  const quiet = 'min-h-11 bg-transparent px-1 text-link';
   return (
     <span className={cx('flex flex-wrap items-center gap-x-2 text-muted', className)}>
       <span role="status">{PRICE_UNAVAILABLE}</span>
@@ -107,7 +107,7 @@ export function ManualPriceBanner({ className }: { className?: string }) {
     <section aria-label="Your price" className={cx('flex items-center justify-between gap-x-2 rounded-xl border border-accent/50 bg-surface py-0.5 pl-3.5 pr-1 text-xs text-soft', className)}>
       <span className="min-w-0 py-2">{yourPriceText(manualCents)} per BTC. Not saved.</span>
       <span className="flex flex-none items-center">
-        <button type="button" onClick={() => setEntering(true)} className="min-h-11 bg-transparent px-2 text-xs font-semibold text-amber underline-offset-2 hover:underline">
+        <button type="button" onClick={() => setEntering(true)} className="min-h-11 bg-transparent px-2 text-xs text-link">
           Change
         </button>
         <button
@@ -116,7 +116,7 @@ export function ManualPriceBanner({ className }: { className?: string }) {
             setManualCents(null);
             refresh();
           }}
-          className="min-h-11 bg-transparent px-2 text-xs font-semibold text-amber underline-offset-2 hover:underline"
+          className="min-h-11 bg-transparent px-2 text-xs text-link"
         >
           Stop
         </button>

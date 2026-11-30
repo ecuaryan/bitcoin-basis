@@ -4,7 +4,7 @@ import { BackLink } from './BackLink.tsx';
 import { ChevronLeftIcon } from './more-icons.tsx';
 
 /** The square button style of a detail page's back button (and its menu button). */
-export const ROUND_BTN = 'press flex size-11 flex-none items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-text';
+export const ROUND_BTN = 'press flex no-underline size-11 flex-none items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-text';
 
 /**
  * The header of every page you open from another (a wallet, a loan, all purchases): back, the title, then Hide amounts

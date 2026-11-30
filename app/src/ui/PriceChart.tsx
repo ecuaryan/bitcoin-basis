@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { PricePoint } from '../data/price-history.ts';
 import { cx } from '../lib/cx.ts';
-import { formatMoney, maskDigits } from '../lib/format.ts';
+import { formatMoney } from '../lib/format.ts';
 import { lineCentsAt, peakIndex, smoothLine, tableIndexes } from './chart-line.ts';
 import { pointDate, scrubText, useChartScrub } from './chart-scrub.ts';
 import { usePrefs } from './prefs.tsx';
@@ -77,7 +77,8 @@ export function PriceChart({
   const high = peak < 0 ? null : (points[peak] as PricePoint);
   const highText = high === null ? null : (() => {
     const price = formatMoney(high.cents, { precision: 'dollars' });
-    return `High ${masked ? maskDigits(price) : price} · ${pointDate(points, peak)}`;
+    // A market price, not yours: shown with amounts hidden, like the header price and the scrub label.
+    return `High ${price} · ${pointDate(points, peak)}`;
   })();
   const highPct = high === null ? 0 : (x(high.ms) / width) * 100;
   const highTop = high === null ? 0 : (y(high.cents) / height) * 100;
@@ -118,7 +119,7 @@ export function PriceChart({
             {idx === null && (
               <span
                 data-testid="chart-high-label"
-                className={cx('absolute w-max -translate-y-1/2 rounded-md bg-surface/85 px-1 text-[11px] leading-4 tabular-nums text-soft', highPct > 55 && '-translate-x-full')}
+                className={cx('absolute w-max -translate-y-1/2 rounded-md bg-surface/85 px-1 text-xs leading-4 tabular-nums text-soft', highPct > 55 && '-translate-x-full')}
                 style={{ left: highPct > 55 ? `calc(${highPct}% - 7px)` : `calc(${highPct}% + 7px)`, top: `max(8px, ${highTop}%)` }}
               >
                 {highText}
@@ -132,7 +133,7 @@ export function PriceChart({
             <div className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bg bg-accent" style={{ left: `${pct}%`, top: `${dotTop}%` }} />
             <div
               data-testid="chart-scrub-label"
-              className={cx('absolute top-0 flex w-max max-w-[58%] flex-col gap-px rounded-lg border border-line bg-surface-2/95 px-2 py-1 text-[11px] leading-snug tabular-nums text-text', flip && '-translate-x-full')}
+              className={cx('absolute top-0 flex w-max max-w-[58%] flex-col gap-px rounded-lg border border-line bg-surface-2/95 px-2 py-1 text-xs leading-snug tabular-nums text-text', flip && '-translate-x-full')}
               style={{ left: flip ? `calc(${pct}% - 10px)` : `calc(${pct}% + 10px)` }}
             >
               <span className="text-muted">{text.date}</span>

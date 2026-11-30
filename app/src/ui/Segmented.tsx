@@ -8,8 +8,12 @@ export interface SegmentedOption<T extends string> {
   sub?: string;
 }
 
-/** Pick one of a few options. A radio group: arrow keys move, Tab leaves. */
-export function Segmented<T extends string>({ options, value, onChange, label, className, solid = false }: { solid?: boolean; options: readonly SegmentedOption<T>[]; value: T; onChange(value: T): void; label: string; className?: string }) {
+/** The look of a selected and an unselected option, shared with the Log sheet's tabs. */
+export const SEGMENT_CLASSES = (on: boolean) => (on ? 'bg-accent/15 font-semibold text-amber' : 'font-medium text-soft hover:text-text');
+
+/** Pick one of a few options. A radio group: arrow keys move, Tab leaves. Options share the row evenly and
+ * never break a label: when they don't fit on one line (a phone, five options) they wrap to a second row. */
+export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: readonly SegmentedOption<T>[]; value: T; onChange(value: T): void; label: string; className?: string }) {
   const id = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -26,7 +30,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   }
 
   return (
-    <div role="radiogroup" aria-label={label} className={cx('flex rounded-xl border border-line bg-surface p-1', className)}>
+    <div role="radiogroup" aria-label={label} className={cx('flex flex-wrap gap-0.5 rounded-xl border border-line bg-surface p-1', className)}>
       {options.map((o, i) => {
         const on = o.value === value;
         return (
@@ -42,13 +46,13 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cx('press min-h-11 flex-1 rounded-lg px-2 text-sm normal-nums', on ? (solid ? 'bg-accent font-bold text-bg' : 'bg-accent/15 font-semibold text-amber') : 'font-medium text-soft hover:text-text')}
+            className={cx('press min-h-11 min-w-fit flex-1 rounded-lg px-2.5 text-sm normal-nums', SEGMENT_CLASSES(on))}
           >
             {o.sub === undefined ? (
-              o.label
+              <span className="whitespace-nowrap">{o.label}</span>
             ) : (
               <span className="flex flex-col items-center leading-tight">
-                <span>{o.label}</span> <span className="text-[11px] font-medium opacity-80">{o.sub}</span>
+                <span className="whitespace-nowrap">{o.label}</span> <span className="text-xs font-medium opacity-80">{o.sub}</span>
               </span>
             )}
           </button>

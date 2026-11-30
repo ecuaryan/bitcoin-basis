@@ -1,9 +1,11 @@
-import type { Lot } from '@bitcoin-basis/engine';
+import { averageCostPerBtc, type Lot } from '@bitcoin-basis/engine';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
 import { shortDate } from '../lib/format.ts';
 import { TIER_LABEL } from '../lib/origin.ts';
 import type { WorthNow } from '../lib/worth-now.ts';
+import { Amount } from '../ui/Amount.tsx';
+import { PlainMoney } from '../ui/plain-money.tsx';
 import { Change, percentText } from '../ui/WorthLine.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
 import { TIER_BG } from './holdings-parts.tsx';
@@ -69,7 +71,7 @@ export function DateCell({ date, children }: { date: string; children?: ReactNod
 export function TierTag({ tier }: { tier: Lot['tier'] }) {
   if (tier === 'documented') return null;
   return (
-    <span className="flex flex-none items-center gap-1 rounded-md border border-line px-1.5 text-[11px] font-semibold leading-4 text-soft">
+    <span className="flex flex-none items-center gap-1 rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft">
       <span aria-hidden="true" className={cx('size-1.5 rounded-full', TIER_BG[tier])} />
       {TIER_LABEL[tier]}
     </span>
@@ -79,9 +81,66 @@ export function TierTag({ tier }: { tier: Lot['tier'] }) {
 /** Marks retirement Bitcoin in a list (the one place `retire` blue appears beside the word). */
 export function RetirementTag() {
   return (
-    <span className="flex flex-none items-center gap-1 rounded-md border border-line px-1.5 text-[11px] font-semibold leading-4 text-soft">
+    <span className="flex flex-none items-center gap-1 rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft">
       <span aria-hidden="true" className="size-1.5 rounded-full bg-retire" />
       Retirement
     </span>
   );
 }
+
+/** The column heads (visual only: each cell carries its own screen-reader words). `tail` names the last column. */
+export function PurchaseTableHead({ tail }: { tail: string }) {
+  return (
+    <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
+      <span className="col-start-1">Date</span>
+      <span className={C.btc}>Bitcoin</span>
+      <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
+      <span className={C.paid}>Paid</span>
+      <span className={C.now}>Now</span>
+      <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
+      <span className="col-start-8 hidden @min-[56rem]:inline">{tail}</span>
+    </div>
+  );
+}
+
+/** One purchase's cells, the same in every purchase table: date, Bitcoin, cost per BTC, paid, now, gain, percent, and the last column. */
+export function PurchaseCells({ date, worth, frozen = false, tail }: { date: string; worth: WorthNow; frozen?: boolean; tail: ReactNode }) {
+  const perBtc = averageCostPerBtc(worth.costCents, worth.sats);
+  return (
+    <>
+      <DateCell date={date} />
+      <span className={cx(C.btc, MAIN, 'font-semibold')}>
+        <Amount sats={worth.sats} interactive={false} alwaysBtc />
+        <span className="sr-only"> BTC</span>
+      </span>
+      <span className={cx(C.perBtc, SUB, 'whitespace-nowrap text-muted @min-[56rem]:text-soft')}>
+        <span aria-hidden="true" className={NARROW_ONLY}>
+          @{' '}
+        </span>
+        <span className="sr-only">, cost per BTC </span>
+        {perBtc === null ? '—' : <PlainMoney cents={perBtc} precision="dollars" />}
+      </span>
+      <span className={cx(C.paid, MAIN)}>
+        <span className="sr-only">, paid </span>
+        <PlainMoney cents={worth.costCents} />
+      </span>
+      {frozen ? (
+        <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
+      ) : (
+        <>
+          <span className={cx(C.now, MAIN)}>
+            <span className="sr-only">, now </span>
+            {worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} />}
+          </span>
+          <Gain worth={worth} className={cx(C.gain, SUB, '@min-[56rem]:text-sm')} />
+          <Percent worth={worth} className={cx(C.pct, SUB)} />
+        </>
+      )}
+      <span className={cx(C.tail, SUB)}>{tail}</span>
+    </>
+  );
+}
+
+/** A row's button: the whole row opens the purchase. */
+export const ROW_BUTTON = cx(ROW, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center');
+export const ROW_ITEM = cx(ROW, 'border-b border-line-soft last:border-b-0');

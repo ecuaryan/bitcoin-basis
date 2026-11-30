@@ -137,7 +137,7 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
         </Tile>
       </dl>
       <div className="flex flex-col border-t border-line pt-3">
-        <h3 className="m-0 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">What happened in {year}</h3>
+        <h3 className="m-0 pb-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted">What happened in {year}</h3>
         {kinds.length === 0 ? (
           <p className="m-0 py-2 text-sm text-muted">No sales or spending this year.</p>
         ) : (

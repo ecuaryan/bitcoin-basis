@@ -276,7 +276,7 @@ export function Tax() {
             </span>
             {f.gifts > 0 && (
               <details className="text-xs leading-[1.4] text-muted">
-                <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-amber">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-soft">
                   You also gave {countOf(f.gifts, 'gift')} from here
                 </summary>
                 <span>

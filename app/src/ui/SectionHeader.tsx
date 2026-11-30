@@ -37,7 +37,6 @@ export function SectionLink({ to, children, label }: { to: string; children: Rea
   );
 }
 
-/** Under a shortened list: `Show all 12 entries` (or `Show 40 more` for a long one). Always left, as a quiet button. */
 /** "Show all N …" that opens the full list on its own page: the same look and place as `ShowMore`, bottom left. */
 export function ShowAllLink({ to, children }: { to: string; children: ReactNode }) {
   return (
@@ -47,6 +46,7 @@ export function ShowAllLink({ to, children }: { to: string; children: ReactNode 
   );
 }
 
+/** Under a shortened list: `Show all 12 entries` (or `Show 40 more` for a long one). Always left, as a quiet button. */
 export function ShowMore({ onClick, children }: { onClick(): void; children: ReactNode }) {
   return (
     <Button variant="ghost" onClick={onClick} className="-ml-4 self-start">

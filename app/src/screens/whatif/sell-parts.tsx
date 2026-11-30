@@ -59,7 +59,7 @@ export function PlanChoice({ label, className, children }: { label: string; clas
   );
 }
 
-const DETAIL_LABEL = 'text-[11px] text-muted lg:text-xs';
+const DETAIL_LABEL = 'text-xs text-muted lg:text-xs';
 const DETAIL_VALUE = 'text-sm font-semibold lg:text-[15px]';
 
 /** A label over a figure: one row of a plan card. */
@@ -112,7 +112,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
       )}
     >
       {pill !== null && (
-        <span id={pillId} className="absolute -top-2.5 left-3 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-bg py-0.5 pl-1.5 pr-2 text-[11px] font-semibold text-soft lg:-top-[11px] lg:left-3.5 lg:text-xs">
+        <span id={pillId} className="absolute -top-2.5 left-3 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-bg py-0.5 pl-1.5 pr-2 text-xs font-semibold text-soft lg:-top-[11px] lg:left-3.5 lg:text-xs">
           <CheckIcon size={12} className="text-gain" />
           {pill}
         </span>
@@ -130,7 +130,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
         <span className={cx('font-display text-[25px] font-semibold leading-[1.1] tracking-[-0.02em] lg:text-[30px]', tax.saves ? 'text-gain' : 'text-text')}>
           <PlainMoney cents={tax.cents} />
         </span>
-        <span className="text-[11px] leading-[1.4] text-muted lg:text-xs">
+        <span className="text-xs leading-[1.4] text-muted lg:text-xs">
           Federal <PlainMoney cents={tax.federal} /> {tax.state < 0 ? '−' : '+'} state <PlainMoney cents={Math.abs(tax.state)} />
         </span>
       </span>
@@ -139,7 +139,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
         <span className="text-[17px] font-semibold lg:text-[19px]">
           <PlainMoney cents={plan.afterTaxCents} />
         </span>
-        <span className="text-[11px] leading-[1.4] text-muted lg:text-xs">
+        <span className="text-xs leading-[1.4] text-muted lg:text-xs">
           <PlainMoney cents={plan.proceedsCents} /> sale {tax.saves ? '+' : '−'} <PlainMoney cents={tax.cents} /> {tax.saves ? 'tax saved' : 'tax'}
         </span>
       </span>
@@ -216,7 +216,7 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
         <ChevronDownIcon size={16} className={cx('flex-none text-muted', open && 'rotate-180')} />
       </button>
       <div id={id} hidden={!open} className={cx(LOTS_GRID, 'pb-2.5 tabular-nums @min-[40rem]:pb-3')}>
-        <div aria-hidden="true" className={cx(LOTS_ROW, 'border-t border-line pb-1.5 pt-2 text-[11px] text-muted @min-[40rem]:text-xs')}>
+        <div aria-hidden="true" className={cx(LOTS_ROW, 'border-t border-line pb-1.5 pt-2 text-xs text-muted @min-[40rem]:text-xs')}>
           <span className="col-start-1 row-start-1">
             <span className="@min-[40rem]:hidden">Lot</span>
             <span className={WIDE}>Bought</span>

@@ -17,7 +17,6 @@ export function WhatIf() {
     <div className="flex flex-col gap-4 lg:gap-6">
       <PageHeader title="What if" visibleOnPhone />
       <Segmented<Mode>
-        solid
         label="What if"
         value={mode}
         onChange={setMode}

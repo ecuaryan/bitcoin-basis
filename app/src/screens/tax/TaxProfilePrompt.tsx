@@ -40,7 +40,7 @@ export function NoIncomeNote({ className, link = true }: { className?: string; l
     <p className={cx('m-0 text-[13px] leading-snug text-amber', className)}>
       {NO_INCOME_NOTE} Set your income in{' '}
       {link ? (
-        <Link to="/settings#taxes" className="font-semibold text-amber underline underline-offset-2 hover:text-text">
+        <Link to="/settings#taxes" className="font-semibold">
           Settings
         </Link>
       ) : (

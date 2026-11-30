@@ -119,9 +119,12 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
         <Segmented<SourceType> label="What kind of receive" value={source} onChange={setSource} options={sourceOptions} />
         {source === 'frozen-payout' ? <span className="text-xs text-muted">Coins paid back by a frozen or bankrupt platform</span> : null}
         {source === 'rebate' ? <span className="text-xs text-muted">Bitcoin back on something you bought, like Cash App Bitcoin Back or card rewards. Not income: a discount on what you bought.</span> : null}
-        <button type="button" onClick={() => onSwitch('move')} className="min-h-11 self-start bg-transparent p-0 text-left text-[13px] font-semibold text-amber underline-offset-2 hover:underline">
-          Moved from another of your wallets? Log it as a move.
-        </button>
+        <p className="m-0 flex min-h-11 flex-wrap items-center gap-x-1 text-[13px] text-muted">
+          From another of your wallets?
+          <button type="button" onClick={() => onSwitch('move')} className="min-h-11 bg-transparent p-0 text-link">
+            Log it as a move
+          </button>
+        </p>
       </div>
 
       <AmountInput amount={amount} error={tried ? errors.amount : null} needsPrice />

@@ -149,7 +149,7 @@ export function ExitDemoButton({ variant = 'link', className }: { variant?: 'lin
       type="button"
       onClick={() => void clearAll()}
       className={cx(
-        variant === 'primary' ? 'press min-h-11 rounded-xl bg-accent px-4 text-[15px] font-bold text-bg hover:bg-amber' : 'min-h-11 bg-transparent px-3 text-xs font-semibold text-amber underline-offset-2 hover:underline',
+        variant === 'primary' ? 'press min-h-11 rounded-xl bg-accent px-4 text-[15px] font-bold text-bg hover:bg-amber' : 'min-h-11 bg-transparent px-3 text-xs text-link',
         className,
       )}
     >
@@ -190,7 +190,7 @@ function PhoneTab({ to, label, icon, end, also = false }: { to: string; label: s
       to={to}
       end={end ?? false}
       className={({ isActive }) =>
-        cx('press flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-1 text-[11px] no-underline', isActive || also ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-soft')
+        cx('press flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-1 text-xs no-underline', isActive || also ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-soft')
       }
     >
       {icon}

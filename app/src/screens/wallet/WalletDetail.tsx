@@ -27,9 +27,10 @@ import { localInputFor, longDate, nowInstant, trialReplay } from '../log/model.t
 import { CloseOutSheet } from './CloseOut.tsx';
 import { checkHistory, lastConfirmed, walletEntries, walletLots } from './model.ts';
 import { WalletMenu, type WalletMenuStart } from './WalletMenu.tsx';
-import { LotsSection } from './LotsTable.tsx';
+import { LOTS_SHOWN, LotsSection } from './LotsTable.tsx';
+import { NARROW_ONLY, PurchaseCells, PurchaseTableHead, ROW, ROW_BUTTON, ROW_ITEM, TABLE } from '../purchase-table.tsx';
 import { useTitle } from '../../ui/use-title.ts';
-import { WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../../ui/WorthLine.tsx';
+import { WorthSummary, wholeShown, type ShownWorth } from '../../ui/WorthLine.tsx';
 import { useHoldingsView } from '../use-holdings-view.ts';
 import { walletShown } from '../WalletsTable.tsx';
 import { fromParts } from '../../lib/worth-now.ts';
@@ -84,7 +85,7 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wa
         </span>
       ) : (
         <>
-          <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} />} per BTC</span>
+          <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} precision="dollars" />} per BTC</span>
           {worth !== null && counted ? (
             <>
               <WorthSummary shown={shown ?? wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
@@ -101,12 +102,58 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wa
 
 type Unit2 = 'btc' | 'sats';
 
+/** "What X shows", in BTC or sats, then Check (or Save). Hands back the sats, or null when nothing usable was entered. */
+function BalanceForm({ walletName, inputRef, error, saving, submitLabel, onSubmit, onEdit, onBack }: { walletName: string; inputRef: React.RefObject<HTMLInputElement | null>; error: string | null; saving: boolean; submitLabel: string; onSubmit(sats: number | null): void; onEdit(): void; onBack?(): void }) {
+  const [unit, setUnit] = useState<Unit2>('btc');
+  const amount = useAmount(null, null);
+  const unitPicker = (
+    <select
+      aria-label="Unit of the balance"
+      value={unit}
+      onChange={(e) => {
+        const u = e.target.value as Unit2;
+        setUnit(u);
+        amount.setUnit(u);
+        amount.setText('');
+      }}
+      className="cursor-pointer appearance-none rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs font-semibold text-soft"
+    >
+      <option value="btc">BTC ▾</option>
+      <option value="sats">sats ▾</option>
+    </select>
+  );
+  const common = { ref: inputRef, label: `What ${walletName} shows`, frameClassName: 'flex-1', error, trailing: unitPicker } as const;
+  const changed = (t: string) => {
+    amount.setText(t);
+    onEdit();
+  };
+  return (
+    <form
+      className="flex flex-col gap-2.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(amount.unit === 'usd' || amount.text.trim() === '' ? null : amount.sats);
+      }}
+    >
+      <div className="flex items-end gap-2">
+        {unit === 'btc' ? <BtcInput {...common} value={amount.text} onChange={changed} /> : <TextField {...common} inputMode="numeric" autoComplete="off" placeholder="0" value={amount.text} onChange={(e) => changed(e.target.value.replace(/\D/g, ''))} />}
+        <Button type="submit" variant="secondary" disabled={saving} className="mb-0 h-[52px]">
+          {saving ? 'Saving…' : submitLabel}
+        </Button>
+      </div>
+      {onBack === undefined ? null : (
+        <Button variant="ghost" onClick={onBack} className="-ml-4 self-start">
+          Back
+        </Button>
+      )}
+    </form>
+  );
+}
+
 function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sats: number; inputRef: React.RefObject<HTMLInputElement | null>; onLost(sats: number): void }) {
   const { entries, state, append, today } = useLedger();
   const toast = useToast();
   const { open } = useLogSheet();
-  const [unit, setUnit] = useState<Unit2>('btc');
-  const amount = useAmount(null, null);
   const [different, setDifferent] = useState(false);
   const [pending, setPending] = useState<{ entry: BalanceConfirmEntry; diff: number; since: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +173,6 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
     setPending(null);
     setChoosing(false);
     setError(null);
-    amount.setText('');
   }
 
   /** Record a match. A repeat of the last check (same balance, nothing logged since) adds no new entry. */
@@ -151,12 +197,11 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
     await confirmMatch(entryFor(sats));
   }
 
-  async function checkNow() {
+  async function checkNow(reported: number | null) {
     setError(null);
     setPending(null);
     setChoosing(false);
-    const reported = amount.unit === 'usd' ? null : amount.sats;
-    if (reported === null || amount.text.trim() === '') {
+    if (reported === null) {
       setError('Enter the balance you see.');
       return;
     }
@@ -179,7 +224,7 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
     setPending(null);
     setChoosing(false);
   }
-  const submit = useSubmit((what: 'yes' | 'check') => (what === 'yes' ? yesNow() : checkNow()));
+  const submit = useSubmit((what: { kind: 'yes' } | { kind: 'check'; reported: number | null }) => (what.kind === 'yes' ? yesNow() : checkNow(what.reported)));
   const saving = submit.busy;
   const sinceEntries = pending === null ? [] : pending.since.map((id) => entries.find((e) => e.id === id)).filter((e): e is Entry => e !== undefined);
   return (
@@ -195,7 +240,7 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
       </p>
       {!different ? (
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" disabled={saving} onClick={() => void submit.run('yes')}>
+          <Button variant="primary" disabled={saving} onClick={() => void submit.run({ kind: 'yes' })}>
             {saving ? 'Saving…' : 'Yes'}
           </Button>
           <Button variant="ghost" onClick={() => setDifferent(true)}>
@@ -203,46 +248,16 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
           </Button>
         </div>
       ) : (
-        <form
-          className="flex flex-col gap-2.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit.run('check');
-          }}
-        >
-          <div className="flex items-end gap-2">
-            {(() => {
-              const unitPicker = (
-                <select
-                  aria-label="Unit of the balance"
-                  value={unit}
-                  onChange={(e) => {
-                    const u = e.target.value as Unit2;
-                    setUnit(u);
-                    amount.setUnit(u);
-                    amount.setText('');
-                  }}
-                  className="cursor-pointer appearance-none rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs font-semibold text-soft"
-                >
-                  <option value="btc">BTC ▾</option>
-                  <option value="sats">sats ▾</option>
-                </select>
-              );
-              const common = { ref: inputRef, label: `What ${wallet.name} shows`, frameClassName: 'flex-1', error, trailing: unitPicker } as const;
-              const changed = (t: string) => {
-                amount.setText(t);
-                setPending(null);
-              };
-              return unit === 'btc' ? <BtcInput {...common} value={amount.text} onChange={changed} /> : <TextField {...common} inputMode="numeric" autoComplete="off" placeholder="0" value={amount.text} onChange={(e) => changed(e.target.value.replace(/\D/g, ''))} />;
-            })()}
-            <Button type="submit" variant="secondary" disabled={saving} className="mb-0 h-[52px]">
-              {saving ? 'Saving…' : 'Check'}
-            </Button>
-          </div>
-          <Button variant="ghost" onClick={reset} className="-ml-4 self-start">
-            Back
-          </Button>
-        </form>
+        <BalanceForm
+          walletName={wallet.name}
+          inputRef={inputRef}
+          error={error}
+          saving={saving}
+          submitLabel="Check"
+          onSubmit={(reported) => void submit.run({ kind: 'check', reported })}
+          onEdit={() => setPending(null)}
+          onBack={reset}
+        />
       )}
       {pending === null && lastCheck !== undefined && !lastCheck.matches ? <p className="m-0 text-xs text-amber">The last check did not match. Enter the balance again after you have logged what is missing.</p> : null}
       {pending !== null ? (
@@ -437,7 +452,7 @@ function FrozenSections({ wallet, sats, costCents, rows, onCloseOut }: { wallet:
 
 // ---- Retirement wallets ----------------------------------------------------------------
 
-/** The balance a retirement wallet shows: its purchases' total (with cost and gain), else its latest balance note. */
+/** The balance a retirement wallet shows, laid out like any wallet's: its purchases' total (with cost and gain), else its latest balance note. */
 function RetirementBalance({ holding, worth, shown }: { holding: RetirementHolding | undefined; worth: Worth; shown: ShownWorth | null }) {
   const from = holding?.balanceFrom ?? 'none';
   return (
@@ -446,7 +461,7 @@ function RetirementBalance({ holding, worth, shown }: { holding: RetirementHoldi
       <span className="font-display text-[34px] font-semibold leading-none tracking-[-0.02em] lg:text-5xl">{from === 'none' ? '—' : <Amount sats={holding?.sats ?? 0} showUnit />}</span>
       {from === 'purchases' ? (
         <>
-          <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} />} per BTC</span>
+          <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} precision="dollars" />} per BTC</span>
           {worth.valueCents !== null ? (
             <>
               <WorthSummary shown={shown ?? (worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
@@ -478,7 +493,7 @@ function NoteDiffers({ wallet, check, onLog }: { wallet: Wallet; check: Retireme
     <div role="status" className="flex flex-col gap-2.5 rounded-2xl border border-amber/40 bg-amber/10 p-3.5 text-[13px] leading-snug">
       <p className="m-0">
         <strong className="font-semibold text-amber">
-          Your note from {longDate(check.date)} shows <Amount sats={Math.abs(diff)} interactive={false} showUnit /> {diff > 0 ? 'more' : 'less'}
+          On {shortDate(check.date)}, {wallet.name} showed <Amount sats={Math.abs(diff)} interactive={false} showUnit /> {diff > 0 ? 'more' : 'less'}
         </strong>{' '}
         than the purchases logged up to then. {diff > 0 ? 'A purchase may be missing.' : 'Some coins may have left the account. Sales inside a retirement account are not tracked yet.'}
       </p>
@@ -491,102 +506,152 @@ function NoteDiffers({ wallet, check, onLog }: { wallet: Wallet; check: Retireme
   );
 }
 
-/** Note the balance the custodian shows. Used to check that the purchases add up. */
-function BalanceNote({ wallet, holding }: { wallet: Wallet; holding: RetirementHolding | undefined }) {
+/**
+ * The same check as any wallet's "Does it match?": does the account show what its purchases add up to? Each answer is
+ * kept as a balance note. With no purchases logged yet, it only notes the balance (that is the balance shown).
+ */
+function RetirementCheck({ wallet, holding, onLog }: { wallet: Wallet; holding: RetirementHolding | undefined; onLog(sats: number): void }) {
   const { state, append, today } = useLedger();
   const toast = useToast();
-  const last = state.retirementSnapshots.filter((s) => s.wallet === wallet.id).at(-1);
-  const amount = useAmount(null, null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [different, setDifferent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const note = useSubmit(async () => {
-    const sats = amount.sats;
-    if (sats === null || amount.unit === 'usd') {
-      setError('Enter the balance in BTC or sats.');
+  const last = state.retirementSnapshots.filter((s) => s.wallet === wallet.id).at(-1);
+  const byPurchases = holding?.balanceFrom === 'purchases';
+  const sats = holding?.sats ?? 0;
+  const check = holding?.snapshot ?? null;
+
+  useEffect(() => {
+    if (different) inputRef.current?.focus();
+  }, [different]);
+
+  const submit = useSubmit(async (reported: number | null) => {
+    if (reported === null) {
+      setError('Enter the balance you see.');
       return;
     }
-    // The same balance noted again on the same day adds nothing.
-    if (!(last !== undefined && last.sats === sats && last.date === today)) {
-      const entry: RetirementSnapshotEntry = { id: uuidv7(), kind: 'retirement-snapshot', wallet: wallet.id, sats, at: nowInstant(Date.now()), tz: state.settings.timeZone };
+    // The same matching balance noted again on the same day adds nothing.
+    const repeat = last !== undefined && last.sats === reported && last.date === today && check !== null && check.matches === (reported === sats);
+    if (!repeat) {
+      const entry: RetirementSnapshotEntry = { id: uuidv7(), kind: 'retirement-snapshot', wallet: wallet.id, sats: reported, at: nowInstant(Date.now()), tz: state.settings.timeZone };
       await append([entry]);
     }
-    toast.show('Balance noted.', { success: true });
-    amount.setText('');
+    toast.show(byPurchases && reported === sats ? `Confirmed. ${wallet.name} matches.` : 'Balance noted.', { success: true });
+    setDifferent(false);
     setError(null);
   });
-  const check = holding?.snapshot ?? null;
-  const status = last === undefined ? 'No note yet' : check !== null && holding?.balanceFrom === 'purchases' ? (check.matches ? `Matched ${shortDate(last.date)}` : `Noted ${shortDate(last.date)}`) : `Noted ${shortDate(last.date)}`;
+
+  const status = byPurchases ? (check === null ? confirmedLabel(null, today) : check.matches ? confirmedLabel(check.date, today) : `Did not match ${shortDate(check.date)}`) : last === undefined ? 'No note yet' : `Noted ${shortDate(last.date)}`;
+  const form = (
+    <BalanceForm
+      walletName={wallet.name}
+      inputRef={inputRef}
+      error={error}
+      saving={submit.busy}
+      submitLabel={byPurchases ? 'Check' : 'Save'}
+      onSubmit={(reported) => void submit.run(reported)}
+      onEdit={() => setError(null)}
+      {...(byPurchases ? { onBack: () => setDifferent(false) } : {})}
+    />
+  );
   return (
-    <Card as="section" aria-label="Balance note" className="flex flex-col gap-3">
-      <SectionHeader title="Balance note" right={<SectionCount>{status}</SectionCount>} className="-my-2" />
-      <p className="-mt-1.5 m-0 text-xs leading-snug text-muted">What {wallet.name} shows. It is checked against the purchases you log.</p>
-      {last !== undefined ? (
-        <p className="m-0 text-[15px] leading-snug">
-          Last noted{' '}
-          <strong className="font-semibold">
-            <Amount sats={last.sats} showUnit interactive={false} />
-          </strong>{' '}
-          on {longDate(last.date)}.
-        </p>
-      ) : null}
-      {wallet.archived ? (
-        <span className="text-xs text-muted">Bring the wallet back from its options to note its balance.</span>
+    <Card as="section" aria-label={byPurchases ? 'Does it match?' : 'Balance note'} className="flex flex-col gap-3">
+      <SectionHeader title={byPurchases ? 'Does it match?' : 'Balance note'} right={<SectionCount>{status}</SectionCount>} className="-my-2" />
+      {byPurchases ? (
+        <>
+          {check === null ? <p className="-mt-1.5 m-0 text-xs leading-snug text-muted">A quick check that nothing was missed. If the numbers differ, a purchase wasn&apos;t logged.</p> : null}
+          <p className="m-0 text-[15px] leading-snug">
+            Does {wallet.name} show{' '}
+            <strong className="font-semibold">
+              <Amount sats={sats} showUnit interactive={false} />
+            </strong>
+            ?
+          </p>
+          {wallet.archived ? null : different ? (
+            form
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={submit.busy} onClick={() => void submit.run(sats)}>
+                {submit.busy ? 'Saving…' : 'Yes'}
+              </Button>
+              <Button variant="ghost" onClick={() => setDifferent(true)}>
+                No, it&apos;s different
+              </Button>
+            </div>
+          )}
+          {check !== null && !check.matches ? <NoteDiffers wallet={wallet} check={check} onLog={onLog} /> : null}
+        </>
       ) : (
         <>
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void note.run();
-            }}
-          >
-            <TextField label={`What ${wallet.name} shows today (BTC)`} inputMode="decimal" autoComplete="off" value={amount.text} onChange={(e) => amount.setText(e.target.value)} frameClassName="flex-1" error={error} />
-            <Button type="submit" variant="secondary" disabled={note.busy} className="h-[52px]">
-              {note.busy ? 'Saving…' : 'Save'}
-            </Button>
-          </form>
-          <span className="text-xs text-muted">Today is {longDate(today)}.</span>
+          <p className="-mt-1.5 m-0 text-xs leading-snug text-muted">What {wallet.name} shows. Once you log its purchases, it is checked against them.</p>
+          {last !== undefined ? (
+            <p className="m-0 text-[15px] leading-snug">
+              Last noted{' '}
+              <strong className="font-semibold">
+                <Amount sats={last.sats} showUnit interactive={false} />
+              </strong>{' '}
+              on {longDate(last.date)}.
+            </p>
+          ) : null}
+          {wallet.archived ? null : form}
         </>
       )}
+      {wallet.archived ? <span className="text-xs text-muted">Bring the wallet back from its options to check its balance.</span> : null}
     </Card>
   );
 }
 
-/** Each purchase with what it cost and what it is worth now. A row opens the entry (history, Edit, Remove). */
+/** Each purchase in the same table as every other purchase list, with how long it has been held. A row opens the entry. */
 function RetirementPurchases({ wallet, purchases, onLog }: { wallet: Wallet; purchases: RetirementPurchaseView[]; onLog(): void }) {
   const { entries, state, today } = useLedger();
   const [all, setAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const items = useMemo(() => new Map(buildItems(entries).map((i) => [i.id, i])), [entries]);
   const newest = useMemo(() => [...purchases].sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0)), [purchases]);
-  const shown = all ? newest : newest.slice(0, 5);
+  const shown = all ? newest : newest.slice(0, LOTS_SHOWN);
   const openItem = openId === null ? undefined : items.get(openId);
   return (
-    <Card as="section" aria-label="Purchases" className="flex flex-col">
-      <SectionHeader title="Purchases, newest first" right={<SectionCount>{countOf(purchases.length, 'purchase')}</SectionCount>} className="-mt-2" />
-      {purchases.length === 0 ? <EmptyLine>No purchases logged yet.</EmptyLine> : null}
-      <ul className="m-0 flex list-none flex-col p-0">
-        {shown.map((p) => (
-          <li key={p.id} className="border-b border-line last:border-b-0">
-            <button type="button" aria-haspopup="dialog" onClick={() => setOpenId(p.id)} className="flex min-h-[60px] w-full items-center gap-3 bg-transparent py-1.5 text-left text-text">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-semibold">
-                  <Amount sats={p.sats} interactive={false} />
-                </span>
-                <span className="text-xs text-muted">{shortDate(p.date)}</span>
-                <span className="text-xs text-muted">{heldLabel(p.heldDays)}</span>
-              </span>
-              <WorthPair shown={shownOf(p)} className="flex-none text-[13px]" changeClassName="text-xs" />
+    <Card as="section" aria-label="Purchases" className="@container flex flex-col">
+      <SectionHeader
+        title="Purchases, newest first"
+        right={
+          wallet.archived ? null : (
+            <button type="button" onClick={onLog} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] text-link">
+              <PlusIcon size={14} />
+              Log a purchase
             </button>
-          </li>
-        ))}
-      </ul>
+          )
+        }
+        className="-mt-2"
+      />
+      {purchases.length === 0 ? (
+        <EmptyLine>No purchases logged yet.</EmptyLine>
+      ) : (
+        <div className={cx(TABLE, 'mt-1')}>
+          <PurchaseTableHead tail="Held" />
+          <ul aria-label={`${wallet.name} purchases, newest first`} className={cx(ROW, 'm-0 list-none p-0')}>
+            {shown.map((p) => (
+              <li key={p.id} className={ROW_ITEM}>
+                <button type="button" aria-haspopup="dialog" onClick={() => setOpenId(p.id)} className={ROW_BUTTON}>
+                  <PurchaseCells
+                    date={p.date}
+                    worth={fromParts(p.sats, p.costCents, p.valueCents)}
+                    tail={
+                      <span className="whitespace-nowrap text-muted @min-[56rem]:text-soft">
+                        <span className="sr-only">, </span>
+                        {/* Wide tables say "Held" in the column head; on a phone the line says it. */}
+                        <span className={NARROW_ONLY}>Held </span>
+                        {heldLabel(p.heldDays).replace(/^Held /, '')}
+                      </span>
+                    }
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {purchases.length > shown.length ? <ShowMore onClick={() => setAll(true)}>Show all {countOf(purchases.length, 'purchase')}</ShowMore> : null}
-      {!wallet.archived ? (
-        <Button variant="primary" onClick={onLog} className="mt-3 self-start">
-          <PlusIcon size={16} />
-          Log a purchase
-        </Button>
-      ) : null}
       {openItem ? <EntrySheet run={{ item: openItem, count: 1, items: [openItem], net: null }} state={state} today={today} onClose={() => setOpenId(null)} /> : null}
     </Card>
   );
@@ -605,33 +670,31 @@ function RetirementDetail({ wallet, onMenu, wide }: { wallet: Wallet; onMenu(): 
   const card = useHoldingsView().view.retirement.find((r) => r.id === wallet.id);
   const shown = card === undefined || card.shown.valueCents === null ? null : card.costKnown ? wholeShown(card.shown) : null;
   const log = (sats?: number) => open({ kind: 'retirement-buy', wallet: wallet.id, ...(sats === undefined ? {} : { sats }) });
-  const differs = holding?.balanceFrom === 'purchases' && holding.snapshot !== null && !holding.snapshot.matches ? holding.snapshot : null;
   const left = (
     <>
       <RetirementBalance holding={holding} worth={worth} shown={shown} />
-      {differs !== null ? <NoteDiffers wallet={wallet} check={differs} onLog={(sats) => log(sats)} /> : null}
-      <BalanceNote wallet={wallet} holding={holding} />
+      <RetirementCheck wallet={wallet} holding={holding} onLog={(sats) => log(sats)} />
     </>
   );
-  const right = (
-    <>
-      <RetirementPurchases wallet={wallet} purchases={purchases} onLog={() => log()} />
-      <History wallet={wallet} />
-    </>
-  );
+  const purchasesNode = <RetirementPurchases wallet={wallet} purchases={purchases} onLog={() => log()} />;
+  // The same layout as any wallet: balance and check beside the entries, then the purchases table across the page.
   return (
     <div className="flex flex-col gap-5">
       <Header wallet={wallet} onMenu={onMenu} />
       {wallet.archived ? <Callout>This wallet is archived. Bring it back from its options (the three dots) to log purchases again.</Callout> : null}
       {wide ? (
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
-          <div className="flex flex-col gap-5">{left}</div>
-          <div className="flex flex-col gap-5">{right}</div>
-        </div>
+        <>
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+            <div className="flex flex-col gap-5">{left}</div>
+            <History wallet={wallet} />
+          </div>
+          {purchasesNode}
+        </>
       ) : (
         <>
           {left}
-          {right}
+          <History wallet={wallet} />
+          {purchasesNode}
         </>
       )}
     </div>

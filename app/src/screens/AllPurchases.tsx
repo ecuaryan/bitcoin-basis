@@ -33,7 +33,7 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sor
       type="button"
       onClick={() => onSort(k)}
       aria-label={`Sort by ${SPOKEN[k]}${on ? `, sorted ${order}` : ''}`}
-      className={cx('inline-flex items-center gap-1 bg-transparent p-0 text-[11px] font-semibold uppercase tracking-[0.06em] hover:text-text', on ? 'text-amber' : 'text-muted', className)}
+      className={cx('inline-flex items-center gap-1 bg-transparent p-0 text-xs font-semibold uppercase tracking-[0.06em] hover:text-text', on ? 'text-amber' : 'text-muted', className)}
     >
       {label}
       {on ? <span aria-hidden="true">{sort.dir === 'desc' ? '↓' : '↑'}</span> : null}
@@ -126,7 +126,7 @@ export function AllPurchases() {
               <span className="col-start-7 hidden justify-self-end @min-[56rem]:inline">
                 <SortHead label="%" k="pct" sort={sort} onSort={onSort} />
               </span>
-              <span className="col-start-8 hidden text-[11px] font-semibold uppercase tracking-[0.06em] text-muted @min-[56rem]:inline">Wallet</span>
+              <span className="col-start-8 hidden text-xs font-semibold uppercase tracking-[0.06em] text-muted @min-[56rem]:inline">Wallet</span>
             </div>
             <ul aria-label="Purchases" className={cx(ROW, 'm-0 list-none p-0')}>
               {rows.map((r) => {

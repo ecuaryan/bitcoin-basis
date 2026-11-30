@@ -173,11 +173,16 @@
   p, dt, label, legend, summary, h1, h2, h3, h4 {
     font-variant-numeric: normal;
   }
+  /* Links read as text, not as actions: orange is kept for the main button, selection and the big
+     number. An underline (soft, full on hover) says it can be tapped. */
   a {
-    color: var(--color-accent);
+    color: var(--color-text);
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-underline-offset: 3px;
   }
   a:hover {
-    color: var(--color-amber);
+    text-decoration-color: currentColor;
   }
   :focus-visible {
     outline: 2px solid var(--color-amber);
@@ -226,6 +231,17 @@
 }
 
 /* Tactile press for buttons and tiles: a quick, small shrink while held. `press-soft` is for wide rows and cards. */
+/* A button that reads as a link (same look as the base <a>). */
+@utility text-link {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
 @utility press {
   transition-property: color, background-color, border-color, opacity, transform, filter, box-shadow;
   transition-duration: 120ms;

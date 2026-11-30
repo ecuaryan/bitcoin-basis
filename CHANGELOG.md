@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Changed (polish: links, choosers, retirement wallet)
+
+- Links and quiet text buttons are no longer orange: they are plain text with a soft underline. Orange now means the main button, what is selected, and the big number; amber text means a warning.
+- One style of segmented control everywhere, the Log sheet's tabs included (selected: a soft orange tint). Options never break a word; on a phone the five kinds of receive wrap to a second row, so "Cash back" stays on one line. The Received sheet's "Log it as a move" is now the only link in its sentence.
+- No text is smaller than 12px.
+- The retirement wallet page is built like the other wallet pages: the balance (average cost in whole dollars), a "Does it match?" check (Yes / No, it's different) in place of the balance note box, Entries beside it on desktop, and its purchases in the same table as every other purchase list, with how long each has been held ("8 mo", "2 yr 10 mo"). "Log a purchase" moved to the table's header; "Today is …" is gone.
+- How long coins have been held reads the same everywhere: "Held 8 mo", "Held 2 yr 10 mo", "Held 3 yr".
+- A wallet page's average cost is in whole dollars, like every summary. A lot's details no longer repeat its cost per BTC (the row shows it), and a wallet's entries no longer repeat the wallet's own name.
+- The price chart's "High" price stays visible with amounts hidden, like the header price: it is the market's price, not yours.
+
+### Fixed
+
+- With amounts hidden, a loan's "Gain or loss after interest" showed a green "+" beside a red ▼. It now keeps the ▼ and the loss colour and hides only the digits.
+
 ### Changed (Holdings order and the demo link)
 
 - Holdings runs most looked-at first on phone and desktop: worth and gain, anything to do, recent purchases, loans, the taxable and retirement split, the taxable figures, wallets, then the stack by year, the average-cost chart, retirement and documentation. The separate "Taxable" heading is gone; the Taxable row now jumps to the taxable figures card.

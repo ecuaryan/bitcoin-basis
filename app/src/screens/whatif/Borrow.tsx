@@ -57,7 +57,7 @@ function Bar({ plan, todayCents }: { plan: { liquidationPriceCents: number; marg
         <div className="absolute inset-y-0 bg-[linear-gradient(90deg,rgb(247_147_26/0.25),rgb(247_147_26/0.7))]" style={{ left: `${hi}%`, width: `${Math.max(0, s.today - hi)}%` }} />
       </div>
       {/* Each label under its own mark: a small tick, then the words; ones too close to the one before take the next line. */}
-      <div className="relative text-[11px] text-soft" style={{ height: `${placed.rows * 30}px` }}>
+      <div className="relative text-xs text-soft" style={{ height: `${placed.rows * 30}px` }}>
         {placed.labels.map((m) => (
           <span
             key={m.key}

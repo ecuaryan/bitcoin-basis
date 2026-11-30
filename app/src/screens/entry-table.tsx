@@ -47,7 +47,7 @@ const CELL = {
 /** A small word next to an entry's title. Removed is the only thing that strikes the title through. */
 function Badge({ tone, children }: { tone: 'soft' | 'loss' | 'amber'; children: ReactNode }) {
   return (
-    <span className={cx('flex-none rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-semibold leading-4', tone === 'loss' ? 'text-loss' : tone === 'amber' ? 'text-amber' : 'text-soft')}>
+    <span className={cx('flex-none rounded-md bg-surface-2 px-1.5 py-px text-xs font-semibold leading-4', tone === 'loss' ? 'text-loss' : tone === 'amber' ? 'text-amber' : 'text-soft')}>
       {children}
     </span>
   );
@@ -130,14 +130,15 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
         {/* One line on a phone; when wide its parts move to their own columns. */}
         <span className="col-start-2 row-start-2 text-xs text-muted [overflow-wrap:anywhere] @min-[34rem]:contents">
           <span className="sr-only">, </span>
-          {line.wallets.length > 0 ? (
+          {/* On a wallet's own page every row is that wallet's, so its name would only repeat the page title. */}
+          {onWalletPage ? null : line.wallets.length > 0 ? (
             <>
-              <span className={cx(CELL.wallet, onWalletPage && '@min-[34rem]:hidden')}>
+              <span className={CELL.wallet}>
                 <Wallets names={line.wallets} />
               </span>
-              <Sep wide={!onWalletPage} />
+              <Sep wide />
             </>
-          ) : onWalletPage ? null : (
+          ) : (
             <span aria-hidden="true" className={cx(WIDE_ONLY, CELL.wallet, 'text-muted')}>
               —
             </span>
@@ -243,7 +244,7 @@ export function EntryTable({ runs, wallets, onOpen, walletId = null, label, clas
   return (
     <div className={cx('@container', className)}>
       <div className={cols.table}>
-        <div aria-hidden="true" className={cx('hidden border-b border-line pb-2 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted', SUBGRID)}>
+        <div aria-hidden="true" className={cx('hidden border-b border-line pb-2 pt-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted', SUBGRID)}>
           <span className="col-start-1 pr-6">Date</span>
           <span className="col-span-2 col-start-2">What</span>
           {walletId === null ? <span className="col-start-4 pr-6">Wallet</span> : null}

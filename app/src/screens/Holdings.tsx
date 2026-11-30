@@ -218,7 +218,7 @@ function AverageChartCard({ view, wide }: { view: HoldingsView; wide: boolean })
       </div>
       {wide ? null : switcher}
       {chart}
-      <div className={cx('flex flex-col gap-1.5 text-muted', wide ? 'text-xs' : 'text-[11px]')}>
+      <div className={cx('flex flex-col gap-1.5 text-muted', wide ? 'text-xs' : 'text-xs')}>
         <div className="flex justify-between gap-2">
           <span className="whitespace-nowrap">{from}</span>
           {wide ? caption : null}
@@ -302,7 +302,7 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
               <span className="text-[13px] font-normal text-muted">{view.totalSats > 0 ? 'Some cost not logged' : '—'}</span>
             ) : (
               <>
-                <Money cents={avg} precision="dollars" /> <span className="text-[11px] font-medium text-muted">per BTC</span>
+                <Money cents={avg} precision="dollars" /> <span className="text-xs font-medium text-muted">per BTC</span>
               </>
             )}
           </dd>
@@ -319,7 +319,7 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
       {view.staleLossesFor === null ? null : (
         <p className="m-0 text-xs leading-snug text-amber">
           Past losses are saved for {view.staleLossesFor}.{' '}
-          <Link to="/settings#taxes" className="font-semibold text-amber underline underline-offset-2 hover:text-text">
+          <Link to="/settings#taxes" className="font-semibold">
             Update them for {year}
           </Link>
         </p>

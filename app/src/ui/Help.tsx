@@ -15,7 +15,7 @@ export function useHelp(label: string, text: string): { button: ReactNode; panel
       onClick={() => setOpen((o) => !o)}
       className="-my-3 -ml-2 -mr-1.5 inline-flex size-11 flex-none items-center justify-center bg-transparent p-0 text-muted hover:text-text"
     >
-      <span aria-hidden="true" className={cx('flex size-[18px] items-center justify-center rounded-full border text-[11px] font-bold leading-none', open ? 'border-accent text-accent' : 'border-current')}>
+      <span aria-hidden="true" className={cx('flex size-[18px] items-center justify-center rounded-full border text-xs font-bold leading-none', open ? 'border-accent text-accent' : 'border-current')}>
         ?
       </span>
     </button>

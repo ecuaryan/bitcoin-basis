@@ -45,7 +45,7 @@ export function Approx() {
 
 /** The small word on a purchase paid with a loan (`HELOC`). */
 export function LoanBadge({ tag, className }: { tag: string; className?: string }) {
-  return <span className={cx('flex-none rounded-md border border-line px-1.5 text-[11px] font-semibold leading-4 text-soft', className)}>{tag}</span>;
+  return <span className={cx('flex-none rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft', className)}>{tag}</span>;
 }
 
 /** Dollars with a sign and the gain or loss color. `plain` inside links and buttons. */
@@ -71,7 +71,8 @@ export function HeroMoney({ cents, plain }: { cents: number; plain: boolean }) {
       <span className={cx('whitespace-nowrap tabular-nums', cents < 0 ? 'text-loss' : cents > 0 ? 'text-gain' : undefined)}>
         {icon}
         {word}
-        <SignedMoney cents={Math.abs(cents)} plain={plain} precision="cents" />
+        {/* Hidden: the same ▲/▼ and colour, the digits masked; no sign (a + here once sat beside a ▼). */}
+        {plain ? <PlainMoney cents={Math.abs(cents)} precision="cents" /> : <Money cents={Math.abs(cents)} precision="cents" />}
       </span>
     );
   const text = formatMoney(Math.abs(cents));
@@ -147,7 +148,7 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
           <span data-testid="gauge-dot" className={cx('absolute top-[5px] -ml-[7px] size-3.5 rounded-full ring-[3px] ring-bg', dot)} style={{ left: `${gaugeLeft(price, breakEven)}%` }} />
         )}
       </span>
-      <span className="-mt-1.5 flex justify-between gap-2 text-[11px] text-muted @min-[40rem]:text-xs">
+      <span className="-mt-1.5 flex justify-between gap-2 text-xs text-muted @min-[40rem]:text-xs">
         <span>
           {price === null ? null : (
             <>
@@ -332,7 +333,7 @@ function LoanBlock({ s }: { s: LoanSummary }) {
     >
       <span className="flex items-center gap-2">
         <span className="truncate text-[15px] font-semibold @min-[40rem]:text-base">{s.name}</span>
-        <span className="flex-none rounded-md border border-line px-1.5 text-[11px] font-semibold leading-5 text-soft">{formatAprPercent(s.aprMillionths)} APR</span>
+        <span className="flex-none rounded-md border border-line px-1.5 text-xs font-semibold leading-5 text-soft">{formatAprPercent(s.aprMillionths)} APR</span>
         <span className="ml-auto flex flex-none items-center gap-1 text-[13px] font-semibold text-soft">
           <span className="hidden @min-[40rem]:inline">Open loan</span>
           <ChevronRightIcon size={16} className="text-muted" />

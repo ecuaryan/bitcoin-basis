@@ -1,4 +1,4 @@
-import { averageCostPerBtc, dayNumber, oneYearAnniversary, termFor, type Entry, type Lot, type Wallet } from '@bitcoin-basis/engine';
+import { dayNumber, oneYearAnniversary, termFor, type Entry, type Lot, type Wallet } from '@bitcoin-basis/engine';
 import { useMemo, useState } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { cx } from '../../lib/cx.ts';
@@ -7,14 +7,12 @@ import { describeOrigin } from '../../lib/origin.ts';
 import { LOT_HELP, LOT_HELP_LABEL, TERM_HELP } from '../../lib/terms.ts';
 import { loanTagFor } from '../../lib/loans-view.ts';
 import { worthNow } from '../../lib/worth-now.ts';
-import { Amount } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { useHelp } from '../../ui/Help.tsx';
-import { PlainMoney } from '../../ui/plain-money.tsx';
 import { EmptyLine, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
 import { LoanBadge } from '../loans/loan-parts.tsx';
 import { nextDay } from '../log/model.ts';
-import { C, DateCell, Gain, MAIN, NARROW_ONLY, Percent, ROW, SUB, TABLE, TierTag, WIDE_ONLY } from '../purchase-table.tsx';
+import { PurchaseCells, PurchaseTableHead, ROW, ROW_BUTTON, ROW_ITEM, TABLE, TierTag } from '../purchase-table.tsx';
 
 /** Rows shown before "Show all": the table's rows are short, so a few more than a list's five. */
 export const LOTS_SHOWN = 8;
@@ -47,7 +45,6 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
   const { state } = useLedger();
   const soon = dayNumber(nextDay(oneYearAnniversary(lot.acquiredDate))) - dayNumber(today) <= 30;
   const long = termFor(lot, today) === 'long';
-  const perBtc = averageCostPerBtc(lot.costCents, lot.sats);
   const worth = worthNow(lot.sats, lot.costCents, priceCents);
   const loan = loanTagFor(state, lot.id);
   const tags = (
@@ -57,48 +54,25 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
     </>
   );
   return (
-    <li className={cx(ROW, 'border-b border-line-soft last:border-b-0')}>
-      <button type="button" aria-expanded={open} onClick={onToggle} className={cx(ROW, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center')}>
-        <DateCell date={lot.acquiredDate} />
-        <span className={cx(C.btc, MAIN, 'font-semibold')}>
-          <Amount sats={lot.sats} interactive={false} alwaysBtc />
-          <span className="sr-only"> BTC</span>
-        </span>
-        <span className={cx(C.perBtc, SUB, 'whitespace-nowrap text-muted @min-[56rem]:text-soft')}>
-          <span aria-hidden="true" className={NARROW_ONLY}>
-            @{' '}
-          </span>
-          <span className="sr-only">, cost per BTC </span>
-          {perBtc === null ? '—' : <PlainMoney cents={perBtc} precision="dollars" />}
-        </span>
-        <span className={cx(C.paid, MAIN)}>
-          <span className="sr-only">, paid </span>
-          <PlainMoney cents={lot.costCents} />
-        </span>
-        {frozen ? (
-          <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
-        ) : (
-          <>
-            <span className={cx(C.now, MAIN)}>
-              <span className="sr-only">, now </span>
-              {worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} />}
-            </span>
-            <Gain worth={worth} className={cx(C.gain, SUB, '@min-[56rem]:text-sm')} />
-            <Percent worth={worth} className={cx(C.pct, SUB)} />
-          </>
-        )}
-        <span className={cx(C.tail, SUB)}>
-          {/* The group heading says the term; a short-term lot says when it turns long-term, amber only in its last 30 days. */}
-          {long ? null : <span className={cx('whitespace-nowrap', soon ? 'font-semibold text-amber' : 'text-muted')}>{longTermOn(lot)}</span>}
-          {tags}
-        </span>
+    <li className={ROW_ITEM}>
+      <button type="button" aria-expanded={open} onClick={onToggle} className={ROW_BUTTON}>
+        <PurchaseCells
+          date={lot.acquiredDate}
+          worth={worth}
+          frozen={frozen}
+          tail={
+            <>
+              {/* The group heading says the term; a short-term lot says when it turns long-term, amber only in its last 30 days. */}
+              {long ? null : <span className={cx('whitespace-nowrap', soon ? 'font-semibold text-amber' : 'text-muted')}>{longTermOn(lot)}</span>}
+              {tags}
+            </>
+          }
+        />
       </button>
       {open ? (
         <dl className="col-span-full mb-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-bg px-3 py-2.5 text-xs">
           <dt className="text-muted">Came from</dt>
           <dd className="m-0">{describeOrigin(lot, origin, walletsById)}</dd>
-          <dt className="text-muted">Cost per BTC</dt>
-          <dd className="m-0">{perBtc === null ? '—' : <PlainMoney cents={perBtc} />}</dd>
           <dt className="text-muted">Receipt</dt>
           <dd className="m-0">{lot.proof || 'None yet'}</dd>
         </dl>
@@ -146,15 +120,7 @@ export function LotsSection({ lots, today, entries, walletsById, priceCents, fro
         <EmptyLine>No lots here.</EmptyLine>
       ) : (
         <div className={cx(TABLE, 'mt-1')}>
-          <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
-            <span className="col-start-1">Date</span>
-            <span className={C.btc}>Bitcoin</span>
-            <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
-            <span className={C.paid}>Paid</span>
-            <span className={C.now}>Now</span>
-            <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
-            <span className="col-start-8 hidden pl-0 @min-[56rem]:inline">Term</span>
-          </div>
+          <PurchaseTableHead tail="Term" />
           {frozen ? <p className="col-span-full m-0 pt-2.5 text-xs text-muted">Frozen · not counted in what your Bitcoin is worth</p> : null}
           {groups.short.length > 0 ? (
             <>

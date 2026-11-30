@@ -61,7 +61,7 @@ export function ValueField({ label, value, price, error, hasAmount = true }: { l
   const hint: ReactNode = value.overridden ? (
     <span>
       You entered this value.{' '}
-      <button type="button" onClick={value.reset} className="min-h-6 bg-transparent p-0 text-xs font-semibold text-amber underline-offset-2 hover:underline">
+      <button type="button" onClick={value.reset} className="min-h-6 bg-transparent p-0 text-xs text-link">
         Use the price service instead
       </button>
     </span>

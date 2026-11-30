@@ -194,7 +194,7 @@ export function ChangeStack({ gainCents, percent, precision = 'cents' }: { gainC
 /** The cell styles of a summary panel, shared with the Holdings hero's panel. */
 export const PANEL = {
   cell: 'flex min-w-0 flex-col gap-1 px-3.5 not-first:border-l not-first:border-line',
-  dt: 'text-[11px] font-medium text-muted',
+  dt: 'text-xs font-medium text-muted',
   dd: 'm-0 text-[15px] font-semibold leading-tight',
 };
 
