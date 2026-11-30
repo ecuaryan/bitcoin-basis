@@ -8,6 +8,7 @@ const ROUTES: { path: string }[] = [
   { path: '/what-if' },
   { path: '/what-if?mode=borrow' },
   { path: '/what-if?mode=buy' },
+  { path: '/purchases' },
   { path: '/tax' },
   { path: '/tax/summary/2026' },
   { path: '/records?v=entries' },

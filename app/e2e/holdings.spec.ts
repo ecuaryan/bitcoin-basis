@@ -211,8 +211,8 @@ test('Recent purchases: the latest five, newest first, with worth now and the pe
   // Bitcoin and its cost per BTC first, then paid, now and the change side by side.
   await expect(rows.first()).toHaveAccessibleName(/BTC , cost per BTC \$[\d,]+ , paid \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
   await expect(card.getByText(/^\d+%$/).first()).toBeVisible();
-  await card.getByRole('button', { name: 'Show 10 more' }).click();
-  await expect(list.getByRole('listitem')).toHaveCount(15);
+  // Every purchase is one link away, on its own page.
+  await expect(card.getByRole('link', { name: /^See all \d+ purchases$/ })).toBeVisible();
   await rows.first().click();
   await expect(page.getByRole('dialog')).toContainText('Bought');
   await page.keyboard.press('Escape');

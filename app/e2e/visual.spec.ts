@@ -54,6 +54,12 @@ test.describe('@visual snapshots', () => {
     await shot(page, 'buy');
   });
 
+  test('@visual All purchases', async ({ page }) => {
+    await go(page, '/purchases?year=2025');
+    await expect(page.getByRole('group', { name: 'Total' })).toBeVisible();
+    await shot(page, 'all-purchases');
+  });
+
   test('@visual Tax season', async ({ page }) => {
     await go(page, '/tax');
     await expect(page.getByRole('region', { name: 'Digital asset question' })).toBeVisible();

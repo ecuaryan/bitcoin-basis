@@ -1,5 +1,6 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { usePrice } from '../data/price-provider.tsx';
 import { buildItems } from '../lib/entry-list.ts';
@@ -9,17 +10,16 @@ import { worthNow } from '../lib/worth-now.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { Card } from '../ui/Card.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
-import { SectionHeader, ShowMore } from '../ui/SectionHeader.tsx';
+import { SectionHeader } from '../ui/SectionHeader.tsx';
 import { EntrySheet } from './entry-parts.tsx';
 import { LoanBadge } from './loans/loan-parts.tsx';
 import { C, DateCell, Gain, MAIN, NARROW_ONLY, Percent, RetirementTag, ROW, SUB, TABLE, TierTag, WIDE_ONLY } from './purchase-table.tsx';
 import { recentPurchases, type PurchaseRow } from './recent-purchases.ts';
 
-/** Rows at first, and how many more each "Show more" adds. */
+/** Rows on Holdings; "See all" opens every purchase (`AllPurchases`). */
 export const PURCHASES_SHOWN = 5;
-export const PURCHASES_MORE = 10;
 
-function Row({ row, walletName, frozen, priceCents, onOpen }: { row: PurchaseRow; walletName: string; frozen: boolean; priceCents: number | null; onOpen(): void }) {
+export function PurchaseRowView({ row, walletName, frozen, priceCents, onOpen }: { row: PurchaseRow; walletName: string; frozen: boolean; priceCents: number | null; onOpen(): void }) {
   const { state } = useLedger();
   const perBtc = averageCostPerBtc(row.costCents, row.sats);
   const worth = worthNow(row.sats, row.costCents, priceCents);
@@ -66,39 +66,48 @@ function Row({ row, walletName, frozen, priceCents, onOpen }: { row: PurchaseRow
   );
 }
 
+/** The table's column heads (visual only: each cell carries its own screen-reader words). */
+export function PurchaseTableHead() {
+  return (
+  <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
+    <span className="col-start-1">Date</span>
+    <span className={C.btc}>Bitcoin</span>
+    <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
+    <span className={C.paid}>Paid</span>
+    <span className={C.now}>Now</span>
+    <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
+    <span className="col-start-8 hidden @min-[56rem]:inline">Wallet</span>
+  </div>
+  );
+}
+
 /** Holdings: the latest purchases (taxable and retirement), what each cost and what it is worth now. */
 export function RecentPurchases() {
   const { entries, state, today } = useLedger();
   const { quote } = usePrice();
   const priceCents = quote?.usdCents ?? null;
-  const [shown, setShown] = useState(PURCHASES_SHOWN);
   const [openId, setOpenId] = useState<string | null>(null);
   const rows = useMemo(() => recentPurchases(buildItems(entries)), [entries]);
   const wallets = useMemo(() => new Map(state.wallets.map((w) => [w.id, w])), [state.wallets]);
   if (rows.length === 0) return null;
   const open = rows.find((r) => r.run.item.id === openId) ?? null;
-  const more = Math.min(PURCHASES_MORE, rows.length - shown);
   return (
     <Card as="section" aria-label="Recent purchases" className="@container flex flex-col">
       <SectionHeader title="Recent purchases" className="-mt-2" />
       <div className={TABLE}>
-        <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
-          <span className="col-start-1">Date</span>
-          <span className={C.btc}>Bitcoin</span>
-          <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
-          <span className={C.paid}>Paid</span>
-          <span className={C.now}>Now</span>
-          <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
-          <span className="col-start-8 hidden @min-[56rem]:inline">Wallet</span>
-        </div>
+        <PurchaseTableHead />
         <ul aria-label="Purchases, newest first" className={cx(ROW, 'm-0 list-none p-0')}>
-          {rows.slice(0, shown).map((r) => {
+          {rows.slice(0, PURCHASES_SHOWN).map((r) => {
             const w = wallets.get(r.wallet);
-            return <Row key={r.run.item.id} row={r} walletName={w?.name ?? 'Unknown wallet'} frozen={w?.frozen ?? false} priceCents={priceCents} onOpen={() => setOpenId(r.run.item.id)} />;
+            return <PurchaseRowView key={r.run.item.id} row={r} walletName={w?.name ?? 'Unknown wallet'} frozen={w?.frozen ?? false} priceCents={priceCents} onOpen={() => setOpenId(r.run.item.id)} />;
           })}
         </ul>
       </div>
-      {more > 0 ? <ShowMore onClick={() => setShown(shown + more)}>Show {more} more</ShowMore> : null}
+      {rows.length > PURCHASES_SHOWN ? (
+        <Link to="/purchases" className="-ml-1 mt-1 self-start rounded-lg px-1 py-2 text-sm font-semibold text-soft no-underline hover:text-text">
+          See all {rows.length} purchases
+        </Link>
+      ) : null}
       {open && <EntrySheet run={open.run} state={state} today={today} onClose={() => setOpenId(null)} />}
     </Card>
   );

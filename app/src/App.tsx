@@ -19,6 +19,7 @@ const Records = lazy(() => import('./screens/records/Records.tsx').then((m) => (
 const Tax = lazy(() => import('./screens/tax/Tax.tsx').then((m) => ({ default: m.Tax })));
 const TaxSummary = lazy(() => import('./screens/tax/TaxSummary.tsx').then((m) => ({ default: m.TaxSummary })));
 const LoanPage = lazy(() => import('./screens/loans/LoanPage.tsx').then((m) => ({ default: m.LoanPage })));
+const AllPurchases = lazy(() => import('./screens/AllPurchases.tsx').then((m) => ({ default: m.AllPurchases })));
 const WalletDetail = lazy(() => import('./screens/wallet/WalletDetail.tsx').then((m) => ({ default: m.WalletDetail })));
 const Welcome = lazy(() => import('./screens/auth/Welcome.tsx').then((m) => ({ default: m.Welcome })));
 const Kit = lazy(() => import('./screens/auth/Kit.tsx').then((m) => ({ default: m.Kit })));
@@ -75,6 +76,7 @@ export function App() {
             <Route path="records" element={<Records />} />
             <Route path="settings" element={<Settings />} />
             <Route path="tax" element={<Tax />} />
+            <Route path="purchases" element={<AllPurchases />} />
             <Route path="wallet/:id" element={<WalletDetail />} />
             <Route path="loans/:id" element={<LoanPage />} />
             <Route path="log" element={<LogRoute />} />
