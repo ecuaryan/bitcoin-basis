@@ -100,7 +100,7 @@ describe('Example L: four $5,000 purchases on a 6.5% HELOC', () => {
       recoveredCents: 0,
       gainIncludingInterestCents: -68_873,
       overallResultCents: -63_045,
-      breakEvenPriceCents: 9_866_853,
+      breakEvenPriceCents: 9_835_811,
       payoffPriceCents: 10_195_921,
       payoffLeftoverSats: -1_375_306,
       payoffLeftoverPrincipalOnlySats: -1_225_716,
@@ -135,7 +135,7 @@ describe('Example L: four $5,000 purchases on a 6.5% HELOC', () => {
 
   test('without a price the value figures are null; the loan figures are not', () => {
     const s = loanSummary(state, 'h', null, AS_OF);
-    expect(s).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null, overallResultCents: null, payoffLeftoverSats: null, payoffLeftoverPrincipalOnlySats: null, owedNowCents: 1_914_211, breakEvenPriceCents: 9_866_853 });
+    expect(s).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null, overallResultCents: null, payoffLeftoverSats: null, payoffLeftoverPrincipalOnlySats: null, owedNowCents: 1_914_211, breakEvenPriceCents: 9_835_811 });
     expect(loanPurchases(state, 'h', null, AS_OF)[0]).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null });
     expect(loanSummary(state, 'h', 0, AS_OF)?.payoffLeftoverSats).toBeNull();
   });
@@ -168,6 +168,15 @@ describe('Example C: interest on a constant balance with a rate history', () => 
     const s = loanSummary(replay([...entries(), payment('Y', 'c', '2025-01-31', '220.82', '0', { interestThrough: '2025-01-31' })]), 'c', PRICE, '2025-01-31');
     expect(s).toMatchObject({ drawnCents: 4_000_000, otherDrawsCents: 4_000_000, purchaseCount: 0, interestOnPurchasesCents: 0, interestOnPurchasesEstimated: true, heldSats: 0, breakEvenPriceCents: null, payoffPriceCents: null, payoffLeftoverSats: -42_105_264, availableCreditCents: null });
   });
+});
+
+test('break-even is where the whole result is zero; none once sold coins covered everything', () => {
+  const entries = (dollars: string): Entry[] => [wallet('ex'), loan('k', '2025-01-01', 65_000), buy('A', 'ex', '2025-01-10', '0.1', '10000'), link('K1', 'k', 'A'), sell('S', 'ex', '2025-03-01', [pick('A', '0.09')], dollars)];
+  const s = loanSummary(replay(entries('9000')), 'k', PRICE, '2025-03-31');
+  // ($10,000 + $0 interest − $9,000) ÷ 0.01 BTC.
+  expect(s).toMatchObject({ heldSats: 1_000_000, proceedsCents: 900_000, breakEvenPriceCents: 10_000_000 });
+  expect(loanSummary(replay(entries('10000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
+  expect(loanSummary(replay(entries('20000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
 });
 
 describe('interest allocation edge cases', () => {
@@ -507,8 +516,11 @@ describe('opening-lots CSV: funded_by', () => {
     const after = replay([wallet('ex'), wallet('cold', 'self-custody'), ...r.value.entries, ...r.value.links, ...exampleLoan().filter((e) => e.kind !== 'loan-link')]);
     expect(after.errors).toEqual([]);
     const s = loanSummary(after, 'h', PRICE, AS_OF);
-    const pick = (x: typeof s): unknown => x === null ? null : { a: x.purchaseCount, b: x.drawnCents, c: x.principalOwedCents, d: x.owedNowCents, e: x.interestPaidCents, f: x.accruedInterestCents, g: x.statements.map((t) => t.differenceCents), h: x.heldSats, i: x.heldCostCents, j: x.valueCents, k: x.breakEvenPriceCents, l: x.payoffLeftoverSats };
+    const pick = (x: typeof s): unknown => x === null ? null : { a: x.purchaseCount, b: x.drawnCents, c: x.principalOwedCents, d: x.owedNowCents, e: x.interestPaidCents, f: x.accruedInterestCents, g: x.statements.map((t) => t.differenceCents), h: x.heldSats, i: x.heldCostCents, j: x.valueCents, l: x.payoffLeftoverSats };
     expect(pick(s)).toEqual(pick(before));
+    // The export holds only coins still held: the sale before it is not part of the re-imported loan, so break-even is
+    // (held cost + interest) ÷ held BTC.
+    expect(s?.breakEvenPriceCents).toBe(9_866_853);
     expect(loanPurchases(after, 'h', PRICE, AS_OF).map((p) => p.interestShareCents)).toEqual([15_512, 14_175, 12_393, 10_523]);
   });
 

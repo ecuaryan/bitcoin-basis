@@ -378,7 +378,11 @@ export interface LoanSummary {
   gainIncludingInterestCents: Cents | null;
   /** value + proceeds + recovered − cost of every purchase − interest on purchases: the whole result of borrowing to buy. */
   overallResultCents: Cents | null;
-  /** (held cost + interest on purchases) ÷ held BTC, cents per BTC, half-up. Null with nothing held. */
+  /**
+   * The price at which the whole result (`overallResultCents`) is zero: (cost of every purchase + interest on purchases −
+   * proceeds − recovered) ÷ held BTC, cents per BTC, half-up. Null with nothing held, or when what already left covers
+   * it all (any price is above break-even).
+   */
   breakEvenPriceCents: Cents | null;
   /** Owed now ÷ held BTC, rounded up: the price at which selling every held coin would just pay the loan off. */
   payoffPriceCents: Cents | null;
@@ -491,6 +495,9 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
   const valueCents = priceCents === null ? null : total((p) => p.valueCents as number);
   const upDownCents = valueCents === null ? null : valueCents - heldCostCents;
   const throughDates = payments.filter((p) => p.interestCents > 0).map((p) => p.interestThrough).sort(compareStrings);
+  // What the coins still held must bring in for the whole result to be zero: every purchase's cost and its interest,
+  // less what coins that already left brought in (sold, spent, paid back by a frozen platform).
+  const breakEvenCents = purchasesCostCents + interestOnPurchasesCents - proceedsCents - recoveredCents;
   const perBtc = (cents: Cents): Cents | null => (heldSats === 0 ? null : mulDivOrNull(cents, SATS_PER_BTC, heldSats));
   return {
     loanId: loan.id,
@@ -541,7 +548,7 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
     gainIncludingInterestCents: upDownCents === null ? null : upDownCents - interestOnPurchasesCents,
     recoveredCents,
     overallResultCents: valueCents === null ? null : valueCents + proceedsCents + recoveredCents - purchasesCostCents - interestOnPurchasesCents,
-    breakEvenPriceCents: perBtc(heldCostCents + interestOnPurchasesCents),
+    breakEvenPriceCents: breakEvenCents > 0 ? perBtc(breakEvenCents) : null,
     payoffPriceCents: heldSats === 0 ? null : Number(ceilDiv(BigInt(owedNowCents) * BigInt(SATS_PER_BTC), BigInt(heldSats))),
     payoffLeftoverSats: priceCents === null || priceCents <= 0 ? null : heldSats - satsFor(owedNowCents, priceCents),
     payoffLeftoverPrincipalOnlySats: priceCents === null || priceCents <= 0 ? null : heldSats - satsFor(principalOwedCents, priceCents),

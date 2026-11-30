@@ -1,33 +1,37 @@
-import { formatAprPercent, type Loan, type LoanPurchase, type LoanSummary } from '@bitcoin-basis/engine';
+import { formatAprPercent, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import type { ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { cx } from '../../lib/cx.ts';
-import { countOf, shortDate } from '../../lib/format.ts';
-import { goneWords, statementDayText } from '../../lib/loans-view.ts';
+import { shortDate } from '../../lib/format.ts';
+import { statementDayText } from '../../lib/loans-view.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
-import { Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
-import { Approx, OwedNowParts, SignedMoney } from './loan-parts.tsx';
+import { ChevronRightIcon } from '../../ui/icons.tsx';
+import { Approx } from './loan-parts.tsx';
 
-/** One fact: a label, its value on the right, and an optional line under both. */
-type Fact = { k: string; v: ReactNode; sub?: ReactNode };
+/** One fact: a label, its value on the right, an optional line under the value; `onOpen` makes the row a button. */
+type Fact = { k: string; v: ReactNode; sub?: ReactNode; onOpen?: () => void };
 
-/** A small uppercase heading over a list of facts, each on its own line with a hairline between. */
-function Group({ title, facts }: { title: string; facts: Fact[] }) {
-  if (facts.length === 0) return null;
-  return (
+function FactRow({ f, last }: { f: Fact; last: boolean }) {
+  const body = (
     <>
-      <h3 className="m-0 mt-2.5 text-[11px] font-semibold tracking-[0.06em] text-muted first-of-type:mt-1">{title.toUpperCase()}</h3>
-      <dl aria-label={title} className="m-0 flex flex-col">
-        {facts.map((f, i) => (
-          <div key={f.k} className={cx('grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-[3px] py-2.5', i < facts.length - 1 && 'border-b border-line')}>
-            <dt className="text-sm text-soft">{f.k}</dt>
-            <dd className="m-0 text-right text-sm font-semibold">{f.v}</dd>
-            {f.sub ? <dd className="col-span-full m-0 text-xs leading-[1.45] text-muted">{f.sub}</dd> : null}
-          </div>
-        ))}
-      </dl>
+      <span className="text-sm text-soft">{f.k}</span>
+      <span className="ml-auto flex flex-col items-end gap-0.5 text-right">
+        <span className="text-sm font-semibold">{f.v}</span>
+        {f.sub ? <span className="text-xs leading-snug text-muted">{f.sub}</span> : null}
+      </span>
+      {f.onOpen ? <ChevronRightIcon size={16} className="flex-none self-center text-muted" /> : null}
     </>
+  );
+  const row = cx('flex min-h-12 w-full items-baseline gap-x-3 py-2.5', !last && 'border-b border-line');
+  return f.onOpen ? (
+    <li>
+      <button type="button" aria-haspopup="dialog" onClick={f.onOpen} className={cx(row, 'bg-transparent text-left text-text')}>
+        {body}
+      </button>
+    </li>
+  ) : (
+    <li className={row}>{body}</li>
   );
 }
 
@@ -51,217 +55,75 @@ export function rateHistory(rates: Loan['rates'], today: string): string {
   return parts.join(' ');
 }
 
-/** Where the money drawn went, and what is owed or paid ahead after what was paid back; every part adds up. */
-function BorrowedParts({ s }: { s: LoanSummary }) {
-  const split = s.purchasesDrawnCents > 0 && s.otherDrawsCents > 0;
-  const repaid = s.principalRepaidCents > 0;
-  return (
-    <>
-      {split ? (
-        <>
-          <Money cents={s.purchasesDrawnCents} /> for purchases + <Money cents={s.otherDrawsCents} /> for other things
-        </>
-      ) : s.otherDrawsCents > 0 ? (
-        'All of it for other things'
-      ) : (
-        'All of it for purchases'
-      )}
-      {repaid ? (
-        <>
-          , less <Money cents={s.principalRepaidCents} /> paid back ={' '}
-          {s.creditCents > 0 ? (
-            <>
-              <Money cents={s.creditCents} /> paid in advance
-            </>
-          ) : (
-            <>
-              <Money cents={s.principalOwedCents} /> owed
-            </>
-          )}
-        </>
-      ) : null}
-    </>
-  );
+/** Where the money went beyond the purchases, and what was paid back: only the parts there are. */
+function borrowedSub(s: LoanSummary): ReactNode {
+  const parts: ReactNode[] = [];
+  if (s.purchasesDrawnCents > 0 && s.otherDrawsCents > 0) parts.push(<><Money cents={s.otherDrawsCents} /> for other things</>);
+  else if (s.otherDrawsCents > 0) parts.push('All for other things');
+  if (s.principalRepaidCents > 0) parts.push(<><Money cents={s.principalRepaidCents} /> paid back</>);
+  if (s.creditCents > 0) parts.push(<><Money cents={s.creditCents} /> paid ahead</>);
+  return parts.length === 0 ? null : parts.map((p, i) => (
+    <span key={i}>
+      {i > 0 ? ' · ' : null}
+      {p}
+    </span>
+  ));
 }
 
-/** What "Charged to the purchases" leaves out: interest on money drawn for other things, and days before any purchase. */
-function OtherInterest({ s }: { s: LoanSummary }) {
-  const other = s.interestNotOnPurchasesCents;
-  if (other === 0) return <>All of the interest paid. It is in the result above.</>;
-  const draws = s.otherDrawsCents > 0;
-  const early = s.unallocatedInterestCents > 0;
-  return (
-    <>
-      The interest in the result above. The other {draws ? <Approx /> : null}
-      <Money cents={other} /> was{' '}
-      {draws ? (
-        <>
-          on the <Money cents={s.otherDrawsCents} /> drawn for other things
-          {early ? (
-            <>
-              , <Money cents={s.unallocatedInterestCents} /> of it for days before any purchase
-            </>
-          ) : null}
-          .
-        </>
-      ) : (
-        'for days before any purchase, so no purchase carries it.'
-      )}
-    </>
-  );
+/** The rate's start day, for a rate that has changed: `Variable · since Dec 11, 2025`. */
+function rateSince(rates: Loan['rates'], today: string): string | null {
+  if (rates.length < 2) return null;
+  const current = rates[Math.max(0, rates.findLastIndex((r) => r.from <= today))] as Loan['rates'][number];
+  return `Variable · since ${shortDate(current.from)}`;
 }
 
-/** The loan page's details in three groups (the loan, interest, the Bitcoin), every figure from the engine. */
-export function Details({ loan, s, purchases, onRate }: { loan: Loan; s: LoanSummary; purchases: readonly LoanPurchase[]; onRate(): void }) {
+/**
+ * The loan's own facts, each said once (the figures above are not repeated): the rate (opens its history and a new
+ * rate), what was borrowed, the interest left out of the result when some went to other things, coins in a frozen
+ * wallet, the statement day, and the loan's settings.
+ */
+export function TheLoan({ loan, s, onRate, onSettings }: { loan: Loan; s: LoanSummary; onRate(): void; onSettings(): void }) {
   const { today } = useLedger();
-  const gone = goneWords(purchases);
-  const variable = loan.rates.length > 1;
   const day = statementDayText(loan.statementDay);
-  const allHeld = s.heldSats === s.boughtSats;
-  const left = s.proceedsCents > 0 || s.recoveredCents > 0;
-
-  const theLoan: Fact[] = [
-    ...(s.owedNowEstimated
-      ? [
-          {
-            k: 'Owed now, with interest',
-            v: (
-              <>
-                <Approx />
-                <Money cents={s.owedNowCents} />
-              </>
-            ),
-            sub: <OwedNowParts s={s} today={today} />,
-          },
-        ]
-      : []),
-    { k: 'Borrowed in all', v: <Money cents={s.drawnCents} />, ...(s.drawnCents > 0 ? { sub: <BorrowedParts s={s} /> } : {}) },
+  const other = s.interestNotOnPurchasesCents;
+  const facts: Fact[] = [
     {
       k: 'Rate',
-      v: (
-        <>
-          {formatAprPercent(s.aprMillionths)} APR{variable ? <span className="font-normal text-muted"> (variable)</span> : null}
-        </>
-      ),
-      sub: (
-        <>
-          {rateHistory(loan.rates, today)}
-          {!loan.closed ? (
-            <span className="mt-2 block">
-              <Button variant="secondary" onClick={onRate}>
-                Rate changed
-              </Button>
-            </span>
-          ) : null}
-        </>
-      ),
+      v: `${formatAprPercent(s.aprMillionths)} APR`,
+      sub: loan.closed ? rateHistory(loan.rates, today) : rateSince(loan.rates, today),
+      ...(loan.closed ? {} : { onOpen: onRate }),
     },
-    { k: 'Statement closes', v: day === 'Not set' || day.startsWith('Last') ? day : `${day} of each month` },
-  ];
-
-  const interest: Fact[] = [
-    { k: 'Interest paid', v: <Money cents={s.interestPaidCents} />, ...(s.interestPaidThrough ? { sub: `Through ${shortDate(s.interestPaidThrough)}` } : {}) },
-    ...(s.purchaseCount > 0
+    { k: 'Borrowed in all', v: <Money cents={s.drawnCents} />, sub: borrowedSub(s) },
+    ...(s.purchaseCount > 0 && other > 0
       ? [
           {
-            k: 'Charged to the purchases',
+            k: 'Interest on purchases',
             v: (
               <>
                 {s.interestOnPurchasesEstimated ? <Approx /> : null}
                 <Money cents={s.interestOnPurchasesCents} />
               </>
             ),
-            sub: <OtherInterest s={s} />,
-          },
-        ]
-      : []),
-  ];
-
-  const bitcoin: Fact[] =
-    s.purchaseCount === 0
-      ? []
-      : [
-          {
-            k: 'Bought',
-            v: <Amount sats={s.boughtSats} showUnit interactive={false} />,
             sub: (
               <>
-                {countOf(s.purchaseCount, 'purchase')} for <Money cents={s.purchasesCostCents} />
-                {allHeld ? ', all still held' : ''}
+                Of <Money cents={s.interestPaidCents} /> paid. The rest was {s.otherDrawsCents > 0 ? (s.unallocatedInterestCents > 0 ? 'on money for other things and days before any purchase' : 'on money for other things') : 'for days before any purchase'}.
               </>
             ),
           },
-          ...(!allHeld
-            ? [
-                {
-                  k: 'Still held',
-                  v: <Amount sats={s.heldSats} showUnit interactive={false} />,
-                  sub: (
-                    <>
-                      {gone !== null ? (
-                        <span className="block">
-                          <Amount sats={gone.sats} showUnit interactive={false} /> {gone.words}
-                        </span>
-                      ) : null}
-                      {s.frozenSats > 0 ? (
-                        <span className="block">
-                          <Amount sats={s.frozenSats} showUnit interactive={false} /> in a frozen wallet
-                        </span>
-                      ) : null}
-                    </>
-                  ),
-                },
-              ]
-            : []),
-          ...(s.proceedsCents > 0
-            ? [
-                {
-                  k: 'Sold or spent for',
-                  v: <Money cents={s.proceedsCents} />,
-                  sub: (
-                    <>
-                      <Amount sats={s.soldSats} showUnit interactive={false} /> that cost <Money cents={s.soldCostCents} />
-                    </>
-                  ),
-                },
-              ]
-            : []),
-          ...(s.recoveredCents > 0 ? [{ k: 'Paid back by a frozen platform', v: <Money cents={s.recoveredCents} /> }] : []),
-          ...(left && s.overallResultCents !== null && s.valueCents !== null
-            ? [
-                {
-                  k: 'Whole result, with what already left',
-                  v: <SignedMoney cents={s.overallResultCents} precision="cents" />,
-                  sub: (
-                    <>
-                      Worth <Money cents={s.valueCents} />
-                      {s.proceedsCents > 0 ? (
-                        <>
-                          {' '}
-                          + sold or spent <Money cents={s.proceedsCents} />
-                        </>
-                      ) : null}
-                      {s.recoveredCents > 0 ? (
-                        <>
-                          {' '}
-                          + paid back <Money cents={s.recoveredCents} />
-                        </>
-                      ) : null}{' '}
-                      − cost of every purchase <Money cents={s.purchasesCostCents} /> − interest {s.interestOnPurchasesEstimated ? <Approx /> : null}
-                      <Money cents={s.interestOnPurchasesCents} />
-                    </>
-                  ),
-                },
-              ]
-            : []),
-        ];
-
+        ]
+      : []),
+    ...(s.frozenSats > 0 ? [{ k: 'In a frozen wallet', v: <Amount sats={s.frozenSats} short showUnit interactive={false} />, sub: 'Not counted in what it is worth' }] : []),
+    { k: 'Statement closes', v: day === 'Not set' || day.startsWith('Last') ? day : `${day} of each month` },
+    { k: 'Loan settings', v: null, onOpen: onSettings },
+  ];
   return (
-    <Card as="section" aria-label="Details" className="flex flex-col pb-2 lg:pb-2.5">
-      <h2 className="m-0 mb-1 text-[15px] font-semibold">Details</h2>
-      <Group title="The loan" facts={theLoan} />
-      <Group title="Interest" facts={interest} />
-      <Group title="The Bitcoin" facts={bitcoin} />
+    <Card as="section" aria-label="The loan" className="flex flex-col pb-2 lg:pb-2.5">
+      <h2 className="m-0 mb-1 text-[15px] font-semibold">The loan</h2>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {facts.map((f, i) => (
+          <FactRow key={f.k} f={f} last={i === facts.length - 1} />
+        ))}
+      </ul>
     </Card>
   );
 }

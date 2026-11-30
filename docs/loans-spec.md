@@ -75,7 +75,7 @@ Let draws be the links and loan-draws dated on or before the as-of date T, and p
 - **Interest not on purchases** (`interestNotOnPurchasesCents`) = interest paid − interest on purchases: the other draws' shares plus anything unallocated. Never negative; the two add back to the interest paid exactly.
 - **Gain including interest** = value − held cost − interest on purchases. Per purchase: up/down − its share.
 - **Sold portions** are reported separately (sats, their cost, proceeds); they are not in held cost or value, and their gain belongs to the tax reports. **Recovered** = what a frozen platform paid back for the coins: each closed-out piece's share of the dollars recovered by the loss date, plus its share of later payouts (split across the close-out's pieces by cost, by sats if all cost $0, half-up with the remainder on the last, as the close-out splits them). **Overall result** = value + proceeds (sales and spending) + recovered − cost of every linked purchase − interest on purchases: the whole result of borrowing to buy, counting coins sold, spent, given, lost or closed out.
-- **Break-even price** = (held cost + interest on purchases) × 10^8 ÷ held sats, half-up (null with nothing held). All interest is charged to the coins still held.
+- **Break-even price** = (cost of every linked purchase + interest on purchases − proceeds − recovered) × 10^8 ÷ held sats, half-up: the price at which the overall result is zero (null with nothing held, or when what already left covers it all). The app's big number is the overall result, so the gauge and the number agree.
 - **Payoff price** = ceil(owed now × 10^8 ÷ held sats): selling every held coin at this price just pays the loan off.
 - **Payoff leftover** = held sats − ceil(owed now × 10^8 ÷ price) (negative: short). `payoffLeftoverPrincipalOnlySats` uses principal owed only, like a spreadsheet that tracks paid interest.
 - **Interest by year** = interest parts by the payment's calendar year (cash basis), and the purchases' share. An "interest paid so far" lump sum was paid over several years, so it is in no year's total: every year from the loan's start through the year it was recorded lists it in `paidBefore` ("$3,500.00 paid by Nov 20, 2026, not split by year"). For the Tax season CPA note: possibly investment interest (Form 4952) if traced to the investment; not deductible as home mortgage interest [6]. "Confirm with your CPA."
@@ -108,7 +108,7 @@ Checked by an independent Python `Decimal` script (a plain day-by-day loop, no s
 | Up/down | **−$162.70** |
 | Gain including interest | −$162.70 − $526.03 = **−$688.73** |
 | Overall result | $17,835.58 + $2,060.00 − $20,000.00 − $526.03 = **−$630.45** |
-| Break-even price | ($17,998.28 + $526.03) ÷ 0.18774284 = **$98,668.53** per BTC |
+| Break-even price | ($20,000.00 + $526.03 − $2,060.00) ÷ 0.18774284 = **$98,358.11** per BTC |
 | Payoff price | **$101,959.21** per BTC |
 | Payoff leftover | **−1,375,306 sats** short (principal only: −1,225,716) |
 

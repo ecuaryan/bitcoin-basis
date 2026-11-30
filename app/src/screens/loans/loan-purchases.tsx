@@ -16,11 +16,11 @@ import { C, Gain, MAIN, NARROW_ONLY, Percent, ROW, SUB, WIDE_ONLY } from '../pur
 /** Rows shown before "Show all". */
 export const LOAN_PURCHASES_SHOWN = 5;
 
-// The Recent purchases table's grid and cells, plus the loan's two columns. Narrow (a phone): Date (year, wallet) · Paid ·
-// Bitcoin (@ cost per BTC) · Now (gain, percent), then a line across the row with the interest and the gain after it.
-// Wide (56rem of card and up): Date · Paid · Bitcoin · Cost per BTC · Now · Gain or loss · % · Interest · After interest.
+// The Recent purchases table's grid and cells, plus the loan's column. Narrow (a phone): Date (year, wallet) · Paid ·
+// Bitcoin (@ cost per BTC) · Now (gain, percent), then a line across the row with the gain after its interest.
+// Wide (56rem of card and up): Date · Paid · Bitcoin · Cost per BTC · Now · Gain or loss · % · After interest.
 const TABLE =
-  'grid grid-cols-[max-content_repeat(3,minmax(max-content,1fr))] gap-x-2 tabular-nums @min-[56rem]:grid-cols-[minmax(7rem,1.2fr)_repeat(5,minmax(max-content,1fr))_max-content_repeat(2,minmax(max-content,1fr))] @min-[56rem]:gap-x-4';
+  'grid grid-cols-[max-content_repeat(3,minmax(max-content,1fr))] gap-x-2 tabular-nums @min-[56rem]:grid-cols-[minmax(7rem,1.2fr)_repeat(5,minmax(max-content,1fr))_max-content_minmax(max-content,1fr)] @min-[56rem]:gap-x-4';
 const L = {
   date: 'col-start-1 row-span-2 flex flex-col gap-0.5 @min-[56rem]:row-span-1',
   // The wallet (or the count) on its own line under the date, across three columns, so a long name never widens the
@@ -28,8 +28,7 @@ const L = {
   tail: 'col-span-3 col-start-1 row-start-3 w-0 min-w-full truncate text-muted @min-[56rem]:col-span-1 @min-[56rem]:row-start-2',
   // w-0 min-w-full: the line fills the row but never sizes the columns, so a long one wraps instead of widening the table.
   interest: 'col-span-full col-start-1 row-start-4 flex w-0 min-w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-lg bg-bg px-2.5 py-1.5 @min-[56rem]:contents',
-  share: '@min-[56rem]:col-start-8 @min-[56rem]:row-start-1 @min-[56rem]:text-right',
-  after: '@min-[56rem]:col-start-9 @min-[56rem]:row-start-1 @min-[56rem]:text-right',
+  after: '@min-[56rem]:col-start-8 @min-[56rem]:row-start-1 @min-[56rem]:text-right',
 };
 
 interface Figures {
@@ -38,16 +37,14 @@ interface Figures {
   sats: number;
   of: { costCents: number; sats: number } | null;
   valueCents: number | null;
-  interestCents: number;
+  /** The gain after its share of the interest; null on the Total row (the big number at the top says it). */
   afterCents: number | null;
-  estimated: boolean;
 }
 
-/** Paid · Bitcoin · Cost per BTC · Now · Gain · % · Interest · After interest, in the Recent purchases cells. */
+/** Paid · Bitcoin · Cost per BTC · Now · Gain · % · After interest, in the Recent purchases cells. */
 function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
   const worth = fromParts(f.sats, f.costCents, f.valueCents);
   const perBtc = averageCostPerBtc(f.costCents, f.sats);
-  const approx = f.estimated ? <Approx /> : null;
   const strong = total ? 'font-semibold' : '';
   return (
     <>
@@ -81,25 +78,27 @@ function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
       </span>
       <Gain worth={worth} className={cx(C.gain, SUB, '@min-[56rem]:text-sm')} />
       <Percent worth={worth} className={cx(C.pct, SUB)} />
-      <span className={cx(L.interest, SUB)}>
-        <span className={cx(L.share, 'text-muted @min-[56rem]:text-[13px] @min-[56rem]:text-soft')}>
+      {total ? null : (
+        <span className={cx(L.interest, SUB)}>
           {f.of !== null ? (
-            <span className={NARROW_ONLY}>
+            <span className={cx(NARROW_ONLY, 'text-muted')}>
               <Amount sats={f.sats} short showUnit interactive={false} /> held of <Amount sats={f.of.sats} short showUnit interactive={false} />
-              {' · '}
             </span>
           ) : null}
-          <span className="sr-only">, interest </span>
-          {approx}
-          <PlainMoney cents={f.interestCents} />
-          <span className={NARROW_ONLY}> interest</span>
+          <span className={cx(L.after, 'ml-auto text-[13px] font-semibold @min-[56rem]:text-sm')}>
+            <span className="sr-only">, after interest </span>
+            {f.afterCents === null ? (
+              '—'
+            ) : (
+              <>
+                <Approx />
+                <SignedMoney cents={f.afterCents} plain precision="cents" />
+              </>
+            )}
+            <span className={cx(NARROW_ONLY, 'text-xs font-normal text-muted')}> after interest</span>
+          </span>
         </span>
-        <span className={cx(L.after, 'font-semibold', total ? 'text-[15px] @min-[56rem]:text-base' : 'text-[13px] @min-[56rem]:text-sm')}>
-          <span className="sr-only">, after interest </span>
-          {f.afterCents === null ? '—' : <SignedMoney cents={f.afterCents} plain precision="cents" />}
-          <span className={cx(NARROW_ONLY, 'text-xs font-normal text-muted')}> after interest</span>
-        </span>
-      </span>
+      )}
     </>
   );
 }
@@ -153,9 +152,7 @@ function PurchaseRow({ p, wallet, onOpen }: { p: LoanPurchase; wallet: string; o
             sats: p.heldSats,
             of: partly ? { costCents: p.costCents, sats: p.sats } : null,
             valueCents: p.valueCents,
-            interestCents: p.interestShareCents,
             afterCents: p.gainIncludingInterestCents,
-            estimated: true,
           }}
         />
       </button>
@@ -165,8 +162,8 @@ function PurchaseRow({ p, wallet, onOpen }: { p: LoanPurchase; wallet: string; o
 
 /**
  * The loan's purchases as a table, newest first: what each one's coins still held cost, are worth, and gained or lost
- * before and after its share of the interest. The Total row is the engine's summary, the same figures as the result at
- * the top of the page (the rows add up to it exactly: the engine sums them).
+ * before and after its share of the interest. The Total row adds up the coins still held (the engine's summary); the
+ * result after interest, coins already sold or spent included, is the big number at the top.
  */
 export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan; s: LoanSummary; purchases: LoanPurchase[]; onManage(): void; onOpen(item: EntryItem): void }) {
   const { entries, state } = useLedger();
@@ -194,8 +191,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
               <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
               <span className={C.now}>Now</span>
               <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
-              <span className="col-start-8 hidden text-right @min-[56rem]:inline">Interest</span>
-              <span className="col-start-9 hidden text-right @min-[56rem]:inline">After interest</span>
+              <span className="col-start-8 hidden text-right @min-[56rem]:inline">After interest</span>
             </div>
             <ul aria-label="Purchases" className={cx(ROW, 'm-0 list-none p-0')}>
               {shown.map((p) => (
@@ -220,9 +216,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
                   sats: s.heldSats,
                   of: null,
                   valueCents: s.valueCents,
-                  interestCents: s.interestOnPurchasesCents,
-                  afterCents: s.gainIncludingInterestCents,
-                  estimated: s.interestOnPurchasesEstimated,
+                  afterCents: null,
                 }}
               />
             </div>

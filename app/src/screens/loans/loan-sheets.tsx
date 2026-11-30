@@ -13,6 +13,7 @@ import { useSubmit } from '../../ui/use-submit.ts';
 import { centsText, cleanNumber } from '../log/model.ts';
 import { FormFooter } from '../log/parts.tsx';
 import { STATEMENT_DAYS } from './LoanSetup.tsx';
+import { rateHistory } from './loan-details.tsx';
 import { loanRecordToEdit, useLoanWriter, type LoanDraft } from './loan-writer.ts';
 
 const BIG_BUTTON = 'min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]';
@@ -143,7 +144,7 @@ function PaymentBody({ loan, onClose }: { loan: Loan; onClose(): void }) {
 
 export function RateSheet({ loan, rate, open, onClose }: { loan: Loan; rate: number; open: boolean; onClose(): void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="Rate changed">
+    <Sheet open={open} onClose={onClose} title="Rate">
       {open ? <RateBody loan={loan} rate={rate} onClose={onClose} /> : null}
     </Sheet>
   );
@@ -175,12 +176,16 @@ function RateBody({ loan, rate, onClose }: { loan: Loan; rate: number; onClose()
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={save.busy} className="min-h-12 flex-1 rounded-2xl">
-            {save.busy ? 'Saving…' : 'Save rate'}
+            {save.busy ? 'Saving…' : 'Save new rate'}
           </Button>
         </>
       }
     >
-      <p className="m-0 text-[13px] text-muted">Now {formatAprPercent(rate)}. Your lender’s notice says the new rate and the day it starts.</p>
+      <p className="m-0 text-[15px] font-semibold">
+        {formatAprPercent(rate)} APR <span className="font-normal text-muted">now</span>
+      </p>
+      <p className="-mt-2 m-0 text-[13px] leading-snug text-muted">{rateHistory(loan.rates, today)}</p>
+      <p className="m-0 mt-1 text-[13px] font-semibold text-soft">Rate changed? Your lender’s notice says the new rate and the day it starts.</p>
       <AprInput label="New rate (APR)" value={apr} onChange={setApr} error={tried ? errors.apr : null} />
       <TextField label="Starts on" type="date" value={from} onChange={(e) => setFrom(e.target.value)} hint="Interest from this day on uses the new rate." error={tried ? errors.from : null} />
     </SheetForm>
@@ -194,15 +199,15 @@ const DAY_COUNT_OPTIONS: readonly { value: DayCount; label: string }[] = [
   { value: 'actual/360', label: '360 days' },
 ];
 
-export function LoanSettingsSheet({ loan, open, onClose }: { loan: Loan; open: boolean; onClose(): void }) {
+export function LoanSettingsSheet({ loan, open, onClose, onCloseLoan }: { loan: Loan; open: boolean; onClose(): void; onCloseLoan(): void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Loan settings">
-      {open ? <SettingsBody loan={loan} onClose={onClose} /> : null}
+      {open ? <SettingsBody loan={loan} onClose={onClose} onCloseLoan={onCloseLoan} /> : null}
     </Sheet>
   );
 }
 
-function SettingsBody({ loan, onClose }: { loan: Loan; onClose(): void }) {
+function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): void; onCloseLoan(): void }) {
   const { entries, state } = useLedger();
   const toast = useToast();
   const [name, setName] = useState(loan.name);
@@ -269,6 +274,11 @@ function SettingsBody({ loan, onClose }: { loan: Loan; onClose(): void }) {
           <span className="text-xs leading-snug text-muted">Most lenders divide the yearly rate by 365 to get each day’s interest. Some use 360. Your loan agreement says which.</span>
         </div>
       </details>
+      {loan.closed ? null : (
+        <Button variant="danger" onClick={onCloseLoan} className="self-start">
+          Close this loan
+        </Button>
+      )}
     </SheetForm>
   );
 }

@@ -18,9 +18,13 @@ import { usePrefs } from '../../ui/prefs.tsx';
 export const LOAN_ESTIMATE_HELP =
   '≈ marks an estimate. Interest you have not paid yet (since your last payment, or left over from a statement paid in part) is worked out from your rate, and each purchase’s share of the interest is split by how long its money was borrowed. Everything else comes from what you entered.';
 
+/** What the "?" beside the loan page's big number says. */
+export const LOAN_RESULT_HELP =
+  'Everything this loan bought: what the coins you still hold are worth, plus what coins already sold or spent brought in, less what every purchase cost and the interest on it. ≈ marks an estimate: each purchase’s share of the interest is split by how long its money was borrowed.';
+
 /** What the break-even's "?" says. */
 export const BREAK_EVEN_HELP =
-  'Uses the Bitcoin from this loan’s purchases that you still hold: the price at which it would cover what it cost plus the interest you have paid so far. Interest not billed or paid yet is not included until you pay it.';
+  'The price at which the result above is zero: the Bitcoin from this loan’s purchases that you still hold would cover what every purchase cost plus the interest paid so far, less what coins already sold or spent brought in. Interest not paid yet is left out until you pay it.';
 
 /** What the "?" beside "If you paid it off today" says. */
 export const PAYOFF_HELP =
@@ -34,32 +38,6 @@ export function Approx() {
         ≈{' '}
       </span>
       <span className="sr-only">about </span>
-    </>
-  );
-}
-
-/**
- * What "Owed now" adds to the balance, each part labeled: interest billed for days a payment covered but left unpaid,
- * and interest since the last day paid (billed by a statement that closed since, or not billed yet).
- */
-export function OwedNowParts({ s, today }: { s: Pick<LoanSummary, 'unpaidBilledInterestCents' | 'accruedInterestCents' | 'accruedFrom' | 'accruedBilledThrough'>; today: string }) {
-  const unpaid = s.unpaidBilledInterestCents > 0;
-  const accrued = s.accruedInterestCents > 0;
-  return (
-    <>
-      Includes{' '}
-      {unpaid ? (
-        <>
-          about <Money cents={s.unpaidBilledInterestCents} /> interest billed but not yet paid
-        </>
-      ) : null}
-      {unpaid && accrued ? ' and ' : null}
-      {accrued ? (
-        <>
-          about <Money cents={s.accruedInterestCents} /> {unpaid ? '' : 'interest '}since {shortDate(s.accruedFrom ?? today)},{' '}
-          {s.accruedBilledThrough === null ? 'not billed yet' : `not paid yet (statement closed ${shortDate(s.accruedBilledThrough)})`}
-        </>
-      ) : null}
     </>
   );
 }
@@ -168,24 +146,21 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
             </>
           )}
         </span>
-        <span>Includes interest paid so far</span>
       </span>
     </span>
   );
 }
 
-/** The loan page's additions to the top half: its "?"s (the card is one link, so it has none) and a line under the math. */
+/** The loan page's additions to the top half: its "?"s (the card is one link, so it has none). */
 export interface LoanTopExtras {
   estimate: HelpParts;
   breakEven: HelpParts;
   payoff: HelpParts;
-  /** Under the hero's math (the whole result, once some coins have left). */
-  note?: ReactNode;
 }
 
 /**
- * The top half of a loan, the same on the Holdings card and the loan page: the result after interest with its math, price
- * against break-even, and four labeled figures. Put it in a container (`@container`): wide from 40rem of it.
+ * The top half of a loan, the same on the Holdings card and the loan page: the whole result after interest (coins already
+ * sold or spent included) with its math, price against break-even, and four labeled figures. Put it in a container (`@container`): wide from 40rem of it.
  */
 export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras }) {
   const { masked } = usePrefs();
@@ -207,12 +182,12 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
               {extras?.estimate.button}
             </span>
             <span className="font-display text-[34px] font-semibold leading-none tracking-[-0.02em] @min-[40rem]:text-5xl">
-              {s.gainIncludingInterestCents === null ? (
+              {s.overallResultCents === null ? (
                 '—'
               ) : (
                 <>
                   {s.interestOnPurchasesEstimated ? <Approx /> : null}
-                  <HeroMoney cents={s.gainIncludingInterestCents} plain={plain} />
+                  <HeroMoney cents={s.overallResultCents} plain={plain} />
                 </>
               )}
             </span>
@@ -222,18 +197,33 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
                 <span className="text-soft">
                   <PlainMoney cents={s.valueCents} />
                 </span>{' '}
+                {s.proceedsCents > 0 ? (
+                  <>
+                    + sold or spent{' '}
+                    <span className="text-soft">
+                      <PlainMoney cents={s.proceedsCents} />
+                    </span>{' '}
+                  </>
+                ) : null}
+                {s.recoveredCents > 0 ? (
+                  <>
+                    + paid back{' '}
+                    <span className="text-soft">
+                      <PlainMoney cents={s.recoveredCents} />
+                    </span>{' '}
+                  </>
+                ) : null}
                 − cost{' '}
                 <span className="text-soft">
-                  <PlainMoney cents={s.heldCostCents} />
+                  <PlainMoney cents={s.purchasesCostCents} />
                 </span>{' '}
-                − interest{' '}
+                − interest{s.interestNotOnPurchasesCents > 0 ? ' on purchases' : ''}{' '}
                 <span className="text-soft">
                   {s.interestOnPurchasesEstimated ? <Approx /> : null}
                   <PlainMoney cents={s.interestOnPurchasesCents} />
                 </span>
               </span>
             )}
-            {extras?.note ? <span className="text-xs leading-normal text-muted @min-[40rem]:text-[13px]">{extras.note}</span> : null}
           </span>
           {s.breakEvenPriceCents === null ? null : <BreakEvenGauge s={s} breakEven={s.breakEvenPriceCents} masked={masked} help={extras?.breakEven.button} />}
         </span>
@@ -259,7 +249,7 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
                   </span>
                 ) : (
                   <>
-                    <PlainMoney cents={available} /> available of <PlainMoney cents={limit} />
+                    <PlainMoney cents={available} /> available
                   </>
                 )}
               </>
@@ -269,7 +259,7 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
           <PlainMoney cents={s.principalOwedCents} />
         </Tile>
         {bought ? (
-          <Tile label={allHeld ? 'Bitcoin it bought' : 'Bitcoin still held'} sub={allHeld ? 'All still held' : <>Of <Amount sats={s.boughtSats} short showUnit interactive={false} /> bought</>}>
+          <Tile label="Bitcoin held" sub={allHeld ? null : <>of <Amount sats={s.boughtSats} short showUnit interactive={false} /> bought</>}>
             <Amount sats={s.heldSats} short showUnit interactive={false} />
           </Tile>
         ) : null}
@@ -290,19 +280,9 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
           <Tile
             label="If paid off today"
             help={extras?.payoff.button}
-            sub={
-              <>
-                {left > 0 ? 'Left over after paying ' : left < 0 ? 'Short of the ' : 'Exactly covers '}
-                {/* The ≈ stays with its amount, so hiding amounts never rewraps the line. */}
-                <span className="whitespace-nowrap">
-                  {s.owedNowEstimated ? <Approx /> : null}
-                  <PlainMoney cents={s.owedNowCents} />
-                </span>
-                {left > 0 ? '' : ' owed'}
-              </>
-            }
+            sub={left > 0 ? 'left over' : left < 0 ? 'short' : null}
           >
-            {left === 0 ? 'Just enough' : <PayoffSats sats={left} estimated={s.owedNowEstimated} />}
+            {left === 0 ? 'Just enough' : <PayoffSats sats={left} estimated={s.owedNowEstimated} word={false} />}
           </Tile>
         ) : null}
       </span>
@@ -316,12 +296,12 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
  * leftover down at 4 decimals (or to the cent in USD; sats are exact), so a shortfall is never shown smaller and a
  * leftover never bigger.
  */
-export function PayoffSats({ sats, estimated }: { sats: number; estimated: boolean }) {
+export function PayoffSats({ sats, estimated, word = true }: { sats: number; estimated: boolean; word?: boolean }) {
   return (
     <span className={sats < 0 ? 'text-loss' : 'text-gain'}>
       {estimated ? <Approx /> : null}
       <Amount sats={Math.abs(sats)} short showUnit interactive={false} round={sats < 0 ? 'up' : 'down'} />
-      <span className="sr-only">{sats < 0 ? ' short' : ' left over'}</span>
+      {word ? <span className="text-[0.8em] font-medium">{sats < 0 ? ' short' : ' left over'}</span> : null}
     </span>
   );
 }
