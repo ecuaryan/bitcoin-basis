@@ -42,7 +42,7 @@ function Section({ title, aside, accent = false, children }: { title: string; as
   return (
     <section aria-label={title} className={cx('rounded-[18px] border bg-surface px-4 pt-3.5 pb-1', accent ? 'border-[1.5px] border-accent' : 'border-line')}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="m-0 text-[17px] font-bold">{title}</h2>
+        <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
         {aside === undefined ? null : <span className="text-[13px] text-muted">{aside}</span>}
       </div>
       <dl className="m-0">{children}</dl>
@@ -76,7 +76,7 @@ export function Buy() {
       <MoneyInput label="Spend" value={spend} onChange={setSpend} trailing="USD" />
       {outcome.kind === 'plan' && price !== null ? (
         <p className="m-0 text-sm text-muted">
-          ≈ <Amount sats={outcome.plan.sats} showUnit alwaysBtc interactive={false} className="font-semibold text-text" /> at <Money cents={price} />
+          ≈ <Amount sats={outcome.plan.sats} showUnit alwaysBtc interactive={false} className="font-semibold text-text" /> at <Money cents={price} precision="dollars" />
         </p>
       ) : null}
       <SelectBox label="Paid with" value={loanId} onChange={(e) => setPaidWith(e.target.value)}>

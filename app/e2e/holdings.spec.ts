@@ -212,7 +212,7 @@ test('Recent purchases: the latest five, newest first, with worth now and the pe
   await expect(rows.first()).toHaveAccessibleName(/BTC , cost per BTC \$[\d,]+ , paid \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
   await expect(card.getByText(/^\d+%$/).first()).toBeVisible();
   // Every purchase is one link away, on its own page.
-  await expect(card.getByRole('link', { name: /^See all \d+ purchases$/ })).toBeVisible();
+  await expect(card.getByRole('link', { name: /^Show all \d+ purchases$/ })).toBeVisible();
   await rows.first().click();
   await expect(page.getByRole('dialog')).toContainText('Bought');
   await page.keyboard.press('Escape');
@@ -225,12 +225,12 @@ test('the chart’s average-cost line switches between all your Bitcoin, taxable
   const card = page.getByRole('region', { name: 'Average cost versus price' });
   const pick = card.getByRole('radiogroup', { name: 'Average cost line for' });
   await expect(pick.getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true');
-  await expect(card).toContainText('Average cost of all your Bitcoin: $42,206.11');
+  await expect(card).toContainText('Average cost of all your Bitcoin: $42,206');
   await pick.getByRole('radio', { name: 'Taxable' }).click();
-  await expect(card).toContainText('Average cost of your taxable Bitcoin: $41,250.18');
+  await expect(card).toContainText('Average cost of your taxable Bitcoin: $41,250');
   await pick.getByRole('radio', { name: 'Retirement' }).click();
   // $4,120 + $4,200 + $4,000 = $12,320 for 0.25 BTC.
-  await expect(card).toContainText('Average cost of your retirement Bitcoin: $49,280.00');
+  await expect(card).toContainText('Average cost of your retirement Bitcoin: $49,280');
   expect((await new AxeBuilder({ page }).include('section[aria-label="Average cost versus price"]').analyze()).violations).toEqual([]);
 });
 

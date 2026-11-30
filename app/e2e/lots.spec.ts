@@ -20,18 +20,15 @@ test('lots: the wallet page lists lots, newest first, with the one explainer', a
   await expectNoViolations(page);
 });
 
-test('lots: the wallet table groups short-term then long-term, totals every lot, and opens a row', async ({ page }) => {
+test('lots: the wallet table groups short-term then long-term and opens a row; the balance above is the total', async ({ page }) => {
   await openDemo(page);
   await go(page, '/wallet/wallet-strike');
   const lots = page.getByRole('region', { name: 'Lots in this wallet' });
   const short = lots.getByRole('list', { name: 'Short-term lots' });
   await expect(short.getByRole('listitem')).toHaveCount(8);
   await expect(short.getByText(/^Long-term on [A-Z][a-z]{2} \d{1,2}, \d{4}$/).first()).toBeVisible();
-  // One line for every lot in the wallet, not only the ones shown.
-  const total = lots.getByRole('group', { name: 'All lots in this wallet' });
-  await expect(total).toContainText(/\d+ lots/);
-  await expect(total).toContainText(/avg \$[\d,]+/);
-  await expect(total.getByText(/^\d+%$/)).toBeVisible();
+  // No Total row: the balance at the top of the page is every lot's total, shown once.
+  await expect(lots.getByRole('group', { name: 'All lots in this wallet' })).toHaveCount(0);
   // A row opens in place to say where the lot came from.
   const first = short.getByRole('button').first();
   await first.click();

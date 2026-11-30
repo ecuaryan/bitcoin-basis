@@ -68,7 +68,7 @@ export function WalletsView() {
           <span className="text-xs text-muted">{walletKindLabel(w)}</span>
         </span>
         <span className="flex items-center gap-1.5 text-sm font-semibold">
-          <Amount sats={n} interactive={false} />
+          <Amount sats={n} showUnit alwaysBtc interactive={false} />
           <ChevronRightIcon size={16} className="flex-none text-muted" />
         </span>
       </Link>

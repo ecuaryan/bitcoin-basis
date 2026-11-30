@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cx } from '../lib/cx.ts';
-import { Button } from './Button.tsx';
+import { Button, buttonClasses } from './Button.tsx';
 
 /**
  * The one section header: title on the left (with its "?" help right after the words), a count or one action on the
@@ -38,6 +38,15 @@ export function SectionLink({ to, children, label }: { to: string; children: Rea
 }
 
 /** Under a shortened list: `Show all 12 entries` (or `Show 40 more` for a long one). Always left, as a quiet button. */
+/** "Show all N …" that opens the full list on its own page: the same look and place as `ShowMore`, bottom left. */
+export function ShowAllLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className={buttonClasses('ghost', '-ml-4 self-start no-underline')}>
+      {children}
+    </Link>
+  );
+}
+
 export function ShowMore({ onClick, children }: { onClick(): void; children: ReactNode }) {
   return (
     <Button variant="ghost" onClick={onClick} className="-ml-4 self-start">

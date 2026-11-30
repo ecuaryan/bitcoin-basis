@@ -126,7 +126,7 @@ export function Sell() {
           ) : (
             <>
               ≈ <Money cents={satsToCents(amount, price)} /> at {quote?.source === 'manual' ? 'your price ' : ''}
-              {formatMoney(price)}
+              {formatMoney(price, { precision: 'dollars' })}
               <PriceAge quote={quote} />
             </>
           )}

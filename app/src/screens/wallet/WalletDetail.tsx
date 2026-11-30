@@ -1,5 +1,5 @@
 import { retirementPurchases, retirementWorth, uuidv7, valueOfPieces, worthOf, type BalanceConfirmEntry, type Entry, type Lot, type RetirementHolding, type RetirementPurchaseView, type RetirementSnapshotCheck, type RetirementSnapshotEntry, type Wallet, type Worth } from '@bitcoin-basis/engine';
-import { BackLink } from '../../ui/BackLink.tsx';
+import { DetailHeader, ROUND_BTN } from '../../ui/DetailHeader.tsx';
 import { useSubmit } from '../../ui/use-submit.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -9,12 +9,11 @@ import { PriceAgeLine } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { confirmedLabel, countOf, heldLabel, shortDate } from '../../lib/format.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
-import { HideButton, LockButton, useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
+import { useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
 import { Button, buttonClasses } from '../../ui/Button.tsx';
 import { PlusIcon } from '../../ui/icons.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { Callout, TextField } from '../../ui/form-fields.tsx';
-import { ChevronLeftIcon } from '../../ui/more-icons.tsx';
 import { BtcInput } from '../../ui/formatted-inputs.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useAmount } from '../log/hooks.ts';
@@ -47,23 +46,19 @@ function DotsIcon() {
   );
 }
 
-const ROUND_BTN = 'press flex size-11 flex-none items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-text';
 
 // ---- Header ----------------------------------------------------------------------------
 
-function Header({ wallet, onMenu, wide }: { wallet: Wallet; onMenu(): void; wide: boolean }) {
+function Header({ wallet, onMenu }: { wallet: Wallet; onMenu(): void }) {
   return (
-    <header className="flex items-center gap-3">
-      <BackLink fallback="/" fallbackLabel="Back to Holdings" className={ROUND_BTN}>
-        <ChevronLeftIcon size={18} />
-      </BackLink>
-      <h1 className="m-0 min-w-0 flex-1 truncate font-display text-[28px] font-semibold tracking-tight lg:text-4xl">{wallet.name}</h1>
-      {wide ? <HideButton variant="text" /> : null}
-      {wide ? <LockButton variant="text" /> : null}
-      <button type="button" onClick={onMenu} aria-label="Wallet options" className={ROUND_BTN}>
-        <DotsIcon />
-      </button>
-    </header>
+    <DetailHeader
+      title={wallet.name}
+      after={
+        <button type="button" onClick={onMenu} aria-label="Wallet options" className={ROUND_BTN}>
+          <DotsIcon />
+        </button>
+      }
+    />
   );
 }
 
@@ -627,7 +622,7 @@ function RetirementDetail({ wallet, onMenu, wide }: { wallet: Wallet; onMenu(): 
   );
   return (
     <div className="flex flex-col gap-5">
-      <Header wallet={wallet} onMenu={onMenu} wide={wide} />
+      <Header wallet={wallet} onMenu={onMenu} />
       {wallet.archived ? <Callout>This wallet is archived. Bring it back from its options (the three dots) to log purchases again.</Callout> : null}
       {wide ? (
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
@@ -726,7 +721,7 @@ export function WalletDetail() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Header wallet={wallet} onMenu={openMenu} wide={wide} />
+      <Header wallet={wallet} onMenu={openMenu} />
       {wallet.archived ? <Callout>This wallet is archived. Bring it back from its options (the three dots) to use it again.</Callout> : null}
       {wide ? (
         <>

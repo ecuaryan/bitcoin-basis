@@ -6,7 +6,7 @@ import { countOf, shortDate } from '../../lib/format.ts';
 import { describeOrigin } from '../../lib/origin.ts';
 import { LOT_HELP, LOT_HELP_LABEL, TERM_HELP } from '../../lib/terms.ts';
 import { loanTagFor } from '../../lib/loans-view.ts';
-import { sumWorth, worthNow } from '../../lib/worth-now.ts';
+import { worthNow } from '../../lib/worth-now.ts';
 import { Amount } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { useHelp } from '../../ui/Help.tsx';
@@ -118,44 +118,6 @@ function GroupHeading({ title, note, className }: { title: string; note: string;
   );
 }
 
-function TotalRow({ lots, priceCents, frozen }: { lots: readonly Lot[]; priceCents: number | null; frozen: boolean }) {
-  const worth = sumWorth(lots, priceCents);
-  const avg = averageCostPerBtc(worth.costCents, worth.sats);
-  return (
-    <div role="group" aria-label="All lots in this wallet" className={cx(ROW, 'gap-y-0.5 border-t-[1.5px] border-line py-3 font-bold @min-[56rem]:items-center')}>
-      <span className={C.date}>
-        <span className="text-xs uppercase tracking-[0.06em] text-soft">Total</span>
-        <span className="text-xs font-medium text-muted @min-[56rem]:pl-1.5">
-          <span className={WIDE_ONLY}>· </span>
-          {countOf(lots.length, 'lot')}
-        </span>
-      </span>
-      <span className={cx(C.btc, MAIN)}>
-        <Amount sats={worth.sats} interactive={false} alwaysBtc />
-        <span className="sr-only"> BTC</span>
-      </span>
-      <span className={cx(C.perBtc, SUB, 'whitespace-nowrap font-medium text-muted @min-[56rem]:text-soft')}>
-        avg {avg === null ? '—' : <PlainMoney cents={avg} precision="dollars" />}
-      </span>
-      <span className={cx(C.paid, MAIN)}>
-        <span className="sr-only">, paid </span>
-        <PlainMoney cents={worth.costCents} />
-      </span>
-      {frozen ? (
-        <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
-      ) : (
-        <>
-          <span className={cx(C.now, MAIN)}>
-            <span className="sr-only">, now </span>
-            {worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} />}
-          </span>
-          <Gain worth={worth} className={cx(C.gain, SUB, 'font-bold @min-[56rem]:text-sm')} />
-          <Percent worth={worth} className={cx(C.pct, SUB)} />
-        </>
-      )}
-    </div>
-  );
-}
 
 /** The wallet's lots as a table: what each cost, what it is worth now, and when it turns long-term. */
 export function LotsSection({ lots, today, entries, walletsById, priceCents, frozen = false }: { lots: Lot[]; today: string; entries: readonly Entry[]; walletsById: ReadonlyMap<string, Wallet>; priceCents: number | null; frozen?: boolean }) {
@@ -212,7 +174,6 @@ export function LotsSection({ lots, today, entries, walletsById, priceCents, fro
               </ul>
             </>
           ) : null}
-          {lots.length > 1 ? <TotalRow lots={lots} priceCents={priceCents} frozen={frozen} /> : null}
         </div>
       )}
       {groups.total > shownCount ? <ShowMore onClick={() => setAll(true)}>Show all {countOf(groups.total, 'lot')}</ShowMore> : null}

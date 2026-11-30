@@ -1,5 +1,5 @@
 import { isValidLocalDate, loanPurchases, loanSummary, parseDollars, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
-import { BackLink } from '../../ui/BackLink.tsx';
+import { DetailHeader } from '../../ui/DetailHeader.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
@@ -9,14 +9,13 @@ import { buildItems, type EntryItem, type EntryRun } from '../../lib/entry-list.
 import { countOf, shortDate } from '../../lib/format.ts';
 import { recordedBalanceOn, statementToCheck } from '../../lib/loans-view.ts';
 import { Money } from '../../ui/Amount.tsx';
-import { HideButton, LockButton, useIsWide } from '../../ui/AppShell.tsx';
+import { useIsWide } from '../../ui/AppShell.tsx';
 import { Button, buttonClasses } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { Callout, TextField } from '../../ui/form-fields.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { useHelp } from '../../ui/Help.tsx';
 import { ChevronRightIcon, PlusIcon } from '../../ui/icons.tsx';
-import { ChevronLeftIcon } from '../../ui/more-icons.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
 import { EmptyLine, SectionCount, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
 import { useToast } from '../../ui/Toast.tsx';
@@ -31,7 +30,6 @@ import { CloseLoanSheet, LoanSettingsSheet, PaymentSheet, RateSheet, useReopen }
 import { ManagePurchasesSheet } from './LoanSetup.tsx';
 import { useLoanWriter } from './loan-writer.ts';
 
-const ROUND_BTN = 'press flex size-11 flex-none items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-text';
 
 type SheetName = 'pay' | 'rate' | 'settings' | 'close' | 'purchases';
 
@@ -329,17 +327,7 @@ export function LoanPage() {
   const check = <StatementCheck key={`${loan.id}-${s.statements.length}`} loan={loan} s={s} onPay={() => setSheet('pay')} />;
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex items-center gap-3">
-        <BackLink fallback="/" fallbackLabel="Back to Holdings" className={ROUND_BTN}>
-          <ChevronLeftIcon size={18} />
-        </BackLink>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="m-0 truncate font-display text-[28px] font-semibold leading-tight tracking-tight lg:text-4xl">{loan.name}</h1>
-          <span className="text-xs text-muted lg:text-[13px]">{loan.closed ? 'Closed loan' : 'Loan'} · tracking only</span>
-        </span>
-        {wide ? <HideButton variant="text" /> : null}
-        {wide ? <LockButton variant="text" /> : null}
-      </header>
+      <DetailHeader title={loan.name} />
       {loan.closed ? <ClosedNote loan={loan} /> : null}
       {standing}
       {wide ? (

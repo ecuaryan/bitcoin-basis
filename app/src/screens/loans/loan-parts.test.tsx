@@ -12,13 +12,14 @@ afterEach(() => {
 });
 const text = () => app?.container.textContent ?? '';
 describe('The result after interest: cents, the same on the card and the loan page', () => {
-  it('shows every cent (Example L: −$688.73), the cents a size smaller', async () => {
+  it('shows every cent (Example L: down $688.73) with ▼ (▲ for a gain), the cents a size smaller', async () => {
     app = await renderApp(<HeroMoney cents={-68_873} plain />);
-    expect(text()).toBe('\u2212$688.73');
+    expect(text()).toBe('down $688.73');
+    expect(app.container.querySelector('svg')).not.toBeNull();
     expect(app.container.querySelector('.text-loss')).not.toBeNull();
     app.unmount();
     app = await renderApp(<HeroMoney cents={68_873} plain={false} />);
-    expect(text()).toBe('+$688.73');
+    expect(text()).toBe('up $688.73');
     expect(app.container.querySelector('.text-gain')).not.toBeNull();
   });
   it('hides with Hide amounts', async () => {

@@ -9,7 +9,7 @@ import { PageHeader } from '../../ui/PageHeader.tsx';
 import { EntriesView, entriesCount } from './records-entries.tsx';
 import { EntrySheet } from '../entry-parts.tsx';
 import { EntryTable } from '../entry-table.tsx';
-import { EmptyLine, SectionHeader, SectionLink } from '../../ui/SectionHeader.tsx';
+import { EmptyLine, SectionHeader, ShowAllLink } from '../../ui/SectionHeader.tsx';
 import { ImportExportView } from './records-io.tsx';
 import { ClosedYearsView, WalletsView } from './records-misc.tsx';
 import { LoansView } from './records-loans.tsx';
@@ -79,11 +79,14 @@ export function Records() {
 
   const recent = (
     <section aria-label="Recent entries" className="flex flex-col">
-      <SectionHeader title="Recent entries" right={rows.length > 0 ? <SectionLink to="/records?v=entries">All {entriesCount(rows.length)}</SectionLink> : null} />
+      <SectionHeader title="Recent entries" />
       {rows.length === 0 ? (
         <EmptyLine className="rounded-[18px] border border-line bg-surface px-4">Nothing logged yet.</EmptyLine>
       ) : (
-        <EntryTable runs={rows.slice(0, 4)} wallets={wallets} onOpen={setOpenId} label="Recent entries, newest first" className="rounded-[18px] border border-line bg-surface px-3.5 py-0.5" />
+        <>
+          <EntryTable runs={rows.slice(0, 4)} wallets={wallets} onOpen={setOpenId} label="Recent entries, newest first" className="rounded-[18px] border border-line bg-surface px-3.5 py-0.5" />
+          {rows.length > 4 ? <ShowAllLink to="/records?v=entries">Show all {entriesCount(rows.length)}</ShowAllLink> : null}
+        </>
       )}
     </section>
   );

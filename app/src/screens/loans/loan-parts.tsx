@@ -13,6 +13,7 @@ import { ChevronRightIcon } from '../../ui/icons.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
+import { ChangeIcon } from '../../ui/WorthLine.tsx';
 
 /** What the "≈" means, for the "?" next to loan figures. */
 export const LOAN_ESTIMATE_HELP =
@@ -62,11 +63,23 @@ export const GAIN_AFTER_INTEREST = 'Gain or loss after interest';
  */
 export function HeroMoney({ cents, plain }: { cents: number; plain: boolean }) {
   const { masked } = usePrefs();
-  if (masked) return <SignedMoney cents={cents} plain={plain} precision="cents" />;
-  const text = formatMoney(cents, { signed: true });
+  // ▲ or ▼ and the colour say up or down, as everywhere else in the app (no + or − sign); screen readers hear the word.
+  const icon = cents === 0 ? null : <ChangeIcon down={cents < 0} className="mr-[0.15em] text-[0.55em] align-[0.2em]" />;
+  const word = <span className="sr-only">{cents < 0 ? 'down ' : cents > 0 ? 'up ' : ''}</span>;
+  if (masked)
+    return (
+      <span className={cx('whitespace-nowrap tabular-nums', cents < 0 ? 'text-loss' : cents > 0 ? 'text-gain' : undefined)}>
+        {icon}
+        {word}
+        <SignedMoney cents={Math.abs(cents)} plain={plain} precision="cents" />
+      </span>
+    );
+  const text = formatMoney(Math.abs(cents));
   const dot = text.lastIndexOf('.');
   return (
-    <span className={cx('whitespace-nowrap tabular-nums', cents < 0 ? 'text-loss' : 'text-gain')}>
+    <span className={cx('whitespace-nowrap tabular-nums', cents < 0 ? 'text-loss' : cents > 0 ? 'text-gain' : undefined)}>
+      {icon}
+      {word}
       {text.slice(0, dot)}
       <span className="text-[0.62em]">{text.slice(dot)}</span>
     </span>

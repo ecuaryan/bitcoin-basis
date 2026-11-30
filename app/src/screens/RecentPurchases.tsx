@@ -1,6 +1,5 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { usePrice } from '../data/price-provider.tsx';
 import { buildItems } from '../lib/entry-list.ts';
@@ -10,7 +9,7 @@ import { worthNow } from '../lib/worth-now.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { Card } from '../ui/Card.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
-import { SectionHeader } from '../ui/SectionHeader.tsx';
+import { SectionHeader, ShowAllLink } from '../ui/SectionHeader.tsx';
 import { EntrySheet } from './entry-parts.tsx';
 import { LoanBadge } from './loans/loan-parts.tsx';
 import { C, DateCell, Gain, MAIN, NARROW_ONLY, Percent, RetirementTag, ROW, SUB, TABLE, TierTag, WIDE_ONLY } from './purchase-table.tsx';
@@ -104,9 +103,7 @@ export function RecentPurchases() {
         </ul>
       </div>
       {rows.length > PURCHASES_SHOWN ? (
-        <Link to="/purchases" className="-ml-1 mt-1 self-start rounded-lg px-1 py-2 text-sm font-semibold text-soft no-underline hover:text-text">
-          See all {rows.length} purchases
-        </Link>
+        <ShowAllLink to="/purchases">Show all {rows.length} purchases</ShowAllLink>
       ) : null}
       {open && <EntrySheet run={open.run} state={state} today={today} onClose={() => setOpenId(null)} />}
     </Card>

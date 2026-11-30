@@ -1,7 +1,7 @@
 import { LOAN_INTEREST_CPA_NOTE, loanInterestByYear, yearSummary } from '@bitcoin-basis/engine';
 import { Link, useParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
-import { formatMoney, shortDate } from '../../lib/format.ts';
+import { formatMoney, groupedBtc, shortDate } from '../../lib/format.ts';
 import { answerReason, CHARITY_RULE, charityRows, flagsForYear, form8949Detail, overExclusion, totalsByKind, yearTaxView } from './tax-logic.ts';
 import { useTitle } from '../../ui/use-title.ts';
 import { assumesNoIncome, taxProfileSet } from '../records/settings-logic.ts';
@@ -48,7 +48,7 @@ export function TaxSummary() {
         </div>
         <header className="flex flex-col gap-1">
           <h1 className="m-0 text-2xl font-semibold">Bitcoin tax year summary: {year}</h1>
-          <p className="m-0 text-neutral-600">Prepared {today} from the owner&apos;s own records. Estimates, not tax advice. Items marked &quot;confirm with your CPA&quot; are for you to decide.</p>
+          <p className="m-0 text-neutral-600">Prepared {shortDate(today)} from the owner&apos;s own records. Estimates, not tax advice. Items marked &quot;confirm with your CPA&quot; are for you to decide.</p>
         </header>
 
         <section className="flex flex-col gap-1">
@@ -143,7 +143,7 @@ export function TaxSummary() {
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  {['Sold', 'Wallet', 'Kind', 'Sats', 'Proceeds', 'Cost', 'Gain', 'Term'].map((h) => (
+                  {['Sold', 'Wallet', 'Kind', 'BTC', 'Proceeds', 'Cost', 'Gain', 'Term'].map((h) => (
                     <th key={h} className={`${th} whitespace-nowrap`}>
                       {h}
                     </th>
@@ -153,10 +153,10 @@ export function TaxSummary() {
               <tbody>
                 {detail.map((d) => (
                   <tr key={d.key}>
-                    <td className={cell}>{d.date}</td>
+                    <td className={cell}>{shortDate(d.date)}</td>
                     <td className={cell}>{wallets.get(d.wallet) ?? d.wallet}</td>
                     <td className={cell}>{d.kind}</td>
-                    <td className={cell}>{d.sats === null ? '—' : d.sats.toLocaleString('en-US')}</td>
+                    <td className={cell}>{d.sats === null ? '—' : groupedBtc(d.sats)}</td>
                     <td className={cell}>{m(d.proceedsCents)}</td>
                     <td className={cell}>{m(d.costCents)}</td>
                     <td className={cell}>{m(d.gainCents)}</td>
@@ -179,7 +179,7 @@ export function TaxSummary() {
               <tbody>
                 {s.income.map((i) => (
                   <tr key={i.entryId}>
-                    <td className={td}>{i.date}</td>
+                    <td className={`${td} whitespace-nowrap`}>{shortDate(i.date)}</td>
                     <td className={td}>{i.description ?? 'Income'}</td>
                     <td className={td}>{wallets.get(i.wallet) ?? i.wallet}</td>
                     <td className={`${td} text-right`}>{m(i.valueCents)}</td>
@@ -198,7 +198,7 @@ export function TaxSummary() {
               <tbody>
                 {s.rewards.map((i) => (
                   <tr key={i.entryId}>
-                    <td className={td}>{i.date}</td>
+                    <td className={`${td} whitespace-nowrap`}>{shortDate(i.date)}</td>
                     <td className={td}>{i.description ?? 'Bitcoin back'}</td>
                     <td className={td}>{wallets.get(i.wallet) ?? i.wallet}</td>
                     <td className={`${td} text-right`}>{m(i.valueCents)}</td>
@@ -230,7 +230,7 @@ export function TaxSummary() {
                 <tbody>
                   {charity.map((c) => (
                     <tr key={c.key}>
-                      <td className={td}>{c.date}</td>
+                      <td className={`${td} whitespace-nowrap`}>{shortDate(c.date)}</td>
                       <td className={td}>{c.recipient}</td>
                       <td className={td}>{m(c.valueCents)}</td>
                       <td className={td}>{m(c.deductionCents)}</td>

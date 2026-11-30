@@ -6,7 +6,7 @@ const dollars = async (l: Locator) => ((await l.innerText()).match(/\$[\d,]+\.\d
 
 test('All purchases: every purchase, filtered by wallet and year, sorted by any column, with a Total that adds up', async ({ page }) => {
   await openDemo(page);
-  await page.getByRole('link', { name: /^See all \d+ purchases$/ }).click();
+  await page.getByRole('link', { name: /^Show all \d+ purchases$/ }).click();
   await expect(page).toHaveURL(/\/purchases$/);
   await expect(page.getByRole('heading', { name: 'All purchases', level: 1 })).toBeVisible();
   const list = page.getByRole('list', { name: 'Purchases' });

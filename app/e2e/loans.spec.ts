@@ -35,7 +35,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   // so it is also the gain of the coins held after interest. Its math is not written out on the card (the loan page's
   // "?" lists it).
   await expect(card).toContainText(`Gain or loss after interest`);
-  await expect(card).toContainText(formatMoney(expected.overallResultCents ?? 0, { signed: true }));
+  await expect(card).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
   await expect(card).not.toContainText('Worth $');
   expect((expected.valueCents ?? 0) + expected.proceedsCents + expected.recoveredCents - expected.purchasesCostCents - expected.interestOnPurchasesCents).toBe(expected.overallResultCents);
   expect(expected.overallResultCents).toBe(expected.gainIncludingInterestCents);
@@ -50,7 +50,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expect(page.getByRole('heading', { name: 'Home equity line', level: 1 })).toBeVisible();
   // The top of the page is the card's top half, figure for figure.
   const standing = page.getByRole('region', { name: 'Where it stands' });
-  await expect(standing).toContainText(formatMoney(expected.overallResultCents ?? 0, { signed: true }));
+  await expect(standing).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
   await expect(standing).not.toContainText("Worth $");
   await expect(standing).toContainText(formatMoney(expected.principalOwedCents));
   // The loan's own facts, each said once: the figures above are not repeated.
@@ -65,7 +65,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('listitem')).toHaveCount(4);
   // The Recent purchases layout: Date · Paid · Bitcoin · Now, then each row's gain after its share of the interest.
   await expect(list.locator('[aria-hidden="true"]').first()).toContainText(/^Date\s*Bitcoin\s*Cost per BTC\s*Paid\s*Now/);
-  await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('button').first()).toHaveAccessibleName(/ BTC.*, paid \$[\d,]+\.\d\d.*, now \$[\d,]+\.\d\d.*, after interest about [+−]\$[\d,]+\.\d\d/);
+  await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('button').first()).toHaveAccessibleName(/ BTC.*, paid \$[\d,]+\.\d\d.*, now \$[\d,]+\.\d\d.*, after interest about (up|down) \$[\d,]+\.\d\d/);
   expect(total((p) => p.heldCostCents)).toBe(expected.heldCostCents);
   expect(total((p) => p.valueCents)).toBe(expected.valueCents);
   expect(total((p) => p.interestShareCents)).toBe(expected.interestOnPurchasesCents);

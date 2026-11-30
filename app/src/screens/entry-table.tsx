@@ -36,7 +36,7 @@ const SUBGRID = '@min-[34rem]:col-span-full @min-[34rem]:grid @min-[34rem]:grid-
 const WIDE_ONLY = 'hidden @min-[34rem]:inline';
 const NARROW_ONLY = '@min-[34rem]:hidden';
 const CELL = {
-  date: 'whitespace-nowrap @min-[34rem]:col-start-1 @min-[34rem]:row-span-2 @min-[34rem]:row-start-1 @min-[34rem]:flex @min-[34rem]:flex-col @min-[34rem]:self-center @min-[34rem]:pr-6',
+  date: 'whitespace-nowrap @min-[34rem]:col-start-1 @min-[34rem]:row-span-2 @min-[34rem]:row-start-1 @min-[34rem]:flex @min-[34rem]:flex-col @min-[34rem]:self-center @min-[34rem]:pr-6 @min-[48rem]:flex-row',
   glyph: '@min-[34rem]:col-start-2 @min-[34rem]:size-7 @min-[34rem]:rounded-[9px] @min-[34rem]:text-[13px]',
   title: '@min-[34rem]:col-start-3 @min-[34rem]:pl-2.5 @min-[34rem]:pr-6',
   note: '@min-[34rem]:col-start-3 @min-[34rem]:row-start-2 @min-[34rem]:self-start @min-[34rem]:pl-2.5 @min-[34rem]:pr-6',
@@ -165,8 +165,8 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
           ) : null}
           <span className={CELL.date}>
             <span className="@min-[34rem]:text-sm @min-[34rem]:font-semibold @min-[34rem]:text-text">{monthDay}</span>
-            <span className="@min-[34rem]:sr-only">, </span>
-            <span className="@min-[34rem]:text-xs @min-[34rem]:text-muted">{year}</span>
+            <span className="@min-[34rem]:sr-only @min-[48rem]:not-sr-only @min-[48rem]:text-sm @min-[48rem]:font-semibold">{',\u00a0'}</span>
+            <span className="@min-[34rem]:text-xs @min-[34rem]:text-muted @min-[48rem]:text-sm @min-[48rem]:font-semibold @min-[48rem]:text-text">{year}</span>
           </span>
         </span>
         <span className="col-start-3 row-span-2 row-start-1 flex flex-col items-end gap-0.5 self-center @min-[34rem]:contents">

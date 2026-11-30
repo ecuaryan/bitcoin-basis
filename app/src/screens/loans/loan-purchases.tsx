@@ -9,7 +9,8 @@ import { Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
 import { EmptyLine, SectionCount, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
-import { Approx, SignedMoney } from './loan-parts.tsx';
+import { Approx } from './loan-parts.tsx';
+import { Change } from '../../ui/WorthLine.tsx';
 import { fromParts } from '../../lib/worth-now.ts';
 import { C, Gain, MAIN, NARROW_ONLY, Percent, ROW, SUB, WIDE_ONLY } from '../purchase-table.tsx';
 
@@ -92,7 +93,7 @@ function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
             ) : (
               <>
                 <Approx />
-                <SignedMoney cents={f.afterCents} plain precision="cents" />
+                <Change gainCents={f.afterCents} percent={null} showPercent={false} className="inline-flex" />
               </>
             )}
             <span className={cx(NARROW_ONLY, 'text-xs font-normal text-muted')}> after interest</span>

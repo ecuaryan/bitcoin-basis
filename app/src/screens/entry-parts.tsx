@@ -29,21 +29,21 @@ function facts(e: Entry, name: (id: string) => string, loan: (id: string) => str
   };
   switch (e.kind) {
     case 'buy':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]]];
     case 'receive':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Value that day', e.valueCents), ...perBtc('Price that day', e.valueCents, e.sats), ['Source', e.source.type === 'rebate' ? 'bitcoin back on a purchase' : e.source.type]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Value that day', e.valueCents), ...perBtc('Price that day', e.valueCents, e.sats), ['Source', e.source.type === 'rebate' ? 'bitcoin back on a purchase' : e.source.type]];
     case 'move':
       return [['From', name(e.from)], ['To', name(e.to)], coins('Coins arriving', e.sats), coins('Network fee', e.feeSats), ['Lots used', countOf(e.picks.length, 'lot')]];
     case 'sell':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash(e.spent ? 'Value spent' : 'Proceeds', e.proceedsCents), ...perBtc('Price per BTC', e.proceedsCents, e.sats), ['Lots used', countOf(e.picks.length, 'lot')], ...(e.description ? ([['What for', e.description]] as [string, ReactNode][]) : [])];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash(e.spent ? 'Value spent' : 'Proceeds', e.proceedsCents), ...perBtc('Price per BTC', e.proceedsCents, e.sats), ['Lots used', countOf(e.picks.length, 'lot')], ...(e.description ? ([['What for', e.description]] as [string, ReactNode][]) : [])];
     case 'give':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Value that day', e.valueCents), ...perBtc('Price that day', e.valueCents, e.sats), ['To', e.to === 'charity' ? `${e.recipient} (charity)` : e.recipient], ['Lots used', countOf(e.picks.length, 'lot')]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Value that day', e.valueCents), ...perBtc('Price that day', e.valueCents, e.sats), ['To', e.to === 'charity' ? `${e.recipient} (charity)` : e.recipient], ['Lots used', countOf(e.picks.length, 'lot')]];
     case 'lost':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), ['Cause', e.cause.replace('-', ' ')]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), ['Cause', e.cause.replace('-', ' ')]];
     case 'retirement-buy':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Counts for tax', 'No, retirement']];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Counts for tax', 'No, retirement']];
     case 'opening-lot':
-      return [['Wallet', name(e.wallet)], coins('Coins', e.sats), cash('Cost', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]], ['Where the record is', e.origin]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Cost', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]], ['Where the record is', e.origin]];
     case 'balance-confirm':
     case 'retirement-snapshot':
       return [['Wallet', name(e.wallet)], coins('Balance', e.sats)];

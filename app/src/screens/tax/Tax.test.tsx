@@ -83,7 +83,7 @@ describe('CPA summary', () => {
     const text = c.textContent ?? '';
     expect(text).toContain('Charity gifts (Schedule A): deduction $9,000.00');
     const row = [...c.querySelectorAll('tr')].find((r) => r.textContent?.includes('Church'));
-    expect([...(row?.querySelectorAll('td') ?? [])].map((td) => td.textContent)).toEqual(['2026-03-01', 'Church', '$9,000.00', '$9,000.00', 'long']);
+    expect([...(row?.querySelectorAll('td') ?? [])].map((td) => td.textContent)).toEqual(['Mar 1, 2026', 'Church', '$9,000.00', '$9,000.00', 'long']);
     expect(text).toContain('Sale on 2026-02-01 used coins from a gift');
   });
 });

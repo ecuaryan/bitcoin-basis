@@ -190,7 +190,7 @@ function AverageChartCard({ view, wide }: { view: HoldingsView; wide: boolean })
     <span className="inline-flex items-center gap-2">
       <span className="w-4 flex-none border-t-2 border-dashed border-soft" aria-hidden="true" />
       <span>
-        {line === null ? 'Your average cost' : line.caption}: {line === null ? '—' : <Money cents={line.centsPerBtc} className="font-semibold text-soft" />}
+        {line === null ? 'Your average cost' : line.caption}: {line === null ? '—' : <Money cents={line.centsPerBtc} precision="dollars" className="font-semibold text-soft" />}
       </span>
     </span>
   );
@@ -309,8 +309,7 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
         </div>
         <div className={cx(cell, lower, 'border-l border-transparent before:-left-px before:right-3.5 after:absolute after:-left-px after:bottom-0 after:top-3 after:border-l after:border-line')}>
           <dt className={cx(dt, 'flex items-center gap-1')}>
-            <span className="sr-only">{LOSSES_TITLE}</span>
-            <span aria-hidden="true">Past losses</span>
+            {LOSSES_TITLE}
             {lossHelp.button}
           </dt>
           <dd className={dd}>{view.carryforwardCents > 0 ? <Money cents={view.carryforwardCents} precision="dollars" /> : <span className="text-[13px] font-normal text-muted">None for {year}</span>}</dd>

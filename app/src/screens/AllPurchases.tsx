@@ -1,4 +1,5 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
+import { DetailHeader } from '../ui/DetailHeader.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
@@ -8,21 +9,17 @@ import { buildItems } from '../lib/entry-list.ts';
 import { cx } from '../lib/cx.ts';
 import { sumWorth } from '../lib/worth-now.ts';
 import { Amount } from '../ui/Amount.tsx';
-import { BackLink } from '../ui/BackLink.tsx';
 import { Card } from '../ui/Card.tsx';
 import { SelectBox } from '../ui/Field.tsx';
-import { ChevronLeftIcon } from '../ui/more-icons.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
 import { SectionCount } from '../ui/SectionHeader.tsx';
 import { useTitle } from '../ui/use-title.ts';
-import { HideButton, LockButton, useIsWide } from '../ui/AppShell.tsx';
 import { EntrySheet } from './entry-parts.tsx';
 import { C, Gain, MAIN, Percent, ROW, SUB, TABLE, WIDE_ONLY } from './purchase-table.tsx';
 import { nextSort, parseSort, sortPurchases, sortValue, SORT_CHOICES, type Sort, type SortKey } from './purchase-sort.ts';
 import { PurchaseRowView } from './RecentPurchases.tsx';
 import { recentPurchases } from './recent-purchases.ts';
 
-const ROUND_BTN = 'press flex size-11 flex-none items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-text';
 const ALL = '';
 
 /** A column heading that sorts by it: an arrow beside the one in use; a second tap flips it. */
@@ -47,7 +44,6 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sor
 /** Every purchase in the Recent purchases table, filtered by wallet and year, sorted by any column, with a Total row. */
 export function AllPurchases() {
   useTitle('All purchases');
-  const wide = useIsWide();
   const { entries, state, today } = useLedger();
   const { quote } = usePrice();
   const priceCents = quote?.usdCents ?? null;
@@ -80,14 +76,7 @@ export function AllPurchases() {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
-      <header className="flex items-center gap-3">
-        <BackLink fallback="/" fallbackLabel="Back to Holdings" className={ROUND_BTN}>
-          <ChevronLeftIcon size={18} />
-        </BackLink>
-        <h1 className="m-0 min-w-0 flex-1 truncate font-display text-[28px] font-semibold leading-tight tracking-tight lg:text-4xl">All purchases</h1>
-        {wide ? <HideButton variant="text" /> : null}
-        {wide ? <LockButton variant="text" /> : null}
-      </header>
+      <DetailHeader title="All purchases" />
 
       <div className="grid grid-cols-2 items-end gap-2.5 lg:flex lg:flex-wrap lg:gap-3.5">
         <SelectBox label="Wallet" value={wallet} onChange={(e) => set('wallet', e.target.value)} className="lg:w-56">

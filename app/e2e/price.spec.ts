@@ -4,9 +4,7 @@ import { formatMoney } from '../src/lib/format.ts';
 import { setUp } from './fake.ts';
 import { expectNoViolations, go } from './helpers.ts';
 
-/** The test build's own price endpoints answer the demo's fixed price (see test-support/fake-boot.ts). */
-const PRICE = formatMoney(DEMO_PRICE_CENTS);
-/** The hero's panel shows the price of one Bitcoin in whole dollars. */
+/** The test build's own price endpoints answer the demo's fixed price (see test-support/fake-boot.ts), shown in whole dollars. */
 const PRICE_WHOLE = formatMoney(DEMO_PRICE_CENTS, { precision: 'dollars' });
 // Today's price lives in the header on every screen: a card in the desktop sidebar, a chip (also the refresh) on a phone.
 const priceOf = (page: Page) => page.getByRole('region', { name: 'Bitcoin price' }).or(page.getByRole('button', { name: /^Bitcoin price/ }));
@@ -48,7 +46,7 @@ test('the test build serves a fixed price, so Holdings and Sell show real figure
   await expect(priceOf(page)).toContainText(PRICE_WHOLE);
   await go(page, '/what-if');
   await expect(priceOf(page)).toContainText(PRICE_WHOLE);
-  await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText(`at ${PRICE}`);
+  await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText(`at ${PRICE_WHOLE}`);
 });
 
 test('a flaky price: a failed refresh keeps the price; a kept price says when it is from', async ({ page }) => {
@@ -117,7 +115,7 @@ test('no price: a plain message with Retry, or a price you enter, labeled as you
   await sheet.getByLabel('Price of 1 BTC').fill('90000');
   await expectNoViolations(page);
   await sheet.getByRole('button', { name: 'Use this price' }).click();
-  await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText('at your price $90,000.00');
+  await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText('at your price $90,000');
   const banner = page.getByRole('region', { name: 'Your price' });
   await expect(banner).toContainText('Using your price $90,000.00 per BTC. Not saved.');
   await go(page, '/');
