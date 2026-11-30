@@ -27,6 +27,7 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await row.click();
   const entry = page.getByRole('dialog', { name: 'Bought (retirement)' });
   await expect(entry).toContainText('No, retirement');
+  await expect(entry).toContainText(/Cost per BTC\s*\$50,000\.00/);
   await expect(entry).toContainText('$948.12');
   await expectNoViolations(page);
   await entry.getByRole('button', { name: 'Edit purchase' }).click();

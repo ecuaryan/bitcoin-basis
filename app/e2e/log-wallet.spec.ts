@@ -293,6 +293,8 @@ test('edit an entry needs a reason; closed years are locked', async ({ page }) =
   await go(page, '/wallet/wallet-strike');
   const entries = page.getByRole('region', { name: 'Entries' });
   await entries.getByRole('button', { name: /^Bought/ }).first().click();
+  // 0.002 BTC for $150: $75,000 per BTC.
+  await expect(page.getByRole('dialog')).toContainText(/Cost per BTC\s*\$75,000\.00/);
   await page.getByRole('dialog').getByRole('button', { name: 'Edit purchase', exact: true }).click();
   d = dialog(page);
   await expect(d.getByRole('heading', { name: 'Edit this purchase' })).toBeVisible();
