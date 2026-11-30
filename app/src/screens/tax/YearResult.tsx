@@ -31,7 +31,7 @@ function Tile({ label, children, sub }: { label: string; children: ReactNode; su
   );
 }
 
-/** What the result means, in a sentence or two, with the engine's figures. */
+/** The answer, first and biggest: whether there is tax on Bitcoin gains this year, and what happens to a loss. */
 function Verdict({ year, view, disposals }: { year: number; view: YearTaxView; disposals: number }) {
   const v = yearVerdict(view, disposals);
   let title: ReactNode;
@@ -53,22 +53,15 @@ function Verdict({ year, view, disposals }: { year: number; view: YearTaxView; d
     );
   } else if (v.kind === 'loss') {
     title = `No tax on Bitcoin gains for ${year}`;
+    // The figures are in the tiles below; the sentence only says what happens to the loss.
     body =
-      v.deductionCents > 0 || v.carryCents > 0 ? (
-        <>
-          {v.deductionCents > 0 ? (
-            <>
-              <Money cents={v.deductionCents} /> lowers your other income.
-            </>
-          ) : null}
-          {v.deductionCents > 0 && v.carryCents > 0 ? ' ' : null}
-          {v.carryCents > 0 ? (
-            <>
-              <Money cents={v.carryCents} /> carries into {year + 1}.
-            </>
-          ) : null}
-        </>
-      ) : null;
+      v.deductionCents > 0 && v.carryCents > 0
+        ? `Your losses lower your other income, and the rest carries into ${year + 1}.`
+        : v.deductionCents > 0
+          ? 'Your losses lower your other income.'
+          : v.carryCents > 0
+            ? `Your losses carry into ${year + 1}.`
+            : null;
   } else if (v.kind === 'even') {
     title = `No net gain or loss for ${year}`;
     body = 'Your gains and losses cancel out.';
@@ -77,9 +70,9 @@ function Verdict({ year, view, disposals }: { year: number; view: YearTaxView; d
     body = 'So there are no gains or losses to report.';
   }
   return (
-    <div className="flex flex-col gap-1 rounded-2xl bg-bg px-3.5 py-3">
-      <span className="text-sm font-semibold">{title}</span>
-      {body ? <span className="text-xs leading-normal text-soft">{body}</span> : null}
+    <div className="flex flex-col gap-1.5">
+      <span className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] lg:text-[32px]">{title}</span>
+      {body ? <span className="text-sm leading-normal text-soft">{body}</span> : null}
     </div>
   );
 }
@@ -101,32 +94,10 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
     <section aria-label={`Your ${year} result`} className="flex flex-col gap-4 rounded-[18px] border border-line bg-surface p-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="m-0 font-display text-[19px] font-semibold tracking-[-0.01em]">Your {year} result</h2>
+          <h2 className="m-0 text-[15px] font-semibold">Your {year} result</h2>
           {help.button}
         </div>
         {help.panel}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs text-muted">Net gain or loss{carried > 0 ? ', after losses from past years' : ''}</span>
-        <span className="font-display text-[34px] font-semibold leading-none tracking-[-0.02em] lg:text-[44px]">
-          <Signed cents={view.netting.net} />
-        </span>
-        <span className="text-xs leading-normal text-muted">
-          {carried > 0 ? (
-            <>
-              This year{' '}
-              <span className="text-soft">
-                <Money cents={view.stCents + view.ltCents} signed />
-              </span>{' '}
-              − losses from past years{' '}
-              <span className="text-soft">
-                <Money cents={carried} />
-              </span>
-            </>
-          ) : (
-            'No losses from past years to use.'
-          )}
-        </span>
       </div>
       <Verdict year={year} view={view} disposals={disposals} />
       <dl className="m-0 grid grid-cols-2 gap-x-3.5 gap-y-4">
@@ -139,9 +110,13 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
         <Tile
           label="Used against other income"
           sub={
-            <>
-              Up to <Money cents={view.limitCents} /> a year
-            </>
+            view.netting.lossDeduction > 0 && view.netting.lossDeduction >= view.limitCents ? (
+              'The most allowed in a year'
+            ) : (
+              <>
+                Up to <Money cents={view.limitCents} /> a year
+              </>
+            )
           }
         >
           <Money cents={view.netting.lossDeduction} />
@@ -218,6 +193,10 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
               <dt className="text-soft">Long-term after past losses</dt>
               <dd className="m-0 text-right font-semibold">
                 <Signed cents={view.netting.lt} />
+              </dd>
+              <dt className="border-t border-line pt-2 text-soft">Net after past losses</dt>
+              <dd className="m-0 border-t border-line pt-2 text-right font-semibold">
+                <Signed cents={view.netting.net} />
               </dd>
             </dl>
             <p className="m-0 text-xs leading-normal text-muted">Past short-term losses come off short-term first and past long-term losses off long-term; then the two are combined.</p>

@@ -149,8 +149,9 @@ export function AllPurchases() {
             <div role="group" aria-label="Total" className={cx(ROW, 'gap-y-0.5 border-t border-line pt-3 @min-[56rem]:items-center')}>
               <span className={cx(C.date, MAIN, 'font-semibold')}>
                 Total
-                <span className={cx(SUB, 'font-normal text-muted')}>
-                  <span className={WIDE_ONLY}>{'\u00a0·\u00a0'}</span>
+                {/* The count is above the table; on a phone it would widen the date column past the card. */}
+                <span className={cx(SUB, WIDE_ONLY, 'font-normal text-muted')}>
+                  {'\u00a0·\u00a0'}
                   {countOf(rows.length, 'purchase')}
                 </span>
               </span>

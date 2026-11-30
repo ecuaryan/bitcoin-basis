@@ -22,6 +22,22 @@ import { Note } from './sell-parts.tsx';
 import { percentFromBp, rangeLabel, taxEffectLabel } from './sell-logic.ts';
 import { useHelp } from '../../ui/Help.tsx';
 
+/**
+ * Where each price label goes under the bar: at its own mark (anchored at its start near the left edge, its end near the
+ * right, centered otherwise), on the first line that leaves room after the label before it.
+ */
+export function placeLabels<T extends { at: number }>(markers: readonly T[]): { rows: number; labels: (T & { row: number; align: 'start' | 'center' | 'end' })[] } {
+  const GAP = 24; // percent of the bar one label needs
+  const lastAt: number[] = [];
+  const labels = markers.map((m) => {
+    let row = 0;
+    while (lastAt[row] !== undefined && m.at - (lastAt[row] as number) < GAP) row++;
+    lastAt[row] = m.at;
+    return { ...m, row, align: m.at < 12 ? ('start' as const) : m.at > 88 ? ('end' as const) : ('center' as const) };
+  });
+  return { rows: Math.max(1, lastAt.length), labels };
+}
+
 function Bar({ plan, todayCents }: { plan: { liquidationPriceCents: number; marginCallPriceCents: number }; todayCents: number }) {
   const s = priceScale(plan, todayCents);
   const markers = [
@@ -32,6 +48,7 @@ function Bar({ plan, todayCents }: { plan: { liquidationPriceCents: number; marg
   const aria = `Bitcoin price scale: ${markers.map((m) => `${m.label.toLowerCase()} at ${formatMoney(m.cents, { precision: 'dollars' })}`).join(', ')}`;
   const lo = Math.min(s.liquidation, s.marginCall);
   const hi = Math.max(s.liquidation, s.marginCall);
+  const placed = placeLabels(markers);
   return (
     <div role="img" aria-label={aria} className="flex flex-col gap-1.5">
       <div className="relative h-4 overflow-hidden rounded-lg bg-line">
@@ -39,9 +56,18 @@ function Bar({ plan, todayCents }: { plan: { liquidationPriceCents: number; marg
         <div className="absolute inset-y-0 bg-amber/75" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />
         <div className="absolute inset-y-0 bg-[linear-gradient(90deg,rgb(247_147_26/0.25),rgb(247_147_26/0.7))]" style={{ left: `${hi}%`, width: `${Math.max(0, s.today - hi)}%` }} />
       </div>
-      <div className="flex justify-between text-[11px] text-soft">
-        {markers.map((m, i) => (
-          <span key={m.key} className={cx('flex flex-col', i === markers.length - 1 && 'items-end text-right', i === 1 && 'items-center text-center')}>
+      {/* Each label under its own mark: a small tick, then the words; ones too close to the one before take the next line. */}
+      <div className="relative text-[11px] text-soft" style={{ height: `${placed.rows * 30}px` }}>
+        {placed.labels.map((m) => (
+          <span
+            key={m.key}
+            className={cx('absolute flex flex-col whitespace-nowrap', m.align === 'start' ? 'items-start' : m.align === 'end' ? 'items-end text-right' : 'items-center text-center')}
+            style={{
+              top: `${m.row * 30}px`,
+              ...(m.align === 'end' ? { right: `${100 - m.at}%` } : { left: `${m.at}%` }),
+              ...(m.align === 'center' ? { transform: 'translateX(-50%)' } : {}),
+            }}
+          >
             {m.label}
             <strong className="text-text">{formatMoney(m.cents, { precision: 'dollars' })}</strong>
           </span>

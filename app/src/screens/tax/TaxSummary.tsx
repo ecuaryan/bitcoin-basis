@@ -33,6 +33,8 @@ export function TaxSummary() {
   const m = (c: number) => formatMoney(c);
   const th = 'border-b border-neutral-400 px-2 py-1 text-left text-xs font-semibold';
   const td = 'border-b border-neutral-200 px-2 py-1 text-xs';
+  // Table cells keep one line; a wide table scrolls sideways on a phone (it prints in full).
+  const cell = `${td} whitespace-nowrap`;
   return (
     <div className="min-h-dvh bg-white px-6 py-8 text-[13px] text-neutral-900 print:p-0">
       <main className="mx-auto flex max-w-3xl flex-col gap-5">
@@ -100,7 +102,8 @@ export function TaxSummary() {
                 <td className={td}>Short-term / long-term after losses from past years</td>
                 <td className={td} />
                 <td className={`${td} text-right`}>
-                  {m(v.netting.st)} / {m(v.netting.lt)}
+                  {/* Each amount stays whole; only the gap between them may wrap. */}
+                  <span className="whitespace-nowrap">{m(v.netting.st)}</span> / <span className="whitespace-nowrap">{m(v.netting.lt)}</span>
                 </td>
               </tr>
               {v.netting.lossDeduction > 0 && (
@@ -134,12 +137,14 @@ export function TaxSummary() {
           {detail.length === 0 ? (
             <p className="m-0">None.</p>
           ) : (
+            <>
+            <p className="m-0 mb-1 text-xs text-neutral-500 sm:hidden print:hidden">Scroll the table sideways for every column.</p>
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Disposals table">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
                   {['Sold', 'Wallet', 'Kind', 'Sats', 'Proceeds', 'Cost', 'Gain', 'Term'].map((h) => (
-                    <th key={h} className={th}>
+                    <th key={h} className={`${th} whitespace-nowrap`}>
                       {h}
                     </th>
                   ))}
@@ -148,19 +153,20 @@ export function TaxSummary() {
               <tbody>
                 {detail.map((d) => (
                   <tr key={d.key}>
-                    <td className={td}>{d.date}</td>
-                    <td className={td}>{wallets.get(d.wallet) ?? d.wallet}</td>
-                    <td className={td}>{d.kind}</td>
-                    <td className={td}>{d.sats === null ? '—' : d.sats.toLocaleString('en-US')}</td>
-                    <td className={td}>{m(d.proceedsCents)}</td>
-                    <td className={td}>{m(d.costCents)}</td>
-                    <td className={td}>{m(d.gainCents)}</td>
-                    <td className={td}>{d.term}</td>
+                    <td className={cell}>{d.date}</td>
+                    <td className={cell}>{wallets.get(d.wallet) ?? d.wallet}</td>
+                    <td className={cell}>{d.kind}</td>
+                    <td className={cell}>{d.sats === null ? '—' : d.sats.toLocaleString('en-US')}</td>
+                    <td className={cell}>{m(d.proceedsCents)}</td>
+                    <td className={cell}>{m(d.costCents)}</td>
+                    <td className={cell}>{m(d.gainCents)}</td>
+                    <td className={cell}>{d.term}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             </div>
+            </>
           )}
         </section>
 

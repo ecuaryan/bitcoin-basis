@@ -155,6 +155,20 @@ export function UnlockYearSheet({ year, onClose }: { year: number; onClose(): vo
 
 // ---- Screen -------------------------------------------------------------------------------
 
+/** One line about deducting the interest; the details (Form 4952, itemizing, tracing) behind its "?". */
+function InterestNote() {
+  const help = useHelp('When is loan interest deductible?', LOAN_INTEREST_CPA_NOTE);
+  return (
+    <>
+      <p className="m-0 flex items-center gap-1 text-[13px] leading-[1.4] text-soft">
+        May be deductible as investment interest. Ask your CPA.
+        {help.button}
+      </p>
+      {help.panel}
+    </>
+  );
+}
+
 export function Tax() {
   const wide = useIsWide();
   const { entries, state, today } = useLedger();
@@ -335,10 +349,7 @@ export function Tax() {
             {p.name}: <Money cents={p.interestPaidCents} /> paid by {shortDate(p.date)}, not split by year
           </p>
         ))}
-        <p className="m-0 flex items-start gap-2.5 text-[13px] leading-[1.4] text-soft">
-          <InfoIcon size={16} className="mt-px flex-none text-accent" />
-          {LOAN_INTEREST_CPA_NOTE}
-        </p>
+        <InterestNote />
       </Card>
     );
 
@@ -366,7 +377,7 @@ export function Tax() {
       </Link>
       <Button className="min-h-[52px] !rounded-2xl !px-3 text-sm" onClick={() => downloadText(`form-8949-${year}.csv`, form8949Csv(state, year))}>
         <DownloadIcon size={18} />
-        8949 sales list
+        Form 8949
       </Button>
     </div>
   );

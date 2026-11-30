@@ -358,7 +358,7 @@ export function Sheet({
         onPointerUp={(e) => endDrag(e, false)}
         onPointerCancel={(e) => endDrag(e, true)}
         className={cx(
-          fixedHeight ? (keyboard ? 'h-full' : 'h-[90%] sm:h-[min(680px,88%)]') : 'max-h-[88dvh]',
+          fixedHeight ? (keyboard ? 'h-full' : 'h-[90%] sm:h-[min(820px,90%)]') : 'max-h-[88dvh]',
           'relative flex w-full flex-col rounded-t-[28px] shadow-[0_-12px_40px_rgb(0_0_0/0.35)] sm:shadow-[0_24px_64px_rgb(0_0_0/0.55)]',
           closing ? 'animate-sheet-out sm:animate-fade-out' : 'animate-sheet-in sm:animate-sheet-pop',
           'border border-b-0 border-line bg-surface pb-[max(20px,env(safe-area-inset-bottom))] outline-none sm:max-w-lg sm:rounded-[28px] sm:border-b',

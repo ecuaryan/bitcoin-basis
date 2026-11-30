@@ -11,7 +11,7 @@ test('Tax season: year view and 8949 download', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Digital asset question' })).toContainText('Answer: Yes');
   await expect(page.getByRole('region', { name: 'Tax forms from exchanges' })).toContainText('Exchanges send a 1099-DA listing your sales');
   await expectNoViolations(page);
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '8949 sales list' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Form 8949' }).click()]);
   expect(download.suggestedFilename()).toBe('form-8949-2026.csv');
   await page.getByLabel('Tax year').selectOption('2025');
   await expect(page.getByRole('region', { name: 'Digital asset question' })).toContainText('Answer: Yes');
@@ -61,21 +61,24 @@ test('Tax season: the year’s result shows exactly the engine’s netting, in w
   const state = replay(buildDemoBook().entries);
   const v = yearTaxView(state, state.settings, 2026, DEMO_TODAY);
   const carried = v.carriedIn.st + v.carriedIn.lt;
-  // The math under the big number adds up to it.
+  // The net after past losses is this year's result less the losses carried in.
   expect(v.stCents + v.ltCents - carried).toBe(v.netting.net);
   await openDemo(page);
   await go(page, '/tax');
   const result = page.getByRole('region', { name: 'Your 2026 result' });
-  await expect(result).toContainText(formatMoney(v.netting.net, { signed: true }));
-  await expect(result).toContainText(`This year ${formatMoney(v.stCents + v.ltCents, { signed: true })} − losses from past years ${formatMoney(carried)}`);
+  // The answer leads; each figure is shown once, in the tiles.
   await expect(result).toContainText('No tax on Bitcoin gains for 2026');
-  await expect(result).toContainText(`${formatMoney(v.netting.lossDeduction)} lowers your other income. ${formatMoney(v.carryOut.st + v.carryOut.lt)} carries into 2027.`);
+  await expect(result).toContainText('Your losses lower your other income, and the rest carries into 2027.');
+  await expect(result).toContainText(`Used against other income${formatMoney(v.netting.lossDeduction)}`);
   await expect(result).toContainText(`Losses left for 2027${formatMoney(v.carryOut.st + v.carryOut.lt)}`);
   await expect(result.getByRole('list', { name: 'What happened in 2026' })).toContainText('1 purchase paid in Bitcoin');
   await result.getByRole('button', { name: 'How it nets out, for Schedule D' }).click();
   const netted = result.getByRole('region', { name: 'After losses from past years' });
   await expect(netted).toContainText(`Short-term after past losses${formatMoney(v.netting.st, { signed: true })}`);
   await expect(netted).toContainText(`Long-term after past losses${formatMoney(v.netting.lt, { signed: true })}`);
+  // The net after past losses, which the math above adds up to, is here with its parts.
+  await expect(netted).toContainText(`Losses from past years${formatMoney(carried)}`);
+  await expect(netted).toContainText(`Net after past losses${formatMoney(v.netting.net, { signed: true })}`);
   await expectNoViolations(page);
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
   expect(await result.innerText()).not.toMatch(/\$\d/);
