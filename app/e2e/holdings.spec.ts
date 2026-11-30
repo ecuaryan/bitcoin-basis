@@ -54,7 +54,7 @@ test('hidden amounts and the year sheet are accessible too', async ({ page }) =>
   await expect(top).not.toContainText('197,603');
   await expect(top).not.toContainText('127%');
   const split = page.getByRole('region', { name: 'Taxable and retirement' });
-  await expect(split).toContainText('Counts for tax');
+  await expect(split).toContainText('counts for tax');
   await expect(split).not.toContainText(/\$\d|\d\.\d{4}|%/);
   await page.getByRole('button', { name: /Show the 2023 lots and where each came from/ }).click();
   await expect(page.getByRole('dialog', { name: '2023 lots' })).toBeVisible();
@@ -81,34 +81,33 @@ test('every screen names itself in the browser tab', async ({ page }) => {
   }
 });
 
-test('Holdings with a retirement account: all your Bitcoin on top, split into taxable and retirement, then the taxable figures', async ({ page }) => {
+test('Holdings with a retirement account: all your Bitcoin on top, then one card: Taxable beside Retirement', async ({ page }) => {
   await openHoldingsWithDemo(page);
   const split = page.getByRole('region', { name: 'Taxable and retirement' });
-  const taxable = split.getByRole('button', { name: /^Taxable/ });
-  await expect(taxable).toContainText('Counts for tax · 1.8500 BTC');
-  // $175,402.95 + $23,703.10 = $199,106.05: the rows add up to the total ($175,403 + $23,703 = $199,106).
+  const taxable = split.getByRole('region', { name: 'Your taxable figures' });
+  await expect(taxable).toContainText('1.8500 BTC · counts for tax');
+  // $175,402.95 + $23,703.10 = $199,106.05: the halves add up to the total ($175,403 + $23,703 = $199,106).
   await expect(page.getByRole('region', { name: 'What all your Bitcoin is worth' })).toContainText('$199,106');
   await expect(taxable).toContainText('$175,403');
-  await expect(taxable).toContainText('up $99,090');
-  const retirement = split.getByRole('link', { name: /^Retirement/ });
-  await expect(retirement).toContainText('Kept apart from tax · 0.2500 BTC');
+  await expect(taxable).toContainText('$99,090');
+  const retirement = split.getByRole('region', { name: 'Retirement accounts' });
+  await expect(retirement).toContainText('0.2500 BTC · kept apart from tax');
   await expect(retirement).toContainText('$23,703');
-  await expect(retirement).toContainText('up $11,383');
-  for (const row of [taxable, retirement]) expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(retirement).toContainText('$11,383');
+  const account = retirement.getByRole('link', { name: /^Retirement account/ });
+  expect((await account.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-  // The old bottom card and the line under the hero are gone.
+  // The old bottom cards and the line under the hero are gone.
   await expect(page.getByRole('region', { name: 'All your Bitcoin', exact: true })).toHaveCount(0);
   await expect(page.getByText(/with retirement/)).toHaveCount(0);
 
-  // The taxable figures follow, with the gain called unrealized and explained.
+  // The gain is called unrealized and explained.
   await expect(page.getByText('Gain on paper')).toHaveCount(0);
   await expect(page.getByText(/^Unrealized gain/)).toBeVisible();
   await page.getByRole('button', { name: 'What is an unrealized gain?' }).click();
   await expect(page.getByText('Unrealized: what you would gain if you sold today. No tax is due until you sell.')).toBeVisible();
 
-  await taxable.click();
-  await expect(page.getByRole('region', { name: 'Your taxable figures' })).toBeFocused();
-  await retirement.click();
+  await account.click();
   await expect(page).toHaveURL(/\/wallet\/wallet-retirement$/);
   await expect(page.getByRole('region', { name: 'Balance', exact: true }).getByRole('term')).toHaveText(['Paid', 'Worth now', 'Change']);
 });
@@ -160,12 +159,13 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
   const ys = [];
   for (const l of order) ys.push(await y(l));
   for (let i = 1; i < ys.length; i++) expect(ys[i], `card ${i} comes after card ${i - 1}`).toBeGreaterThan(ys[i - 1] ?? Infinity);
-  const docs = page.getByRole('region', { name: 'How well your taxable coins are documented' });
-  expect(await y(docs)).toBeGreaterThanOrEqual(await y(page.getByRole('region', { name: 'Wallets' })));
+  // How well it is documented is the stack legend's job now, not a card of its own.
+  await expect(page.getByRole('region', { name: /documented/ })).toHaveCount(0);
   await expect(page.getByText('Held apart')).toHaveCount(0);
 
   await expect(stack).toContainText('Retirement');
-  await expect(stack).toContainText('Taxable: 94% documented.');
+  await expect(stack).toContainText(/Documented\s*94%/);
+  await expect(stack).toContainText('Shares are of taxable coins.');
   await expect(stack).not.toContainText('Not in a year');
   // 2024: the taxable lots (0.4000) plus the retirement purchase of Jan 18 (0.1000): 0.5000 BTC.
   const y2024 = stack.getByRole('button', { name: /Show the 2024 lots/ });
@@ -232,26 +232,26 @@ test('the chart’s average-cost line switches between all your Bitcoin, taxable
   expect((await new AxeBuilder({ page }).include('section[aria-label="Average cost versus price"]').analyze()).violations).toEqual([]);
 });
 
-test('Wallets: one aligned table whose rows add up to the total and the unrealized gain', async ({ page }) => {
+test('Wallets: one aligned table whose rows add up to the taxable figures', async ({ page }) => {
   await openDemo(page);
   const card = page.getByRole('region', { name: 'Wallets' });
   const rows = card.getByRole('list', { name: 'Wallets, biggest first' }).getByRole('link');
   await expect(rows).toHaveCount(2);
-  const total = card.getByRole('group', { name: 'All counted wallets' });
-  await expect(total).toContainText('2 wallets');
-  // Every wallet's worth and gain in whole dollars adds up to the total row.
+  // No total row: the taxable figures right above are the total.
+  await expect(card.getByRole('group', { name: 'All counted wallets' })).toHaveCount(0);
+  // Every wallet's worth and gain in whole dollars adds up to them.
   const dollars = async (loc: Locator, n: number) => Number(((await loc.innerText()).match(/[+−]?\$[\d,]+/g) ?? [])[n]?.replace(/[$,+]/g, '').replace('−', '-'));
+  let paid = 0;
   let worth = 0;
-  let gain = 0;
   for (let i = 0; i < 2; i++) {
-    worth += await dollars(rows.nth(i), 0);
-    gain += await dollars(rows.nth(i), 1);
+    paid += await dollars(rows.nth(i), 0);
+    worth += await dollars(rows.nth(i), 1);
   }
-  expect(worth).toBe(await dollars(total, 0));
-  expect(gain).toBe(await dollars(total, 1));
+  expect(paid).toBe(76_313);
+  expect(worth).toBe(175_403);
   const figures = page.getByRole('region', { name: 'Your taxable figures' });
-  await expect(figures).toContainText(/Unrealized gain on\s*1\.8500\s*taxable BTC/);
-  // The same whole dollars as the Taxable row and the Wallets total: $76,313 + $99,090 = $175,403.
+  await expect(figures).toContainText('1.8500 BTC · counts for tax');
+  // The same whole dollars the wallets add up to: $76,313 + $99,090 = $175,403.
   await expect(figures).toContainText('$99,090');
   await expect(figures.getByRole('term')).toHaveText(['Paid', 'Worth now', 'Average cost', /Losses from past years/]);
   await expect(figures.getByRole('definition')).toHaveText(['$76,313', '$175,403', /^\$41,250\s*per BTC$/, '$24,800']);

@@ -53,13 +53,12 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await go(page, '/');
   await expect(page.getByRole('region', { name: 'What all your Bitcoin is worth' })).toContainText('$199,106');
   const split = page.getByRole('region', { name: 'Taxable and retirement' });
-  await expect(split.getByRole('button', { name: /^Taxable/ })).toContainText('Counts for tax · 1.8500 BTC');
-  const retirement = split.getByRole('link', { name: /^Retirement/ });
-  await expect(retirement).toContainText('Kept apart from tax · 0.2500 BTC');
+  await expect(split.getByRole('region', { name: 'Your taxable figures' })).toContainText('1.8500 BTC · counts for tax');
+  const retirement = split.getByRole('region', { name: 'Retirement accounts' });
+  await expect(retirement).toContainText('0.2500 BTC · kept apart from tax');
   await expect(retirement).toContainText('$23,703');
-  await expect(retirement).toContainText('up $11,383');
+  await expect(retirement.getByRole('link', { name: /^Retirement account/ })).toContainText('up $11,383');
   await expect(page.getByRole('region', { name: 'All your Bitcoin', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Retirement accounts' })).toContainText('up $11,383');
   await expectNoViolations(page);
 });
 

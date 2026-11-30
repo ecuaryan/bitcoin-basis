@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildHoldingsView } from '../lib/holdings-view.ts';
 import { heldLabel } from '../lib/format.ts';
 import { renderApp, type Rendered } from '../test/render.tsx';
-import { HeroSummary, heroFigures, RetirementCard, SplitCard, TAXABLE_ID } from './holdings-parts.tsx';
-import { click } from '../test/render.tsx';
+import { HeroSummary, heroFigures, RetirementFigures } from './holdings-parts.tsx';
 
 const TZ = 'America/Boise';
 const PRICE = 10_000_000; // $100,000 per BTC
@@ -65,82 +64,50 @@ describe('Hero: all your Bitcoin', () => {
   });
 });
 
-describe('Taxable and retirement split', () => {
-  it('labels both parts with their BTC, worth, gain and gain percent', async () => {
+describe('Retirement half of Taxable and retirement', () => {
+  const show = async (entries: Entry[], hidden = false) => {
     app = await renderApp(
       <MemoryRouter>
-        <SplitCard view={viewOf([...base, ...ira])} wide={false} />
+        <RetirementFigures view={viewOf(entries)} />
       </MemoryRouter>,
+      hidden ? { hidden: true } : {},
     );
-    const [taxable, retirement] = [...app.container.querySelectorAll('li')].map((li) => li.textContent ?? '');
-    expect(taxable).toContain('Taxable');
-    expect(taxable).toContain('Counts for tax · 0.5000 BTC');
-    expect(taxable).toContain('Paid $20,000, now $50,000');
-    expect(taxable).toContain('up $30,000·, 150%');
-    expect(retirement).toContain('Retirement');
-    expect(retirement).toContain('Kept apart from tax · 0.1000 BTC');
-    expect(retirement).toContain('Paid $5,000, now $10,000');
-    expect(retirement).toContain('up $5,000·, 100%');
+  };
+  it('gives its BTC, gain, paid and worth in whole dollars, and each account links to its wallet', async () => {
+    await show([...base, ...ira]);
+    expect(text()).toContain('Retirement0.1000 BTC · kept apart from tax');
+    expect(text()).toContain('Gain$5,000100%');
+    expect(text()).toContain('Paid$5,000Worth now$10,000');
+    expect(text()).not.toMatch(/\$5,000\.00/);
+    expect(app?.container.querySelector('a')?.getAttribute('href')).toBe('/wallet/ira');
+    expect(text()).toContain('My IRA');
+    expect(text()).toContain('Paid $5,000, now $10,000up $5,000·, 100%');
+    expect(text()).toContain('Balance note differs');
+    expect(app?.container.querySelectorAll('.bg-retire')).toHaveLength(1);
+    expect(app?.container.querySelectorAll('.bg-cream')).toHaveLength(0);
   });
-  it('shows the gain percent on a wide screen', async () => {
-    app = await renderApp(
-      <MemoryRouter>
-        <SplitCard view={viewOf([...base, ...ira])} wide />
-      </MemoryRouter>,
-    );
-    expect(text()).toContain('up $30,000·, 150%');
-    expect(text()).toContain('up $5,000·, 100%');
-  });
-  it('Taxable jumps to the taxable figures; one retirement wallet opens its page', async () => {
-    const view = viewOf([...base, ...ira]);
-    app = await renderApp(
-      <MemoryRouter>
-        <SplitCard view={view} wide={false} />
-        <section id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" />
-      </MemoryRouter>,
-    );
-    expect(app.container.querySelector('a')?.getAttribute('href')).toBe('/wallet/ira');
-    expect(app.container.querySelector('a')?.textContent).toContain('Open My IRA.');
-    await click(app.container.querySelector('button') as HTMLButtonElement);
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Your taxable figures');
-  });
-  it('with several retirement wallets, Retirement jumps to the Retirement card', async () => {
+  it('with an account that has balance notes only: no gain, says the cost is missing, and lists every account', async () => {
     const roth: Entry[] = [
       { id: 'w3', kind: 'wallet', at: '2024-01-01T00:00:00Z', tz: TZ, wallet: 'roth', name: 'Roth', type: 'retirement', defaultProof: '' },
       { id: 's2', kind: 'retirement-snapshot', at: '2024-04-01T19:00:00Z', tz: TZ, wallet: 'roth', sats: 5_000_000 },
     ];
-    const view = viewOf([...base, ...ira, ...roth]);
-    app = await renderApp(
-      <MemoryRouter>
-        <SplitCard view={view} wide={false} />
-        <RetirementCard view={view} />
-      </MemoryRouter>,
-    );
-    expect(app.container.querySelector('section[aria-label="Taxable and retirement"] a')).toBeNull();
-    const buttons = app.container.querySelectorAll('section[aria-label="Taxable and retirement"] button');
-    expect(buttons).toHaveLength(2);
-    // Some of the retirement coins have no logged cost: said on the row and under it.
-    expect(buttons[1]?.textContent).toContain('Kept apart from tax · 0.1500 BTC');
-    expect(buttons[1]?.textContent).toContain('$15,000Some cost not logged');
+    await show([...base, ...ira, ...roth]);
+    expect(text()).not.toContain('Gain$');
+    expect(text()).toContain('PaidSome cost not logged');
     expect(text()).toContain('Gain counts only coins with a logged cost.');
-    await click(buttons[1] as HTMLButtonElement);
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Retirement accounts');
+    expect([...(app?.container.querySelectorAll('a') ?? [])].map((x) => x.getAttribute('href'))).toEqual(['/wallet/ira', '/wallet/roth']);
+    expect(text()).toContain('$5,000Cost not logged');
   });
   it('is not shown without retirement coins', async () => {
-    const view = viewOf([...base, { id: 's0', kind: 'retirement-snapshot', at: '2024-04-01T19:00:00Z', tz: TZ, wallet: 'ira', sats: 0 }]);
-    app = await renderApp(
-      <MemoryRouter>
-        <SplitCard view={view} wide />
-      </MemoryRouter>,
-    );
+    await show([...base, { id: 's0', kind: 'retirement-snapshot', at: '2024-04-01T19:00:00Z', tz: TZ, wallet: 'ira', sats: 0 }]);
     expect(text()).toBe('');
   });
   it('hides every amount and percent with hide amounts on', async () => {
     const view = viewOf([...base, ...ira]);
     app = await renderApp(
       <MemoryRouter>
-        <HeroSummary view={view} />
-        <SplitCard view={view} wide />
+        <HeroSummary view={view} row />
+        <RetirementFigures view={view} />
       </MemoryRouter>,
       { hidden: true },
     );
@@ -150,32 +117,7 @@ describe('Taxable and retirement split', () => {
     expect(text()).not.toMatch(/\d\.\d{4}/);
     expect(text()).not.toContain('%');
     expect(text()).toContain('Paid');
-    expect(text()).toContain('Taxable');
     expect(text()).toContain('Retirement');
-  });
-});
-
-describe('Retirement card', () => {
-  it('shows a retirement wallet’s worth, cost and gain, and when its balance note differs', async () => {
-    app = await renderApp(
-      <MemoryRouter>
-        <RetirementCard view={viewOf([...base, ...ira])} />
-      </MemoryRouter>,
-    );
-    expect(text()).toContain('My IRA');
-    expect(text()).toContain('Paid $5,000, now $10,000up $5,000·, 100%');
-    expect(text()).not.toMatch(/\$5,000\.00/);
-    expect(text()).toContain('Balance note differs');
-    expect(text()).toContain('Kept apart from tax. Counted in all your Bitcoin at the top.');
-  });
-  it('a wallet with balance notes only shows its worth, no gain', async () => {
-    app = await renderApp(
-      <MemoryRouter>
-        <RetirementCard view={viewOf([...base, ira[1] as Entry])} />
-      </MemoryRouter>,
-    );
-    expect(text()).toContain('$12,000Cost not logged');
-    expect(text()).not.toContain('up');
   });
 });
 

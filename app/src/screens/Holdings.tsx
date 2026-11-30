@@ -26,17 +26,7 @@ import { SyncIndicator } from '../ui/SyncIndicator.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { PriceChart } from '../ui/PriceChart.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
-import {
-  DocumentationCard,
-  HeroSummary,
-  heroFigures,
-  RetirementCard,
-  SplitCard,
-  StackCard,
-  TAXABLE_ID,
-  WalletLinkCard,
-  YearSheet,
-} from './holdings-parts.tsx';
+import { HeroSummary, heroFigures, RETIRE_BG, RetirementFigures, StackCard, TAXABLE_ID, WalletLinkCard, YearSheet } from './holdings-parts.tsx';
 import { useTitle } from '../ui/use-title.ts';
 
 const YEARS_BACK = 3;
@@ -218,7 +208,7 @@ function AverageChartCard({ view, wide }: { view: HoldingsView; wide: boolean })
     />
   );
   return (
-    <Card as="section" aria-label="Average cost versus price" className={cx('flex flex-col gap-3', wide && 'col-span-2')}>
+    <Card as="section" aria-label="Average cost versus price" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className={cx('m-0 font-semibold', wide ? 'text-[15px]' : 'text-sm')}>Price vs. your average cost</h2>
         <div className="flex items-center gap-3">
@@ -241,11 +231,12 @@ function AverageChartCard({ view, wide }: { view: HoldingsView; wide: boolean })
 }
 
 /**
- * What counts for tax, in the hero's style: the unrealized gain big (whole dollars, matching the Taxable row and the
- * Wallets total), then one panel: Paid · Worth now over Average cost · Past losses. The short/long split of the losses
- * is in Tax season; a stale saving says so under the panel.
+ * What counts for tax, in the hero's style: the unrealized gain big (whole dollars, which the wallets add up to), then
+ * one panel: Paid · Worth now over Average cost · Past losses. The short/long split of the losses is in Tax season; a
+ * stale saving says so under the panel. Its own card without retirement coins, else the left half of
+ * "Taxable and retirement" (`inCard`), headed like the retirement half.
  */
-function TaxableFigures({ view }: { view: HoldingsView }) {
+function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?: boolean }) {
   const gainHelp = useUnrealizedHelp();
   const lossHelp = useHelp(`What are ${LOSSES_TITLE.toLowerCase()}?`, LOSSES_HELP);
   const { today } = useLedger();
@@ -258,11 +249,26 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
   const { dt, dd } = PANEL;
   const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
   const lower = 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
-  return (
-    <Card as="section" id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" className="@container flex scroll-mt-6 flex-col gap-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+  const body = (
+    <>
+      {inCard ? (
+        <h3 className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold">
+          <span className="size-2.5 flex-none rounded-[3px] bg-accent" aria-hidden="true" />
+          Taxable
+          <span className="text-xs font-normal text-muted">
+            <Amount sats={view.totalSats} short showUnit alwaysBtc interactive={false} /> · counts for tax
+          </span>
+        </h3>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
-          {gain !== null && gain < 0 ? 'Unrealized loss' : 'Unrealized gain'} on <Amount sats={view.totalSats} short alwaysBtc interactive={false} /> {taxable ? 'taxable BTC' : 'BTC'}
+          {gain !== null && gain < 0 ? 'Unrealized loss' : 'Unrealized gain'}
+          {inCard ? null : (
+            <>
+              {' '}
+              on <Amount sats={view.totalSats} short alwaysBtc interactive={false} /> {taxable ? 'taxable BTC' : 'BTC'}
+            </>
+          )}
           {gainHelp.button}
         </span>
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -319,6 +325,43 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
           </Link>
         </p>
       )}
+    </>
+  );
+  const frame = 'flex scroll-mt-6 flex-col gap-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  return inCard ? (
+    <section id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" className={cx('@container', frame)}>
+      {body}
+    </section>
+  ) : (
+    <Card as="section" id={TAXABLE_ID} tabIndex={-1} aria-label="Your taxable figures" className={cx('@container', frame)}>
+      {body}
+    </Card>
+  );
+}
+
+/**
+ * With retirement coins, one card: a thin bar of the two shares by BTC, then Taxable (its figures) beside Retirement
+ * (its gain, Paid · Worth now and each account); stacked on a phone. Without, just the taxable figures.
+ */
+function TaxableAndRetirement({ view, wide }: { view: HoldingsView; wide: boolean }) {
+  const all = view.split;
+  if (all === null || view.retirement.length === 0) return <TaxableFigures view={view} />;
+  return (
+    <Card as="section" aria-label="Taxable and retirement" className="flex flex-col gap-3.5">
+      <h2 className="m-0 text-[15px] font-semibold">Taxable and retirement</h2>
+      {/* Shares by BTC. The halves below carry the figures, so the bar itself is decoration. */}
+      <div className="flex h-1.5 gap-0.5" aria-hidden="true">
+        <span className="min-w-0.5 rounded-full bg-accent" style={{ flexGrow: all.taxable.sats, flexBasis: 0 }} />
+        <span className={cx('min-w-0.5 rounded-full', RETIRE_BG)} style={{ flexGrow: all.retirement.sats, flexBasis: 0 }} />
+      </div>
+      <div className={cx('grid', wide ? 'grid-cols-2' : 'grid-cols-1')}>
+        <div className={wide ? 'pr-6' : 'pb-4'}>
+          <TaxableFigures view={view} inCard />
+        </div>
+        <div className={wide ? 'border-l border-line pl-6' : 'border-t border-line pt-4'}>
+          <RetirementFigures view={view} />
+        </div>
+      </div>
     </Card>
   );
 }
@@ -327,8 +370,8 @@ function TaxableFigures({ view }: { view: HoldingsView }) {
 
 /**
  * One order on both sizes, most looked-at first: what it is all worth and the gain, anything to do, recent purchases,
- * the loans (above or below break-even), the taxable and retirement split with the taxable figures, the wallets, then the
- * look-back cards (stack by year, average cost against price, retirement) and how well it is documented.
+ * the loans (above or below break-even), taxable and retirement (one card), the wallets, then the look-back cards
+ * (stack by year, with each tier's share in its legend, and average cost against price). Each figure is shown once.
  */
 function PhoneHoldings({ view }: { view: HoldingsView }) {
   const { status } = usePrice();
@@ -353,14 +396,11 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
       <RecentPurchases />
       <LoansSection />
 
-      <SplitCard view={view} wide={false} />
-      <TaxableFigures view={view} />
+      <TaxableAndRetirement view={view} wide={false} />
       <WalletsCard view={view} />
 
       <StackCard view={view} wide={false} onPick={setYear} />
       <AverageChartCard view={view} wide={false} />
-      <RetirementCard view={view} />
-      <DocumentationCard view={view} />
       <YearSheet row={picked} onClose={() => setYear(null)} />
     </div>
   );
@@ -373,50 +413,39 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
   const [year, setYear] = useState<number | null>(null);
   const picked = view.stack.find((r) => r.year === year) ?? null;
   const hero = heroFigures(view);
-  const retirement = view.retirement.length > 0;
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <section aria-label={hero.region} className="flex flex-col gap-2">
-          <span className="text-sm text-muted">{hero.label}</span>
-          <span className="font-display text-[64px] font-semibold leading-none tracking-[-0.03em] text-accent">
-            {hero.worthCents === null ? <WorthPlaceholder loading={status === 'loading'} /> : <Money cents={hero.worthCents} precision="dollars" countUp />}
-          </span>
-          <span className="text-xl font-semibold">
-            <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2 inline-flex min-h-11 items-center" />
-          </span>
-          <HeroSummary view={view} className="mt-2 w-[24rem] max-w-full" />
-        </section>
-        <div className="flex items-center gap-2.5">
+    <div className="flex flex-col gap-5">
+      {/* The big number on the left, its four figures in a row on the right; Hide amounts and Lock at the top right, as on every screen. */}
+      <header className="relative">
+        <div className="absolute top-0 right-0 flex items-center gap-2.5">
           <SyncIndicator />
           <HideButton variant="text" />
           <LockButton variant="text" />
         </div>
+        <section aria-label={hero.region} className="flex flex-col gap-1">
+          <span className="flex min-h-11 items-center text-sm text-muted">{hero.label}</span>
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <span className="flex flex-col gap-2">
+              <span className="font-display text-[64px] font-semibold leading-none tracking-[-0.03em] text-accent">
+                {hero.worthCents === null ? <WorthPlaceholder loading={status === 'loading'} /> : <Money cents={hero.worthCents} precision="dollars" countUp />}
+              </span>
+              <span className="text-xl font-semibold">
+                <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2 inline-flex min-h-11 items-center" />
+              </span>
+            </span>
+            <HeroSummary view={view} row className="mb-1" />
+          </div>
+        </section>
       </header>
 
       <BalanceNudge />
       <LoanNudge />
       <RecentPurchases />
-
       <LoansSection />
-
-      <SplitCard view={view} wide />
-      <TaxableFigures view={view} />
-
-      {/* Cards keep their own height: a long list should not stretch the one beside it. */}
-      <div className="grid grid-cols-3 items-start gap-4">
-        <div className="col-span-2">
-          <WalletsCard view={view} />
-        </div>
-        <DocumentationCard view={view} />
-      </div>
-
+      <TaxableAndRetirement view={view} wide />
+      <WalletsCard view={view} />
       <StackCard view={view} wide onPick={setYear} />
-
-      <div className={cx('grid items-start gap-4', retirement ? 'grid-cols-3' : 'grid-cols-1')}>
-        <AverageChartCard view={view} wide />
-        <RetirementCard view={view} />
-      </div>
+      <AverageChartCard view={view} wide />
       <YearSheet row={picked} onClose={() => setYear(null)} />
     </div>
   );

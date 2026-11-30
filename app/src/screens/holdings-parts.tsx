@@ -1,4 +1,4 @@
-import { averageCostPerBtc, type Lot, type Tier, type Worth } from '@bitcoin-basis/engine';
+import { averageCostPerBtc, type Lot, type Tier } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { dayChangeTenthsPercent } from '../data/price.ts';
@@ -16,7 +16,8 @@ import { usePrice } from '../data/price-provider.tsx';
 import { PriceUnavailableLine } from '../ui/PriceProblem.tsx';
 import { PriceAge, PriceRefreshButton } from '../ui/PriceFreshness.tsx';
 import { sumWorth, worthNow } from '../lib/worth-now.ts';
-import { ChangeIcon, ChangeStack, PANEL, WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
+import { ChangeIcon, ChangeStack, PANEL, percentText, WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
+import { usePrefs } from '../ui/prefs.tsx';
 import { loanTagFor } from '../lib/loans-view.ts';
 import { LoanBadge } from './loans/loan-parts.tsx';
 
@@ -167,13 +168,14 @@ export function StackColumns({ stack, onPick }: { stack: StackYear[]; onPick(yea
 }
 
 /** What the colors mean: the documentation tiers given, then Retirement when `retirement`. */
-export function TierLegend({ tiers, retirement = false, className }: { tiers: Tier[]; retirement?: boolean; className?: string }) {
+export function TierLegend({ tiers, shares, retirement = false, className }: { tiers: Tier[]; shares?: Record<Tier, string>; retirement?: boolean; className?: string }) {
   return (
     <div className={cx('flex flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-muted lg:text-xs lg:gap-x-4', className)}>
       {tiers.map((t) => (
         <span key={t} className="flex items-center gap-1.5">
           <span className={cx('size-2.5 rounded-[3px]', TIER_BG[t])} aria-hidden="true" />
           {TIER_LABEL[t]}
+          {shares === undefined ? null : <span className="text-soft">{shares[t]}</span>}
         </span>
       ))}
       {retirement ? (
@@ -205,14 +207,14 @@ function namesList(names: readonly string[]): string {
 
 /**
  * "Your stack, by year bought": all your Bitcoin (taxable lots and retirement purchases) by the year it was bought.
- * Phone: a row per year; desktop: a column per year. The documented share under it is the taxable lots' only.
+ * Phone: a row per year; desktop: a column per year. The legend gives each tier's share of the taxable coins.
  */
 export function StackCard({ view, wide, onPick }: { view: HoldingsView; wide: boolean; onPick(year: number): void }) {
   const retirement = view.stack.some((r) => r.retirementSats > 0);
   const help = useHelp('What do the colors mean?', retirement ? STACK_COLORS_HELP : TIER_COLORS_HELP);
   const legend = (
     <div className={cx('flex items-center gap-1', !wide && 'mt-0.5')}>
-      <TierLegend tiers={tiersPresent(view.mix)} retirement={retirement} />
+      <TierLegend tiers={tiersPresent(view.mix)} shares={view.tierShares} retirement={retirement} />
       {help.button}
     </div>
   );
@@ -238,10 +240,7 @@ export function StackCard({ view, wide, onPick }: { view: HoldingsView; wide: bo
           </span>
         </p>
       ) : null}
-      <span className="text-xs text-muted">
-        {view.all === null ? '' : 'Taxable: '}
-        {view.tierShares.documented} documented. Pick a year to see each lot and where it came from.
-      </span>
+      <span className="text-xs text-muted">{view.all === null ? '' : 'Shares are of taxable coins. '}Pick a year to see each lot and where it came from.</span>
     </Card>
   );
 }
@@ -398,40 +397,6 @@ export function WalletLinkCard({ w }: { w: WalletCard }) {
 const RETIREMENT_ID = 'retirement';
 export const TAXABLE_ID = 'taxable';
 
-export function DocumentationCard({ view }: { view: HoldingsView }) {
-  const total = Math.max(1, view.totalSats);
-  const tiers = TIER_ORDER.filter((t) => view.mix[t] > 0);
-  const share = view.tierShares;
-  return (
-    <Card as="section" aria-label={view.all === null ? 'How well your coins are documented' : 'How well your taxable coins are documented'} className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="m-0 text-[15px] font-semibold">How well it is documented</h2>
-          <span className="text-xs text-muted">{share.documented}</span>
-        </div>
-      </div>
-      <div className="flex h-3.5 overflow-hidden rounded-[7px] bg-surface-2" role="img" aria-label={tiers.map((t) => `${TIER_LABEL[t]} ${share[t].replace('%', ' percent')}`).join(', ')}>
-        {tiers.map((t) => (
-          <span key={t} className={cx('h-full', TIER_BG[t])} style={{ width: `${(view.mix[t] * 100) / total}%` }} />
-        ))}
-      </div>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-xs">
-        {tiers.map((t) => (
-          <li key={t} className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5 text-muted">
-              <span className={cx('size-2.5 rounded-[3px]', TIER_BG[t])} aria-hidden="true" />
-              {TIER_LABEL[t]}
-            </span>
-            <span>
-              <Amount sats={view.mix[t]} interactive={false} /> · {share[t]}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 /** One retirement account: name, BTC and any note on the left; paid → now over the change on the right. */
 function RetirementRow({ id, name, sats, figures, children }: { id: string; name: string; sats: number; figures: ReactNode; children?: ReactNode }) {
   return (
@@ -452,21 +417,50 @@ function RetirementRow({ id, name, sats, figures, children }: { id: string; name
 }
 
 /**
- * Your retirement accounts (an IRA, a Roth): part of all your Bitcoin, never of the taxable figures, so the card sits
- * with the whole picture, above the Taxable label. Each shows its worth and, with purchases logged, cost and gain.
+ * The retirement half of "Taxable and retirement": what the accounts gained (over the ones with purchases logged),
+ * Paid · Worth now in whole dollars that add up to the split, then each account (a link to its wallet).
  */
-export function RetirementCard({ view }: { view: HoldingsView }) {
-  if (view.retirement.length === 0) return null;
+export function RetirementFigures({ view }: { view: HoldingsView }) {
+  const { masked } = usePrefs();
+  const all = view.split;
+  if (all === null || view.retirement.length === 0) return null;
+  const unknown = all.retirement.unknownCostSats > 0;
+  const shown = unknown ? { paidCents: null, valueCents: all.retirement.valueCents, gainCents: null, percent: null } : wholeShown(all.retirement);
+  const gain = shown.gainCents;
+  const { dt, dd } = PANEL;
+  const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
   return (
-    <Card as="section" id={RETIREMENT_ID} tabIndex={-1} aria-label="Retirement accounts" className="flex scroll-mt-6 flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">
-      <div className="flex flex-col gap-0.5">
-        <h2 className="m-0 flex items-center gap-2 text-[15px] font-semibold">
-          <span className={cx('size-2.5 flex-none rounded-[3px]', RETIRE_BG)} aria-hidden="true" />
-          Retirement
-        </h2>
-        <p className="m-0 text-xs text-muted">{view.all === null ? 'Kept apart from tax.' : 'Kept apart from tax. Counted in all your Bitcoin at the top.'}</p>
-      </div>
-      <ul className="m-0 flex list-none flex-col p-0">
+    <section id={RETIREMENT_ID} tabIndex={-1} aria-label="Retirement accounts" className="flex scroll-mt-6 flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <h3 className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold">
+        <span className={cx('size-2.5 flex-none rounded-[3px]', RETIRE_BG)} aria-hidden="true" />
+        Retirement
+        <span className="text-xs font-normal text-muted">
+          <Amount sats={all.retirement.sats} short showUnit alwaysBtc interactive={false} /> · kept apart from tax
+        </span>
+      </h3>
+      {gain === null ? null : (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted">{gain < 0 ? 'Loss' : 'Gain'}</span>
+          <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <span className={cx('inline-flex items-center gap-2 font-display text-[30px] font-semibold leading-none tracking-[-0.02em]', gain < 0 ? 'text-loss' : 'text-gain')}>
+              {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
+              <Money cents={Math.abs(gain)} precision="dollars" />
+            </span>
+            {shown.percent === null || gain === 0 ? null : <span className={cx('text-base font-medium', gain < 0 ? 'text-loss' : 'text-gain')}>{percentText(Math.abs(shown.percent), masked)}</span>}
+          </span>
+        </div>
+      )}
+      <dl aria-label="What the retirement accounts cost and are worth now" className="m-0 grid max-w-[26rem] grid-cols-2 rounded-[14px] bg-surface-2 py-3">
+        <div className={cell}>
+          <dt className={dt}>Paid</dt>
+          <dd className={dd}>{shown.paidCents === null ? <span className="text-[13px] font-normal text-muted">Some cost not logged</span> : <Money cents={shown.paidCents} precision="dollars" />}</dd>
+        </div>
+        <div className={cx(cell, 'border-l border-line')}>
+          <dt className={dt}>Worth now</dt>
+          <dd className={dd}>{shown.valueCents === null ? '—' : <Money cents={shown.valueCents} precision="dollars" />}</dd>
+        </div>
+      </dl>
+      <ul aria-label="Retirement accounts, each" className="m-0 flex list-none flex-col p-0">
         {view.retirement.map((r) => (
           <RetirementRow
             key={r.id}
@@ -479,18 +473,12 @@ export function RetirementCard({ view }: { view: HoldingsView }) {
           </RetirementRow>
         ))}
       </ul>
-    </Card>
+      {unknown ? <p className="m-0 text-xs text-muted">Gain counts only coins with a logged cost. Log a retirement account&apos;s purchases to include it.</p> : null}
+    </section>
   );
 }
 
 // ---- All your Bitcoin: the hero total and its taxable / retirement split -------------------
-
-/** Move to a section on this screen and put focus there (for screen readers and keyboards), without a second scroll. */
-function jumpTo(id: string) {
-  const el = document.getElementById(id);
-  el?.scrollIntoView({ block: 'start' });
-  el?.focus({ preventScroll: true });
-}
 
 /**
  * What the hero shows. With retirement coins it is all your Bitcoin (taxable plus retirement, from the engine's
@@ -530,7 +518,7 @@ export function heroAverage(view: HoldingsView): { cents: number | null; unknown
  * that add up to the big number), one Bitcoin below (Average cost · Price now, with its 24-hour move). With no price,
  * the top row waits and the plain message with Retry follows the panel.
  */
-export function HeroSummary({ view, className }: { view: HoldingsView; className?: string }) {
+export function HeroSummary({ view, row = false, className }: { view: HoldingsView; row?: boolean; className?: string }) {
   const { quote, status } = usePrice();
   const shown = heroShown(view);
   const average = heroAverage(view);
@@ -539,11 +527,12 @@ export function HeroSummary({ view, className }: { view: HoldingsView; className
   // between them, and the lower divider starts below that line so the two never touch.
   const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
   const divider = 'border-l border-line';
-  const lower = shown === null ? '' : 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
-  const lowerDivider = shown === null ? divider : 'border-l border-transparent after:absolute after:top-3 after:bottom-0 after:-left-px after:border-l after:border-line';
+  // In a row (desktop, beside the big number) the four sit side by side, each after the first with a divider.
+  const lower = row || shown === null ? (row && shown !== null ? divider : '') : 'relative pt-3 before:absolute before:top-0 before:border-t before:border-line';
+  const lowerDivider = row || shown === null ? divider : 'border-l border-transparent after:absolute after:top-3 after:bottom-0 after:-left-px after:border-l after:border-line';
   return (
     <div className={cx('flex flex-col gap-2', className)}>
-      <dl aria-label="What you paid, how it has changed, and the price" className="m-0 grid grid-cols-[1fr_1.3fr] gap-y-3 rounded-[14px] bg-surface-2 py-3">
+      <dl aria-label="What you paid, how it has changed, and the price" className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', row ? (shown === null ? 'grid-cols-2' : 'grid-cols-[auto_auto_auto_auto] py-3.5 [&>div]:px-5') : 'grid-cols-[1fr_1.3fr] gap-y-3')}>
         {shown === null ? null : (
           <>
             <div className={cell}>
@@ -581,99 +570,5 @@ export function HeroSummary({ view, className }: { view: HoldingsView; className
       </dl>
       {quote === null && status === 'error' ? <PriceUnavailableLine className="text-[13px]" /> : null}
     </div>
-  );
-}
-
-function SplitRowBody({ swatch, label, what, btc, worth, wide, costNote }: { swatch: string; label: string; what: string; btc: ReactNode; worth: Worth; wide: boolean; costNote?: string }) {
-  return (
-    <>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          <span className={cx('size-2.5 flex-none rounded-[3px]', swatch)} aria-hidden="true" />
-          {label}
-        </span>
-        {wide ? (
-          <span className="text-xs text-muted">
-            {what} · {btc}
-          </span>
-        ) : (
-          // Phone: two short lines, so neither breaks in an odd place.
-          <span className="flex flex-col text-xs text-muted">
-            <span>
-              {what}
-              <span className="sr-only"> · </span>
-            </span>
-            <span>{btc}</span>
-          </span>
-        )}
-      </span>
-      {/* Whole dollars that add up to the total at the top (`view.split`); the change is their difference. */}
-      <WorthPair
-        shown={worth.valueCents !== null && worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth)}
-        precision="dollars"
-        costNote={costNote}
-        className="flex-none text-[13px]"
-        changeClassName="text-xs"
-      />
-      <ChevronRightIcon size={16} className="-ml-1 flex-none text-muted" />
-    </>
-  );
-}
-
-const SPLIT_ROW = 'press-soft flex min-h-11 w-full items-center gap-3 rounded-xl bg-transparent px-2 py-2.5 text-left text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2';
-
-/**
- * Right under the all-Bitcoin hero: how it splits into taxable and retirement, as a thin bar and two rows. Taxable
- * jumps to the taxable figures below; Retirement opens the one retirement wallet, or jumps to the Retirement card when
- * there are several. Only with retirement coins.
- */
-export function SplitCard({ view, wide }: { view: HoldingsView; wide: boolean }) {
-  const all = view.split;
-  if (all === null) return null;
-  const unknown = all.retirement.unknownCostSats > 0;
-  const only = view.retirement.length === 1 ? view.retirement[0] : undefined;
-  // Always BTC: the dollars are already at the right, and sats would wrap the line.
-  const satsLine = (sats: number) => <Amount sats={sats} short showUnit alwaysBtc interactive={false} />;
-  const retirement = (
-    <SplitRowBody
-      swatch={RETIRE_BG}
-      label="Retirement"
-      what="Kept apart from tax"
-      btc={satsLine(all.retirement.sats)}
-      worth={unknown ? { ...all.retirement, gainCents: null } : all.retirement}
-      costNote="Some cost not logged"
-      wide={wide}
-    />
-  );
-  return (
-    <Card as="section" aria-label="Taxable and retirement" className="flex flex-col gap-2 !px-2.5 !pt-3.5 !pb-2 lg:!px-3">
-      {/* Shares by BTC. The rows below carry the figures, so the bar itself is decoration. */}
-      <div className="mx-2 flex h-1.5 gap-0.5" aria-hidden="true">
-        <span className="min-w-0.5 rounded-full bg-accent" style={{ flexGrow: all.taxable.sats, flexBasis: 0 }} />
-        <span className={cx('min-w-0.5 rounded-full', RETIRE_BG)} style={{ flexGrow: all.retirement.sats, flexBasis: 0 }} />
-      </div>
-      <ul className={cx('m-0 list-none p-0', wide ? 'grid grid-cols-2 gap-2' : 'flex flex-col divide-y divide-line')}>
-        <li className={cx(!wide && 'pb-0.5')}>
-          <button type="button" onClick={() => jumpTo(TAXABLE_ID)} className={SPLIT_ROW}>
-            <SplitRowBody swatch="bg-accent" label="Taxable" what="Counts for tax" btc={satsLine(all.taxable.sats)} worth={all.taxable} wide={wide} />
-            <span className="sr-only">Go to the taxable figures.</span>
-          </button>
-        </li>
-        <li className={cx(wide ? 'border-l border-line pl-2' : 'pt-0.5')}>
-          {only ? (
-            <Link to={`/wallet/${only.id}`} className={SPLIT_ROW}>
-              {retirement}
-              <span className="sr-only">Open {only.name}.</span>
-            </Link>
-          ) : (
-            <button type="button" onClick={() => jumpTo(RETIREMENT_ID)} className={SPLIT_ROW}>
-              {retirement}
-              <span className="sr-only">Go to your retirement wallets.</span>
-            </button>
-          )}
-        </li>
-      </ul>
-      {unknown ? <p className="m-0 px-2 pb-1 text-xs text-muted">Gain counts only coins with a logged cost. Log a retirement account&apos;s purchases to include it.</p> : null}
-    </Card>
   );
 }

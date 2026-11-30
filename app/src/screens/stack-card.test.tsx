@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { holdings, replay, type Entry } from '@bitcoin-basis/engine';
-import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildHoldingsView } from '../lib/holdings-view.ts';
 import { click, renderApp, type Rendered } from '../test/render.tsx';
-import { SplitCard, StackCard, YearSheet } from './holdings-parts.tsx';
+import { StackCard, YearSheet } from './holdings-parts.tsx';
 
 const TZ = 'America/Boise';
 const PRICE = 10_000_000; // $100,000 per BTC
@@ -46,7 +45,7 @@ describe('Your stack, by year bought', () => {
       expect(app.container.querySelectorAll('.bg-cream')).toHaveLength(0);
       expect(text()).toContain('Retirement');
       // The documented share is the taxable lots' only, and says so.
-      expect(text()).toContain('Taxable: 100% documented.');
+      expect(text()).toContain('Shares are of taxable coins.');
       expect(text()).not.toContain('Not in a year');
     });
 
@@ -78,7 +77,8 @@ describe('Your stack, by year bought', () => {
 
   it('says nothing about taxable or retirement without retirement coins', async () => {
     app = await renderApp(<StackCard view={viewOf(base)} wide={false} onPick={noop} />);
-    expect(text()).toContain('100% documented. Pick a year');
+    expect(text()).toMatch(/Documented\s*100%/);
+    expect(text()).toContain('Pick a year');
     expect(text()).not.toContain('Taxable');
     expect(text()).not.toContain('Retirement');
   });
@@ -93,16 +93,6 @@ describe('Your stack, by year bought', () => {
     app = await renderApp(<StackCard view={viewOf([...base, iraBuy, ...oldIra])} wide onPick={noop} />, { hidden: true });
     expect(text()).not.toMatch(/\d\.\d{4}/);
     expect(text()).toContain('Not in a year:');
-  });
-
-  it('the split card uses the retirement colour, not the Reconstructed cream', async () => {
-    app = await renderApp(
-      <MemoryRouter>
-        <SplitCard view={viewOf([...base, iraBuy])} wide={false} />
-      </MemoryRouter>,
-    );
-    expect(app.container.querySelectorAll('.bg-retire')).toHaveLength(2);
-    expect(app.container.querySelectorAll('.bg-cream')).toHaveLength(0);
   });
 });
 

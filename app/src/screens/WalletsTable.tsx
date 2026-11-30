@@ -1,5 +1,4 @@
 import { cx } from '../lib/cx.ts';
-import { countOf } from '../lib/format.ts';
 import { type HoldingsView, type WalletCard } from '../lib/holdings-view.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { Card } from '../ui/Card.tsx';
@@ -65,9 +64,8 @@ function WalletLine({ w }: { w: WalletCard }) {
   );
 }
 
-/** Holdings: every wallet in one aligned table, the counted ones with a total that matches the unrealized gain, then frozen ones. */
+/** Holdings: every wallet in one aligned table, the counted ones (they add up to the taxable figures above), then frozen ones. */
 export function WalletsCard({ view }: { view: HoldingsView }) {
-  const total = view.walletsTotal;
   return (
     <Card as="section" aria-label="Wallets" className="@container flex flex-col gap-1">
       <div className="flex items-center justify-between gap-3">
@@ -80,23 +78,6 @@ export function WalletsCard({ view }: { view: HoldingsView }) {
             <WalletLine key={w.id} w={w} />
           ))}
         </ul>
-        {view.wallets.length > 1 ? (
-          <div role="group" aria-label="All counted wallets" className={cx(ROW, 'border-t border-line py-3')}>
-            <span className={C.left}>
-              <span className={C.name}>Total</span>
-              <span className={C.sub}>
-                <span className="sr-only">, </span>
-                <Amount sats={total.worth.sats} interactive={false} short alwaysBtc showUnit /> · {countOf(view.wallets.length, 'wallet')}
-              </span>
-            </span>
-            <WorthPair
-              shown={wholeShown({ costCents: total.shownCostCents, valueCents: total.shownValueCents, gainCents: total.shownGainCents, percent: total.worth.percent })}
-              precision="dollars"
-              className={cx(C.figures, 'font-semibold')}
-              changeClassName="text-xs"
-            />
-          </div>
-        ) : null}
         {view.frozen.length > 0 ? (
           <ul aria-label="Frozen wallets, not counted" className={cx(ROW, 'm-0 list-none border-t border-line p-0')}>
             {view.frozen.map((w) => (
