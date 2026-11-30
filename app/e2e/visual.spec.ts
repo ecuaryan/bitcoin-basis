@@ -46,6 +46,14 @@ test.describe('@visual snapshots', () => {
     await shot(page, 'borrow');
   });
 
+  test('@visual Buy', async ({ page }) => {
+    await go(page, '/what-if?mode=buy');
+    await page.getByLabel('Spend').fill('5000');
+    await page.getByLabel('Paid with').selectOption({ label: 'Home equity line' });
+    await expect(page.getByRole('region', { name: 'Home equity line' })).toContainText('Break-even');
+    await shot(page, 'buy');
+  });
+
   test('@visual Tax season', async ({ page }) => {
     await go(page, '/tax');
     await expect(page.getByRole('region', { name: 'Digital asset question' })).toBeVisible();

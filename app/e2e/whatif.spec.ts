@@ -155,3 +155,30 @@ test('Borrow: loan-to-value, price scale and a saved scenario', async ({ page })
   await page.getByRole('button', { name: 'Save this scenario' }).click();
   await expect(page.getByRole('region', { name: 'Saved scenarios' })).toBeVisible();
 });
+
+test('Buy: cash moves the average; a loan shows break-even, interest and the limit; log it starts filled in', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/what-if?mode=buy');
+  const all = page.getByRole('region', { name: 'All your Bitcoin' });
+  await expect(all).toContainText('Average cost');
+  await expect(page.getByRole('region', { name: 'Home equity line' })).toHaveCount(0);
+  await expectNoViolations(page);
+  await page.getByLabel('Spend').fill('10000');
+  await page.getByLabel('Paid with').selectOption({ label: 'Home equity line' });
+  const loan = page.getByRole('region', { name: 'Home equity line' });
+  await expect(loan).toContainText('$82,621');
+  await expect(loan).toContainText('from $64,832');
+  await expect(loan).toContainText('$90.48 a month');
+  await expect(loan).toContainText('Over the limit by $4,009.64');
+  await expect(all).toContainText('2.2054 7143 BTC');
+  await page.getByLabel('Spend').fill('3000');
+  await expect(loan).toContainText('$2,990.36');
+  await expect(loan).not.toContainText('Over the limit');
+  await page.getByLabel('Spend').fill('abc');
+  await expect(page.getByRole('alert')).toContainText('dollars');
+  await page.getByLabel('Spend').fill('5000');
+  await page.getByRole('button', { name: 'I bought it, log it' }).click();
+  const log = page.getByRole('dialog', { name: 'Log' });
+  await expect(log.getByLabel('Total paid, including fees')).toHaveValue(/5,000\.00/);
+  await expect(log.getByLabel('Paid with')).toHaveValue('loan-home-equity');
+});

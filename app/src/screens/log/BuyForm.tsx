@@ -30,7 +30,7 @@ export function BuyForm({ initial, preset, onReview }: FormProps) {
   const price = usePriceAt(at, nowMs);
   const amount = useAmount(edit?.sats ?? preset.sats ?? null, price.cents);
   const [wallet, setWallet] = useState(edit?.wallet ?? preset.wallet ?? usualWallet(entries, state, ['buy']));
-  const [paid, setPaid] = useState(edit ? centsText(edit.costCents) : '');
+  const [paid, setPaid] = useState(edit ? centsText(edit.costCents) : preset.costCents === undefined ? '' : centsText(preset.costCents));
   const [proof, setProof] = useState<string | null>(edit?.proof ?? null);
   const [tier, setTier] = useState<Tier>(edit?.tier ?? 'documented');
   const [note, setNote] = useState(stripSource(edit?.note));
@@ -38,7 +38,7 @@ export function BuyForm({ initial, preset, onReview }: FormProps) {
   // Paid with: bank or cash, or a loan (saved as a link from the loan to this purchase, in the same save).
   const lotId = edit === null ? id : ([...chainIds(entries, edit.id)].find((x) => entries.find((e) => e.id === x)?.replaces === undefined) ?? edit.id);
   const link = state.loans.flatMap((l) => l.draws.filter((d) => drawLots(d).includes(lotId)).map((d) => ({ loanId: l.id, entryId: d.entryId }))).at(0) ?? null;
-  const [paidWith, setPaidWith] = useState(link?.loanId ?? '');
+  const [paidWith, setPaidWith] = useState(link?.loanId ?? (edit === null && state.loans.some((l) => l.id === preset.loan && !l.closed) ? (preset.loan as string) : ''));
   const [addingLoan, setAddingLoan] = useState(false);
   // A loan set up from here waits in the form: it is saved with the purchase (or not at all).
   const [pending, setPending] = useState<PendingLoan | null>(null);

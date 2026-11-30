@@ -10,6 +10,10 @@ export interface LogPreset {
   wallet?: string;
   /** Start with this amount (for example the part of a balance that is not logged yet). */
   sats?: number;
+  /** Bought: start with what was paid, in cents. */
+  costCents?: number;
+  /** Bought: start as paid with this loan. */
+  loan?: string;
   /** Edit this entry (a new entry replaces it, with a reason). */
   edit?: string;
   /** Remove this entry (a new entry replaces it, with a reason). */
