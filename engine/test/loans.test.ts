@@ -98,9 +98,13 @@ describe('Example L: four $5,000 purchases on a 6.5% HELOC', () => {
       unallocatedInterestCents: 0,
       interestNotOnPurchasesCents: 0,
       recoveredCents: 0,
-      gainIncludingInterestCents: -68_873,
-      overallResultCents: -63_045,
-      breakEvenPriceCents: 9_835_811,
+      // The interest owed but not paid yet (accrued Jul 1 to Aug 10, $142.11) counts too: it is all on purchases.
+      unpaidInterestOnPurchasesCents: 14_211,
+      gainIncludingInterestCents: -83_084,
+      overallResultCents: -77_256,
+      overallResultEstimated: true,
+      // ($20,000 + $526.03 + $142.11 − $2,060) ÷ 0.1877 4284 BTC, half-up.
+      breakEvenPriceCents: 9_911_504,
       payoffPriceCents: 10_195_921,
       payoffLeftoverSats: -1_375_306,
       payoffLeftoverPrincipalOnlySats: -1_225_716,
@@ -113,13 +117,15 @@ describe('Example L: four $5,000 purchases on a 6.5% HELOC', () => {
 
   test('per purchase: value, up/down, estimated interest share; shares add back to the interest paid', () => {
     const rows = loanPurchases(state, 'h', PRICE, AS_OF);
-    expect(rows.map((p) => [p.lotId, p.heldSats, p.heldCostCents, p.valueCents, p.upDownCents, p.interestShareCents, p.gainIncludingInterestCents])).toEqual([
-      ['P1', 3_000_000, 300_000, 285_000, -15_000, 15_512, -30_512],
-      ['P2', 4_807_692, 500_000, 456_731, -43_269, 14_175, -57_444],
-      ['P3', 5_154_639, 500_000, 489_691, -10_309, 12_393, -22_702],
-      ['P4', 5_811_953, 499_828, 552_136, 52_308, 10_523, 41_785],
+    // The unpaid interest ($142.11) by what each draw ran up from Jul 1 to Aug 10: P1 less, as its principal was paid down Jul 20.
+    expect(rows.map((p) => [p.lotId, p.heldSats, p.heldCostCents, p.valueCents, p.upDownCents, p.interestShareCents, p.unpaidInterestShareCents, p.gainIncludingInterestCents])).toEqual([
+      ['P1', 3_000_000, 300_000, 285_000, -15_000, 15_512, 3_259, -33_771],
+      ['P2', 4_807_692, 500_000, 456_731, -43_269, 14_175, 3_651, -61_095],
+      ['P3', 5_154_639, 500_000, 489_691, -10_309, 12_393, 3_651, -26_353],
+      ['P4', 5_811_953, 499_828, 552_136, 52_308, 10_523, 3_650, 38_135],
     ]);
     expect(rows.reduce((s, p) => s + p.interestShareCents, 0)).toBe(52_603);
+    expect(rows.reduce((s, p) => s + p.unpaidInterestShareCents, 0)).toBe(14_211);
     expect(rows.reduce((s, p) => s + (p.valueCents as number), 0)).toBe(1_783_558);
     const p1 = rows[0];
     expect(p1).toMatchObject({ drawDate: '2025-01-06', drawCents: 500_000, sats: 5_000_000, costCents: 500_000, soldSats: 2_000_000, soldCostCents: 200_000, proceedsCents: 206_000, otherGoneSats: 0 });
@@ -135,7 +141,7 @@ describe('Example L: four $5,000 purchases on a 6.5% HELOC', () => {
 
   test('without a price the value figures are null; the loan figures are not', () => {
     const s = loanSummary(state, 'h', null, AS_OF);
-    expect(s).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null, overallResultCents: null, payoffLeftoverSats: null, payoffLeftoverPrincipalOnlySats: null, owedNowCents: 1_914_211, breakEvenPriceCents: 9_835_811 });
+    expect(s).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null, overallResultCents: null, payoffLeftoverSats: null, payoffLeftoverPrincipalOnlySats: null, owedNowCents: 1_914_211, breakEvenPriceCents: 9_911_504 });
     expect(loanPurchases(state, 'h', null, AS_OF)[0]).toMatchObject({ valueCents: null, upDownCents: null, gainIncludingInterestCents: null });
     expect(loanSummary(state, 'h', 0, AS_OF)?.payoffLeftoverSats).toBeNull();
   });
@@ -173,9 +179,13 @@ describe('Example C: interest on a constant balance with a rate history', () => 
 test('break-even is where the whole result is zero; none once sold coins covered everything', () => {
   const entries = (dollars: string): Entry[] => [wallet('ex'), loan('k', '2025-01-01', 65_000), buy('A', 'ex', '2025-01-10', '0.1', '10000'), link('K1', 'k', 'A'), sell('S', 'ex', '2025-03-01', [pick('A', '0.09')], dollars)];
   const s = loanSummary(replay(entries('9000')), 'k', PRICE, '2025-03-31');
-  // ($10,000 + $0 interest − $9,000) ÷ 0.01 BTC.
-  expect(s).toMatchObject({ heldSats: 1_000_000, proceedsCents: 900_000, breakEvenPriceCents: 10_000_000 });
-  expect(loanSummary(replay(entries('10000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
+  // No payments yet, so all the interest is owed, not paid: ($10,000 + that interest − $9,000) ÷ 0.01 BTC.
+  expect(s).toMatchObject({ heldSats: 1_000_000, proceedsCents: 900_000, interestOnPurchasesCents: 0, overallResultEstimated: true });
+  expect(s?.unpaidInterestOnPurchasesCents).toBe(s?.accruedInterestCents);
+  expect(s?.breakEvenPriceCents).toBe((100_000 + (s?.accruedInterestCents ?? 0)) * 100);
+  // Selling at cost no longer covers it: the interest run up is still to be made back.
+  expect(loanSummary(replay(entries('10000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBe((s?.accruedInterestCents ?? 0) * 100);
+  expect(loanSummary(replay(entries('10500')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
   expect(loanSummary(replay(entries('20000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
 });
 
@@ -561,8 +571,8 @@ describe('opening-lots CSV: funded_by', () => {
     const pick = (x: typeof s): unknown => x === null ? null : { a: x.purchaseCount, b: x.drawnCents, c: x.principalOwedCents, d: x.owedNowCents, e: x.interestPaidCents, f: x.accruedInterestCents, g: x.statements.map((t) => t.differenceCents), h: x.heldSats, i: x.heldCostCents, j: x.valueCents, l: x.payoffLeftoverSats };
     expect(pick(s)).toEqual(pick(before));
     // The export holds only coins still held: the sale before it is not part of the re-imported loan, so break-even is
-    // (held cost + interest) ÷ held BTC.
-    expect(s?.breakEvenPriceCents).toBe(9_866_853);
+    // (held cost + interest paid + interest not paid yet) ÷ held BTC.
+    expect(s?.breakEvenPriceCents).toBe(9_942_547);
     expect(loanPurchases(after, 'h', PRICE, AS_OF).map((p) => p.interestShareCents)).toEqual([15_512, 14_175, 12_393, 10_523]);
   });
 

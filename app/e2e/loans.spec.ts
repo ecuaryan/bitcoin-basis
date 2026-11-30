@@ -1,7 +1,7 @@
 import { formatAprPercent, loanPurchases, loanSummary, replay } from '@bitcoin-basis/engine';
 import { expect, test, type Page } from '@playwright/test';
 import { buildDemoBook, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY } from '../src/demo/demo-data.ts';
-import { formatMoney, shortBtc } from '../src/lib/format.ts';
+import { formatMoney, groupedBtc, shortBtc } from '../src/lib/format.ts';
 import { setUp } from './fake.ts';
 import { expectNoViolations, go, openDemo } from './helpers.ts';
 
@@ -29,7 +29,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   // Cents, as on the loan page: Owed plus Available is the credit limit exactly, and the break-even is never cut short.
   await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}${formatMoney(expected.availableCreditCents ?? 0)} available`);
   expect(expected.principalOwedCents + (expected.availableCreditCents ?? 0)).toBe(expected.creditLimitCents);
-  await expect(card).toContainText(`Bitcoin held${shortBtc(expected.heldSats)} BTC`);
+  await expect(card).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTC`);
   await expect(card).toContainText(`Interest paid${formatMoney(expected.interestPaidCents)}`);
   // The big number is the whole result: worth (+ sold or spent) − cost − interest. The demo's coins are all still held,
   // so it is also the gain of the coins held after interest. Its math is not written out on the card (the loan page's
@@ -37,9 +37,10 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expect(card).toContainText(`Gain or loss after interest`);
   await expect(card).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
   await expect(card).not.toContainText('Worth $');
-  expect((expected.valueCents ?? 0) + expected.proceedsCents + expected.recoveredCents - expected.purchasesCostCents - expected.interestOnPurchasesCents).toBe(expected.overallResultCents);
+  expect((expected.valueCents ?? 0) + expected.proceedsCents + expected.recoveredCents - expected.purchasesCostCents - expected.interestOnPurchasesCents - expected.unpaidInterestOnPurchasesCents).toBe(expected.overallResultCents);
   expect(expected.overallResultCents).toBe(expected.gainIncludingInterestCents);
-  await expect(card).toContainText(`Break-even ${formatMoney(expected.breakEvenPriceCents ?? 0)}`);
+  // ≈: it counts the interest run up since the last payment, an estimate until it is billed.
+  await expect(card).toContainText(`Break-even ≈ about ${formatMoney(expected.breakEvenPriceCents ?? 0)}`);
   await expect(card.getByTestId('gauge-dot')).toBeVisible();
   const left = expected.payoffLeftoverSats ?? 0;
   // Never better than it is: a shortfall rounds up, a leftover down.
@@ -70,7 +71,8 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   expect(total((p) => p.valueCents)).toBe(expected.valueCents);
   expect(total((p) => p.interestShareCents)).toBe(expected.interestOnPurchasesCents);
   expect(total((p) => p.gainIncludingInterestCents)).toBe(expected.gainIncludingInterestCents);
-  for (const p of purchases) expect(p.gainIncludingInterestCents).toBe((p.upDownCents ?? 0) - p.interestShareCents);
+  expect(total((p) => p.unpaidInterestShareCents)).toBe(expected.unpaidInterestOnPurchasesCents);
+  for (const p of purchases) expect(p.gainIncludingInterestCents).toBe((p.upDownCents ?? 0) - p.interestShareCents - p.unpaidInterestShareCents);
   const totalRow = list.getByRole('group', { name: 'Total' });
   for (const cents of [expected.heldCostCents, expected.valueCents ?? 0]) await expect(totalRow).toContainText(formatMoney(cents));
   await expect(page.getByRole('region', { name: 'Statement check' })).toContainText(`Matches your Oct 31, 2026 statement`);
@@ -82,7 +84,8 @@ test('Hide amounts masks every loan figure in one fixed shape', async ({ page })
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
   const card = page.getByRole('region', { name: 'Loans' });
   await expect(card).toContainText('$•••••');
-  expect(await card.innerText()).not.toMatch(/\$\d|\d\.\d{4}/);
+  // Only the market price stays (Price now, as in the header): none of your figures.
+  expect((await card.innerText()).replace(/Price now \$[\d,]+/, '')).not.toMatch(/\$\d|\d\.\d{4}/);
   // The distance from break-even is a gain percent: hidden too, the words kept.
   await expect(card).toContainText(/Price is ••••••• (above|below) break-even/);
   expect(await card.innerText()).not.toMatch(/\d%(?! APR)/);
@@ -92,7 +95,7 @@ test('Hide amounts masks every loan figure in one fixed shape', async ({ page })
   await expect(standing).toContainText('$•••••');
   await expect(standing).toContainText(/Price is ••••••• (above|below) break-even/);
   for (const name of ['Where it stands', 'The loan', 'Purchases', 'Payments', 'Statement check']) {
-    expect(await page.getByRole('region', { name }).innerText(), name).not.toMatch(/\$\d|\d\.\d{4}/);
+    expect((await page.getByRole('region', { name }).innerText()).replace(/Price now \$[\d,]+/, ''), name).not.toMatch(/\$\d|\d\.\d{4}/);
   }
   await expectNoViolations(page);
 });
@@ -131,7 +134,8 @@ test('Set up a loan, link purchases, log a payment, check the statement, change 
   await expect(pay.getByLabel('After this payment')).toContainText('$80.00');
   await pay.getByRole('button', { name: 'Save payment' }).click();
   await expect(page.getByText('Payment saved.')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Payments' })).toContainText('1 payment');
+  // The header holds "+ Log a payment"; the one payment is the list.
+  await expect(page.getByRole('region', { name: 'Payments' }).getByRole('listitem')).toHaveCount(1);
 
   // The statement: a difference, then a match.
   const check = page.getByRole('region', { name: 'Statement check' });
@@ -177,7 +181,7 @@ test('Bought: "Paid with" a loan saves the purchase and its link in one save, an
   await expect(page.getByText('Purchase saved.')).toBeVisible();
   await go(page, '/records');
   const recent = page.getByRole('region', { name: 'Recent entries' });
-  await expect(recent.getByRole('button').first()).toContainText('HELOC');
+  await expect(recent.getByRole('button').first()).toContainText('Home equity line');
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   await expect(page.getByRole('region', { name: 'Purchases' })).toContainText('5 purchases');
 });
@@ -319,7 +323,7 @@ test('Loan page: Bitcoin held, then "of … bought" once some has left', async (
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const standing = page.getByRole('region', { name: 'Where it stands' });
   // The demo's loan purchases are all still held: no "of … bought".
-  await expect(standing).toContainText(`Bitcoin held${shortBtc(expected.heldSats)} BTC`);
+  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTC`);
   await expect(standing).not.toContainText(' bought');
   await page.getByRole('button', { name: 'What does paying it off today use?' }).click();
   await expect(standing).toContainText('interest not paid yet, billed or not');
@@ -336,13 +340,13 @@ test('Loan page: Bitcoin held, then "of … bought" once some has left', async (
   await log.getByRole('radio', { name: 'Pick lots' }).click();
   const list = log.getByRole('list', { name: 'Lots in this wallet' });
   for (const box of await list.getByRole('checkbox').all()) if (await box.isChecked()) await box.uncheck();
-  await list.getByRole('listitem').filter({ hasText: 'HELOC' }).first().getByRole('checkbox').check();
+  await list.getByRole('listitem').filter({ hasText: 'Home equity line' }).first().getByRole('checkbox').check();
   await log.getByRole('button', { name: 'Review gift' }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: 'Save gift' }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await expect(standing).toContainText(`Bitcoin held${shortBtc(expected.heldSats - 100_000)} BTCof ${shortBtc(expected.boughtSats)} BTC bought`);
+  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats - 100_000)} BTCof ${groupedBtc(expected.boughtSats)} BTC bought`);
   // The purchase it came from: the coins still held of what it bought, and their cost of what it cost.
   await expect(page.getByRole('region', { name: 'Purchases' }).getByRole('list', { name: 'Purchases' })).toContainText(/ held of \d\.\d{4} BTC/);
   await expectNoViolations(page);
@@ -360,7 +364,7 @@ test('Loan purchases: a long wallet name, a purchase partly given away and Show 
   await log.getByRole('radio', { name: 'Pick lots' }).click();
   const lots = log.getByRole('list', { name: 'Lots in this wallet' });
   for (const box of await lots.getByRole('checkbox').all()) if (await box.isChecked()) await box.uncheck();
-  await lots.getByRole('listitem').filter({ hasText: 'HELOC' }).first().getByRole('checkbox').check();
+  await lots.getByRole('listitem').filter({ hasText: 'Home equity line' }).first().getByRole('checkbox').check();
   await log.getByRole('button', { name: 'Review gift' }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: 'Save gift' }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: 'Done' }).click();
@@ -392,13 +396,15 @@ test('loan page: the "?" by the result lists what is in it, and the list adds up
   await expect(where.getByRole('list', { name: 'What is in the result' }).or(where.locator('dl[aria-label="What is in the result"]'))).toHaveCount(0);
   await where.getByRole('button', { name: 'What is in this number?' }).click();
   const list = where.locator('dl[aria-label="What is in the result"]');
-  await expect(list.getByRole('term')).toHaveText(['Worth now', 'Cost of purchases', 'Interest', 'Gain or loss after interest']);
+  // Interest paid and the interest run up since the last payment (an estimate, so ≈): the result is as if settled today.
+  await expect(list.getByRole('term')).toHaveText(['Worth now', 'Cost of purchases', 'Interest paid', 'Interest not paid yet', 'Gain or loss after interest']);
   await expect(list.getByRole('definition')).toHaveText([
     formatMoney(expected.valueCents ?? 0),
     `− ${formatMoney(expected.purchasesCostCents)}`,
     `− ${formatMoney(expected.interestOnPurchasesCents)}`,
-    `+ ${formatMoney(expected.overallResultCents ?? 0)}`,
+    `≈ about − ${formatMoney(expected.unpaidInterestOnPurchasesCents)}`,
+    `≈ about + ${formatMoney(expected.overallResultCents ?? 0)}`,
   ]);
-  expect((expected.valueCents ?? 0) - expected.purchasesCostCents - expected.interestOnPurchasesCents).toBe(expected.overallResultCents);
+  expect((expected.valueCents ?? 0) - expected.purchasesCostCents - expected.interestOnPurchasesCents - expected.unpaidInterestOnPurchasesCents).toBe(expected.overallResultCents);
   await expectNoViolations(page);
 });

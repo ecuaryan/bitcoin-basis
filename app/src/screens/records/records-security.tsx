@@ -25,7 +25,7 @@ const LOCK_CHOICES = [1, 5, 15, 30, 0] as const;
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card as="section" aria-label={title} className="flex flex-col gap-3 !rounded-[18px] !p-4">
+    <Card as="section" aria-label={title} className="flex flex-col gap-3 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
       {children}
     </Card>
@@ -69,7 +69,7 @@ export function AppView() {
       {!isDemo && <AutoLockGroup />}
       <InstallGroup />
       <Group title="Hide amounts">
-        <p className={P}>Amounts show when you open the app. Tap the eye at the top to hide them.</p>
+        <p className={P}>Amounts show when you open the app. Use Hide amounts (the eye) at the top to hide them.</p>
       </Group>
       <VersionGroup />
     </div>
@@ -92,7 +92,7 @@ function VersionGroup() {
         )}
         {v.date === null ? '' : ` · ${v.date}`}
       </p>
-      <a href={VERIFY_URL} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-fit items-center text-[13px] font-semibold">
+      <a href={VERIFY_URL} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-fit items-center text-[13px] quiet-action">
         Verify this build
       </a>
     </Group>
@@ -213,7 +213,7 @@ function RealSecurity() {
                   toast.show(r.ok ? 'Synced.' : 'Could not sync right now.', { success: r.ok });
                 })
               }
-              className="flex min-h-11 items-center gap-1.5 bg-transparent px-1 text-sm text-link disabled:opacity-50"
+              className="flex min-h-11 items-center gap-1.5 bg-transparent px-1 text-sm quiet-action disabled:opacity-50"
             >
               <RefreshIcon size={16} />
               Check now

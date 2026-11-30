@@ -207,8 +207,8 @@ export function Tax() {
   );
 
   const answer = (
-    <section aria-label="Digital asset question" className="flex flex-col gap-1.5 rounded-[18px] border-[1.5px] border-accent bg-[linear-gradient(180deg,rgb(247_147_26/0.16),rgb(247_147_26/0.04))] p-4">
-      <span className="text-xs font-semibold tracking-[0.02em] text-amber">FORM 1040 · DIGITAL ASSETS</span>
+    <section aria-label="Digital asset question" className="flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-4 lg:p-5">
+      <span className="text-xs normal-nums tracking-[0.06em] text-muted">FORM 1040 · DIGITAL ASSETS</span>
       <span className="font-display text-[26px] font-semibold">Answer: {yes ? 'Yes' : 'No'}</span>
       <span className="text-[13px] leading-[1.45] text-soft">
         {answerReason(summary)}
@@ -219,12 +219,15 @@ export function Tax() {
   );
 
   const income = (
-    <Card as="section" aria-label="Income received" className="flex flex-col gap-2.5 !rounded-[18px] !p-4">
+    <Card as="section" aria-label="Income received" className="flex flex-col gap-2.5 !p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="m-0 text-[15px] font-semibold">Income received</h2>
-        <span className="text-sm font-semibold">
-          <Money cents={summary.incomeCents} />
-        </span>
+        {/* A total only over two or more: with one, its row already says it. */}
+        {summary.income.length > 1 ? (
+          <span className="text-sm font-semibold">
+            <Money cents={summary.incomeCents} />
+          </span>
+        ) : null}
       </div>
       {summary.income.length === 0 ? (
         <p className="m-0 text-sm text-muted">No promo, reward or mining sats this year.</p>
@@ -243,12 +246,14 @@ export function Tax() {
   // Bitcoin back on purchases: not income (a discount on what was bought), listed so nothing looks missing.
   const rewards =
     summary.rewards.length === 0 ? null : (
-      <Card as="section" aria-label="Bitcoin back on purchases" className="flex flex-col gap-2.5 !rounded-[18px] !p-4">
+      <Card as="section" aria-label="Bitcoin back on purchases" className="flex flex-col gap-2.5 !p-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="m-0 text-[15px] font-semibold">Bitcoin back on purchases</h2>
-          <span className="text-sm font-semibold">
-            <Money cents={summary.rewardsCents} />
-          </span>
+          {summary.rewards.length > 1 ? (
+            <span className="text-sm font-semibold">
+              <Money cents={summary.rewardsCents} />
+            </span>
+          ) : null}
         </div>
         <p className="m-0 text-xs text-muted">Not income: a discount on what you bought, as card cash back is. Each one's value when you got it is your cost for those coins. If a provider sends a 1099 for one, change it to income.</p>
         <ReceivedList items={summary.rewards} fallback="Bitcoin back" onOpen={setOpenIncome} />
@@ -257,7 +262,7 @@ export function Tax() {
 
   const form1099 =
     forms.length === 0 ? null : (
-      <Card as="section" aria-label="Tax forms from exchanges" className="flex flex-col gap-3 !rounded-[18px] !p-4">
+      <Card as="section" aria-label="Tax forms from exchanges" className="flex flex-col gap-3 !p-4">
         <h2 className="m-0 text-[15px] font-semibold">
           Tax forms from exchanges <span className="text-xs font-normal text-muted">(1099-DA)</span>
         </h2>
@@ -290,7 +295,7 @@ export function Tax() {
     );
 
   const giftCard = (
-    <Card as="section" aria-label="Gifts given" className="flex flex-col gap-2 !rounded-[18px] !p-4">
+    <Card as="section" aria-label="Gifts given" className="flex flex-col gap-2 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">Gifts given</h2>
       <p className="m-0 text-sm text-soft">
         {summary.gifts.length + summary.charityGifts.length === 0
@@ -327,7 +332,7 @@ export function Tax() {
 
   const loanCard =
     loanInterest === null ? null : (
-      <Card as="section" aria-label="Loan interest" className="flex flex-col gap-2.5 !rounded-[18px] !p-4">
+      <Card as="section" aria-label="Loan interest" className="flex flex-col gap-2.5 !p-4">
         <h2 className="m-0 text-[15px] font-semibold">Loan interest paid in {year}</h2>
         <ul className="m-0 flex list-none flex-col p-0">
           {loanInterest.loans.map((l) => (
@@ -357,7 +362,7 @@ export function Tax() {
 
   const flagCard =
     flags.length > 0 ? (
-      <Card as="section" aria-label="Ask your CPA" className="flex flex-col gap-2 !rounded-[18px] !p-4">
+      <Card as="section" aria-label="Ask your CPA" className="flex flex-col gap-2 !p-4">
         <h2 className="m-0 text-[15px] font-semibold">Ask your CPA</h2>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {flags.map((f, i) => (
@@ -385,7 +390,7 @@ export function Tax() {
   );
 
   const closeArea = closed ? (
-    <div className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-surface p-4">
+    <div className="flex flex-col gap-2.5 rounded-[20px] border border-line bg-surface p-4">
       <span className="flex items-center gap-2 text-[15px] font-semibold">
         <LockIcon size={18} /> {year} is closed
       </span>
@@ -400,7 +405,7 @@ export function Tax() {
       Close {year} once it&apos;s filed
     </Button>
   ) : (
-    <p className="m-0 text-center text-[13px] text-muted">You can close {year} after you file.</p>
+    <p className="m-0 text-[13px] text-muted">You can close {year} after you file.</p>
   );
 
   const note = (

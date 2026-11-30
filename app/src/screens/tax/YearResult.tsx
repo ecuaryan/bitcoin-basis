@@ -91,7 +91,7 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
     { label: 'Frozen platform loss or payout', t: totals.other, count: countOf(totals.other.count, 'entry', 'entries') },
   ].filter((k) => k.t.count > 0);
   return (
-    <section aria-label={`Your ${year} result`} className="flex flex-col gap-4 rounded-[18px] border border-line bg-surface p-4">
+    <section aria-label={`Your ${year} result`} className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <h2 className="m-0 text-[15px] font-semibold">Your {year} result</h2>

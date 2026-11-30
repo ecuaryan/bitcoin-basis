@@ -10,7 +10,11 @@ test('balance check: the question is plain, the first-time help goes away, hide-
   await expect(card).not.toContainText('A quick check that nothing was missed');
   await expectNoViolations(page);
   await page.getByRole('button', { name: /Hide amounts|Hide/ }).first().click();
-  await expect(card.getByRole('img', { name: 'Amount hidden. Hold to show.' })).toBeVisible();
+  // Nothing to compare with amounts hidden: it asks to show them, never "Yes" to a hidden figure.
+  await expect(card).toContainText('Show amounts to check what Strike shows.');
+  await expect(card.getByRole('button', { name: 'Yes' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Show amounts' }).click();
+  await expect(card).toContainText('Does Strike show');
 });
 
 test('balance check: first-time help shows until the first confirmation', async ({ page }) => {

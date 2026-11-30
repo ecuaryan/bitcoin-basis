@@ -154,6 +154,17 @@ export function patchFrom(current: Settings, d: SettingsDraft, year?: number, se
 }
 
 /** Time zone names for the picker: the device's own and the saved one are always in the list. */
+/** `America/Boise` as people say it: `Mountain Time · Boise` (the zone's own name where the browser has none). */
+export function timeZoneLabel(zone: string): string {
+  const city = (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ');
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value;
+    return name === undefined || name === '' || name === city ? city : `${name} · ${city}`;
+  } catch {
+    return zone.replaceAll('_', ' ');
+  }
+}
+
 export function timeZoneChoices(current: string): string[] {
   const names = (Intl as unknown as { supportedValuesOf?(k: string): string[] }).supportedValuesOf;
   const all = names ? names.call(Intl, 'timeZone') : [];

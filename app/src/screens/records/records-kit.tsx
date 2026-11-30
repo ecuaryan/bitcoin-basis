@@ -100,7 +100,7 @@ export function KitCard({ today, always = false }: { today: string; always?: boo
   return (
     <>
       {always ? (
-        <Card className="flex flex-col gap-3 !rounded-[18px] !p-4">
+        <Card className="flex flex-col gap-3 !p-4">
           <p className="m-0 text-[13px] leading-[1.45] text-soft">The page you print and keep in a safe. {tested === null ? 'Not tested yet.' : 'Tested.'}</p>
           <div className="flex flex-wrap gap-2.5">
             <Link to="/kit" className={buttonClasses('secondary', 'text-text no-underline')}>
@@ -111,7 +111,7 @@ export function KitCard({ today, always = false }: { today: string; always?: boo
           </div>
         </Card>
       ) : (
-      <section aria-label="Needs attention" className="flex items-center gap-3 rounded-[18px] border-[1.5px] border-accent bg-[linear-gradient(180deg,rgb(247_147_26/0.16),rgb(247_147_26/0.04))] px-4 py-3.5">
+      <section aria-label="Needs attention" className="flex items-center gap-3 rounded-[20px] border-[1.5px] border-accent bg-[linear-gradient(180deg,rgb(247_147_26/0.16),rgb(247_147_26/0.04))] px-4 py-3.5">
         <span className="flex size-10 flex-none items-center justify-center rounded-xl bg-accent text-bg">
           <ShieldIcon size={20} />
         </span>

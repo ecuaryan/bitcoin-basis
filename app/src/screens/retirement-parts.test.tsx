@@ -76,7 +76,7 @@ describe('Retirement half of Taxable and retirement', () => {
   it('gives its BTC, gain, paid and worth in whole dollars, and each account links to its wallet', async () => {
     await show([...base, ...ira]);
     expect(text()).toContain('Retirement0.1000 BTC · kept apart from tax');
-    expect(text()).toContain('Gain$5,000100%');
+    expect(text()).toContain('Gain or loss$5,000100%');
     expect(text()).toContain('Paid$5,000Worth now$10,000');
     expect(text()).not.toMatch(/\$5,000\.00/);
     expect(app?.container.querySelector('a')?.getAttribute('href')).toBe('/wallet/ira');

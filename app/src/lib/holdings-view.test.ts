@@ -17,24 +17,28 @@ describe('Holdings: every worth is lot by lot, so the parts add up to the totals
     expect(view.gainCents).toBe(view.all?.taxable.gainCents);
   });
 
-  it('each year is worth its lots and purchases, and the years add up to the hero in whole dollars', () => {
+  it('each year is worth its lots and purchases, each in whole dollars on its own (no year nudged to make a total)', () => {
     const all = view.all;
     if (all === null) throw new Error('the demo has a retirement wallet');
     for (const r of view.stack) expect(r.worth).toEqual(sumWorth([...r.lots, ...r.retirement], DEMO_PRICE_CENTS));
     const whole = (c: number | null) => Math.trunc((c as number) / 100) * 100;
-    const sum = (k: 'costCents' | 'valueCents' | 'gainCents') => view.stack.reduce((t, r) => t + (r.shown[k] as number), 0);
-    expect(sum('costCents')).toBe(nearestDollar(all.total.costCents));
-    expect(sum('valueCents')).toBe(whole(all.total.valueCents));
-    expect(sum('gainCents')).toBe(whole(all.total.valueCents) - nearestDollar(all.total.costCents));
+    for (const r of view.stack) {
+      expect(r.shown.costCents).toBe(nearestDollar(r.worth.costCents));
+      expect(r.shown.valueCents).toBe(whole(r.worth.valueCents));
+    }
+    // The years still come within a dollar a year of the hero (the card shows no total of its own).
+    const sum = (k: 'costCents' | 'valueCents') => view.stack.reduce((t, r) => t + (r.shown[k] as number), 0);
+    expect(Math.abs(sum('costCents') - all.total.costCents)).toBeLessThanOrEqual(100 * view.stack.length);
+    expect(Math.abs(sum('valueCents') - (all.total.valueCents as number))).toBeLessThanOrEqual(100 * view.stack.length);
     for (const r of view.stack) {
       expect(Math.abs(r.shown.costCents - r.worth.costCents)).toBeLessThan(100);
       expect(Math.abs((r.shown.valueCents as number) - (r.worth.valueCents as number))).toBeLessThan(100);
       expect(r.shown.gainCents).toBe((r.shown.valueCents as number) - r.shown.costCents);
     }
-    // With no price: no worth or gain, and the paid column still adds up.
+    // With no price: no worth or gain, and each year's paid is the same.
     const none = buildHoldingsView(state, holdings(state), null, DEMO_TODAY);
     expect(none.stack.every((r) => r.shown.valueCents === null && r.shown.gainCents === null)).toBe(true);
-    expect(none.stack.reduce((t, r) => t + r.shown.costCents, 0)).toBe(nearestDollar(all.total.costCents));
+    expect(none.stack.map((r) => r.shown.costCents)).toEqual(view.stack.map((r) => r.shown.costCents));
     // Paid does not move with the price.
     const low = buildHoldingsView(state, holdings(state), 3_000_000, DEMO_TODAY);
     expect(low.stack.map((r) => r.shown.costCents)).toEqual(view.stack.map((r) => r.shown.costCents));

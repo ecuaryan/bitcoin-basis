@@ -7,6 +7,7 @@ const HOLDINGS = { sats: 250_000_000, costCents: 150_000_00, unknownCostSats: 0 
 const LOAN: BuyLoan = {
   purchasesCostCents: 30_000_00,
   interestOnPurchasesCents: 1_200_00,
+  unpaidInterestOnPurchasesCents: 0,
   proceedsCents: 0,
   recoveredCents: 0,
   heldSats: 36_000_000, // 0.36 BTC
@@ -35,6 +36,13 @@ describe('planBuy', () => {
       interestPerMonth: { before: 193_75, after: 258_33 },
       available: { before: 20_000_00, after: 10_000_00 },
     });
+  });
+
+  test('interest run up but not paid yet counts in the break-even after, as it does before', () => {
+    // $360 not paid yet: before ($31,200 + $360) ÷ 0.36 BTC; after ($31,560 + $10,000) ÷ 0.46547143 BTC.
+    const r = planBuy({ ...base, loan: { ...LOAN, unpaidInterestOnPurchasesCents: 360_00, breakEvenPriceCents: 87_666_67 } });
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.value.loan?.breakEven).toEqual({ before: 87_666_67, after: 89_285_82 });
   });
 
   test('over the limit goes negative; no limit means no available; a fully recovered loan has no break-even', () => {

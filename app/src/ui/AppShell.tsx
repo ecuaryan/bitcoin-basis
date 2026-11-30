@@ -149,7 +149,7 @@ export function ExitDemoButton({ variant = 'link', className }: { variant?: 'lin
       type="button"
       onClick={() => void clearAll()}
       className={cx(
-        variant === 'primary' ? 'press min-h-11 rounded-xl bg-accent px-4 text-[15px] font-bold text-bg hover:bg-amber' : 'min-h-11 bg-transparent px-3 text-xs text-link',
+        variant === 'primary' ? 'press min-h-11 rounded-xl bg-accent px-4 text-[15px] font-bold text-bg hover:bg-amber' : 'min-h-11 bg-transparent px-3 text-xs quiet-action',
         className,
       )}
     >

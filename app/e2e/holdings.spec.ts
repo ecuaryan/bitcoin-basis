@@ -102,11 +102,11 @@ test('Holdings with a retirement account: all your Bitcoin on top, then one card
   await expect(page.getByRole('region', { name: 'All your Bitcoin', exact: true })).toHaveCount(0);
   await expect(page.getByText(/with retirement/)).toHaveCount(0);
 
-  // The gain is called unrealized and explained.
+  // One name for the gain, its "?" says it is unrealized (not taxed until sold).
   await expect(page.getByText('Gain on paper')).toHaveCount(0);
-  await expect(page.getByText(/^Unrealized gain/)).toBeVisible();
-  await page.getByRole('button', { name: 'What is an unrealized gain?' }).click();
-  await expect(page.getByText('Unrealized: what you would gain if you sold today. No tax is due until you sell.')).toBeVisible();
+  await expect(page.getByText(/^Unrealized gain/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Is this gain taxed?' }).click();
+  await expect(page.getByText('What you would gain or lose if you sold today (an unrealized gain or loss). No tax is due until you sell.')).toBeVisible();
 
   await account.click();
   await expect(page).toHaveURL(/\/wallet\/wallet-retirement$/);
@@ -132,7 +132,7 @@ test('Holdings without a retirement account looks as before: the hero is taxable
   await expect(page.getByText(/unrealized$/)).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Taxable and retirement' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Taxable', exact: true })).toHaveCount(0);
-  await expect(page.getByText(/^Unrealized gain/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Is this gain taxed?' })).toBeVisible();
 });
 
 test('the all-Bitcoin hero shows the average cost of all your Bitcoin', async ({ page }) => {
@@ -166,7 +166,7 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
 
   await expect(stack).toContainText('Retirement');
   await expect(stack).toContainText(/Documented\s*94%/);
-  await expect(stack).toContainText('Percentages are of taxable coins.');
+  await expect(stack).toContainText('Documented and reconstructed shares are of taxable coins.');
   await expect(stack).not.toContainText('Not in a year');
   // 2024: the taxable lots (0.4000) plus the retirement purchase of Jan 18 (0.1000): 0.5000 BTC.
   const y2024 = stack.getByRole('button', { name: /Show the 2024 lots/ });

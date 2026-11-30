@@ -166,8 +166,9 @@ test('Buy: cash moves the average; a loan shows break-even, interest and the lim
   await page.getByLabel('Spend').fill('10000');
   await page.getByLabel('Paid with').selectOption({ label: 'Home equity line' });
   const loan = page.getByRole('region', { name: 'Home equity line' });
-  await expect(loan).toContainText('$82,621');
-  await expect(loan).toContainText('was $64,832');
+  // Break-even counts the interest run up but not paid yet, before and after (the engine's own figures, checked in its tests).
+  await expect(loan).toContainText('$82,717');
+  await expect(loan).toContainText('was $65,068');
   await expect(loan).toContainText('$90.48 a month');
   await expect(loan).toContainText('Over the limit by $4,009.64');
   await expect(all).toContainText('2.2054 7143 BTC');

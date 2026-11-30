@@ -231,7 +231,17 @@
 }
 
 /* Tactile press for buttons and tiles: a quick, small shrink while held. `press-soft` is for wide rows and cards. */
-/* A button that reads as a link (same look as the base <a>). */
+/* A standalone quiet action on its own line or in a header ("+ Add", "Check another statement"): the same look as
+   "Show all" (ghost button text), never underlined. Links inside a sentence use the base <a> look or `text-link`. */
+@utility quiet-action {
+  color: var(--color-soft);
+  font-weight: 600;
+  text-decoration-line: none;
+  &:hover {
+    color: var(--color-text);
+  }
+}
+/* A button inside a sentence that reads as a link (same look as the base <a>). */
 @utility text-link {
   color: var(--color-text);
   font-weight: 600;

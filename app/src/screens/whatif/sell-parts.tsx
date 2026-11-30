@@ -28,7 +28,7 @@ export function Sentence({ parts }: { parts: readonly Segment[] }) {
     <>
       {parts.map((p, i) => {
         if (typeof p === 'string') return <span key={i}>{p}</span>;
-        if ('cents' in p) return <Money key={i} cents={p.cents} precision="dollars" {...(p.bold ? { className: 'font-semibold text-text' } : {})} />;
+        if ('cents' in p) return <Money key={i} cents={p.cents} {...(p.bold ? { className: 'font-semibold text-text' } : {})} />;
         return (
           <strong key={i} className="font-semibold text-text">
             {p.bold}
@@ -106,7 +106,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
       tabIndex={active ? 0 : -1}
       onClick={onSelect}
       className={cx(
-        'relative row-span-8 grid grid-rows-subgrid content-start gap-y-3 rounded-[18px] text-left text-text lg:gap-y-3.5',
+        'relative row-span-8 grid grid-rows-subgrid content-start gap-y-3 rounded-[20px] text-left text-text lg:gap-y-3.5',
         active ? 'border-[1.5px] border-accent bg-[linear-gradient(180deg,rgb(247_147_26/0.16),rgb(247_147_26/0.04))] p-[13px]' : 'border border-line bg-surface p-[13.5px] hover:bg-surface-2',
         className,
       )}
@@ -204,7 +204,7 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
   const used = lotsUsed(plan);
   const count = countOf(used.rows.length, 'lot');
   return (
-    <section aria-label="Lots used" className="flex flex-col rounded-[18px] border border-line bg-surface px-3.5 py-1 @container lg:px-5">
+    <section aria-label="Lots used" className="flex flex-col rounded-[20px] border border-line bg-surface px-3.5 py-1 @container lg:px-5">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="flex min-h-[52px] items-center gap-2.5 bg-transparent p-0 text-left text-text">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 @min-[40rem]:flex-row @min-[40rem]:items-baseline @min-[40rem]:gap-1.5">
           <span className="text-sm font-semibold @min-[40rem]:text-[15px]">Lots used in {planName}</span>

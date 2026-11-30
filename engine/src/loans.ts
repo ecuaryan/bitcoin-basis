@@ -214,6 +214,11 @@ interface Allocation {
    * cycles' interest (each rounded once) − the interest paid for them, never below 0.
    */
   unpaidBilledCents: Cents;
+  /**
+   * ESTIMATE: each draw's share of the interest owed but not paid yet (`accruedCents` + `unpaidBilledCents`), by what
+   * each draw generates in the latest period (by draw amounts when nothing is outstanding). Adds back exactly.
+   */
+  unpaidShares: Cents[];
 }
 
 /**
@@ -251,13 +256,21 @@ function allocate(loan: Loan, draws: readonly LoanDraw[], payments: readonly Loa
   // Cycles that ended on or before `onDate` (a cycle paid ahead is not billed yet), after any settled ones.
   const billed = sum(cuts.slice(1).map((c, k) => (c <= end && c > settled && throughCuts.includes(c) ? interestOf(loan, windows[k] as bigint[]) : 0)));
   const paidForBilled = sum(interestPayments.filter((p) => dayNumber(p.interestThrough) < end && dayNumber(p.interestThrough) + 1 > settled).map((p) => p.interestCents));
+  const accruedCents = accruing ? interestOf(loan, windows.at(-1) as bigint[]) : 0;
+  const unpaidBilledCents = Math.max(0, billed - paidForBilled);
+  // Interest owed but not paid yet, put on the draws that generate it now (by amount when none is outstanding).
+  const unpaid = accruedCents + unpaidBilledCents;
+  // Unpaid interest means some period was charged, so there is a latest window (and draws to put it on).
+  const latest = windows.at(-1) as bigint[];
+  const unpaidShares = unpaid === 0 ? draws.map(() => 0) : splitByWeights(unpaid, latest.some((x) => x > 0n) ? latest : draws.map((d) => BigInt(d.cents)));
   return {
     shares,
     unallocatedCents,
     perPayment,
-    accruedCents: accruing ? interestOf(loan, windows.at(-1) as bigint[]) : 0,
+    accruedCents,
     accruedFrom: accruing ? dateOfDay(lastCut) : null,
-    unpaidBilledCents: Math.max(0, billed - paidForBilled),
+    unpaidBilledCents,
+    unpaidShares,
   };
 }
 
@@ -295,7 +308,9 @@ export interface LoanPurchase {
   upDownCents: Cents | null;
   /** ESTIMATE: its share of the interest paid, by what it generated while outstanding. */
   interestShareCents: Cents;
-  /** upDown − interest share. */
+  /** ESTIMATE: its share of the interest owed but not paid yet (accrued since the last payment, and any billed but unpaid). */
+  unpaidInterestShareCents: Cents;
+  /** upDown − interest share − unpaid interest share: what it gains after all the interest it has run up so far. */
   gainIncludingInterestCents: Cents | null;
 }
 
@@ -382,12 +397,19 @@ export interface LoanSummary {
    * ESTIMATE, plus `unallocatedInterestCents`). Never negative; 0 when every draw was a purchase and none is unallocated.
    */
   interestNotOnPurchasesCents: Cents;
-  /** value − held cost − interest on purchases. */
+  /** ESTIMATE: the purchases' share of the interest owed but not paid yet (see `LoanPurchase.unpaidInterestShareCents`). */
+  unpaidInterestOnPurchasesCents: Cents;
+  /** value − held cost − interest on purchases (paid and unpaid). */
   gainIncludingInterestCents: Cents | null;
-  /** value + proceeds + recovered − cost of every purchase − interest on purchases: the whole result of borrowing to buy. */
-  overallResultCents: Cents | null;
   /**
-   * The price at which the whole result (`overallResultCents`) is zero: (cost of every purchase + interest on purchases −
+   * value + proceeds + recovered − cost of every purchase − interest on purchases, paid and owed but not paid yet: the
+   * whole result of borrowing to buy, as if the loan's interest were settled today.
+   */
+  overallResultCents: Cents | null;
+  /** The result leans on an estimate: interest split with other draws or unallocated, or interest not paid yet. */
+  overallResultEstimated: boolean;
+  /**
+   * The price at which the whole result (`overallResultCents`) is zero: (cost of every purchase + interest on purchases (paid and unpaid) −
    * proceeds − recovered) ÷ held BTC, cents per BTC, half-up. Null with nothing held, or when what already left covers
    * it all (any price is above break-even).
    */
@@ -443,6 +465,7 @@ function purchasesOf(state: LedgerState, a: Analysis, priceCents: Cents | null):
     const closedOut = t.gone.filter((g) => g.kind === 'closed-out');
     const upDownCents = valueCents === null ? null : valueCents - t.heldCostCents;
     const interestShareCents = allocation.shares[i] as number;
+    const unpaidInterestShareCents = allocation.unpaidShares[i] as number;
     purchases.push({
       lotId: d.lotId as LotId,
       linkEntryId: d.entryId,
@@ -462,7 +485,8 @@ function purchasesOf(state: LedgerState, a: Analysis, priceCents: Cents | null):
       valueCents,
       upDownCents,
       interestShareCents,
-      gainIncludingInterestCents: upDownCents === null ? null : upDownCents - interestShareCents,
+      unpaidInterestShareCents,
+      gainIncludingInterestCents: upDownCents === null ? null : upDownCents - interestShareCents - unpaidInterestShareCents,
     });
   });
   return purchases;
@@ -495,6 +519,8 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
   const interestPaidCents = sum(payments.map((p) => p.interestCents));
   const otherDrawsCents = drawnCents - purchasesDrawnCents;
   const interestOnPurchasesCents = total((p) => p.interestShareCents);
+  const unpaidInterestOnPurchasesCents = total((p) => p.unpaidInterestShareCents);
+  const interestRunUpCents = interestOnPurchasesCents + unpaidInterestOnPurchasesCents;
   const heldSats = total((p) => p.heldSats);
   const heldCostCents = total((p) => p.heldCostCents);
   const proceedsCents = total((p) => p.proceedsCents);
@@ -503,9 +529,9 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
   const valueCents = priceCents === null ? null : total((p) => p.valueCents as number);
   const upDownCents = valueCents === null ? null : valueCents - heldCostCents;
   const throughDates = payments.filter((p) => p.interestCents > 0).map((p) => p.interestThrough).sort(compareStrings);
-  // What the coins still held must bring in for the whole result to be zero: every purchase's cost and its interest,
-  // less what coins that already left brought in (sold, spent, paid back by a frozen platform).
-  const breakEvenCents = purchasesCostCents + interestOnPurchasesCents - proceedsCents - recoveredCents;
+  // What the coins still held must bring in for the whole result to be zero: every purchase's cost and its interest
+  // (paid, and owed but not paid yet), less what coins that already left brought in (sold, spent, paid back by a frozen platform).
+  const breakEvenCents = purchasesCostCents + interestRunUpCents - proceedsCents - recoveredCents;
   const perBtc = (cents: Cents): Cents | null => (heldSats === 0 ? null : mulDivOrNull(cents, SATS_PER_BTC, heldSats));
   return {
     loanId: loan.id,
@@ -553,9 +579,11 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
     interestOnPurchasesEstimated: otherDrawsCents !== 0 || allocation.unallocatedCents !== 0,
     unallocatedInterestCents: allocation.unallocatedCents,
     interestNotOnPurchasesCents: interestPaidCents - interestOnPurchasesCents,
-    gainIncludingInterestCents: upDownCents === null ? null : upDownCents - interestOnPurchasesCents,
+    unpaidInterestOnPurchasesCents,
+    gainIncludingInterestCents: upDownCents === null ? null : upDownCents - interestRunUpCents,
     recoveredCents,
-    overallResultCents: valueCents === null ? null : valueCents + proceedsCents + recoveredCents - purchasesCostCents - interestOnPurchasesCents,
+    overallResultCents: valueCents === null ? null : valueCents + proceedsCents + recoveredCents - purchasesCostCents - interestRunUpCents,
+    overallResultEstimated: otherDrawsCents !== 0 || allocation.unallocatedCents !== 0 || unpaidInterestOnPurchasesCents !== 0,
     breakEvenPriceCents: breakEvenCents > 0 ? perBtc(breakEvenCents) : null,
     payoffPriceCents: heldSats === 0 ? null : Number(ceilDiv(BigInt(owedNowCents) * BigInt(SATS_PER_BTC), BigInt(heldSats))),
     payoffLeftoverSats: priceCents === null || priceCents <= 0 ? null : heldSats - satsFor(owedNowCents, priceCents),

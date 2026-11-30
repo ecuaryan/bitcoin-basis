@@ -16,6 +16,7 @@ import { Card } from '../../ui/Card.tsx';
 import { Callout, TextField } from '../../ui/form-fields.tsx';
 import { BtcInput } from '../../ui/formatted-inputs.tsx';
 import { useToast } from '../../ui/Toast.tsx';
+import { usePrefs } from '../../ui/prefs.tsx';
 import { useAmount } from '../log/hooks.ts';
 import { describeEntry } from '../../lib/describe-entry.ts';
 import { buildItems, entryRows, NO_FILTER, RECHECK_REASON } from '../../lib/entry-list.ts';
@@ -102,6 +103,19 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wa
 
 type Unit2 = 'btc' | 'sats';
 
+/** With amounts hidden there is nothing to compare: the check asks to show them first (never "Yes" to a hidden figure). */
+function ShowToCheck({ walletName }: { walletName: string }) {
+  const { toggleHidden } = usePrefs();
+  return (
+    <>
+      <p className="m-0 text-[15px] leading-snug text-soft">Show amounts to check what {walletName} shows.</p>
+      <Button variant="secondary" onClick={toggleHidden} className="self-start">
+        Show amounts
+      </Button>
+    </>
+  );
+}
+
 /** "What X shows", in BTC or sats, then Check (or Save). Hands back the sats, or null when nothing usable was entered. */
 function BalanceForm({ walletName, inputRef, error, saving, submitLabel, onSubmit, onEdit, onBack }: { walletName: string; inputRef: React.RefObject<HTMLInputElement | null>; error: string | null; saving: boolean; submitLabel: string; onSubmit(sats: number | null): void; onEdit(): void; onBack?(): void }) {
   const [unit, setUnit] = useState<Unit2>('btc');
@@ -158,6 +172,7 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
   const [pending, setPending] = useState<{ entry: BalanceConfirmEntry; diff: number; since: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const { masked } = usePrefs();
   const confirmed = lastConfirmed(state, wallet.id);
   const lastCheck = state.balanceChecks.filter((c) => c.wallet === wallet.id).at(-1);
   const wallets = useMemo(() => new Map(state.wallets.map((w) => [w.id, w])), [state.wallets]);
@@ -231,14 +246,18 @@ function ConfirmBalance({ wallet, sats, inputRef, onLost }: { wallet: Wallet; sa
     <Card as="section" aria-label="Does it match?" className="flex flex-col gap-3">
       <SectionHeader title="Does it match?" right={<SectionCount>{confirmedLabel(confirmed, today)}</SectionCount>} className="-my-2" />
       {confirmed === null ? <p className="-mt-1.5 m-0 text-xs leading-snug text-muted">A quick check that nothing was missed. If the numbers differ, a buy or fee wasn&apos;t logged.</p> : null}
-      <p className="m-0 text-[15px] leading-snug">
-        Does {wallet.name} show{' '}
-        <strong className="font-semibold">
-          <Amount sats={sats} showUnit interactive={false} />
-        </strong>
-        ?
-      </p>
-      {!different ? (
+      {masked ? (
+        <ShowToCheck walletName={wallet.name} />
+      ) : (
+        <p className="m-0 text-[15px] leading-snug">
+          Does {wallet.name} show{' '}
+          <strong className="font-semibold">
+            <Amount sats={sats} showUnit interactive={false} />
+          </strong>
+          ?
+        </p>
+      )}
+      {masked ? null : !different ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" disabled={saving} onClick={() => void submit.run({ kind: 'yes' })}>
             {saving ? 'Saving…' : 'Yes'}
@@ -517,6 +536,7 @@ function RetirementCheck({ wallet, holding, onLog }: { wallet: Wallet; holding: 
   const [different, setDifferent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const last = state.retirementSnapshots.filter((s) => s.wallet === wallet.id).at(-1);
+  const { masked } = usePrefs();
   const byPurchases = holding?.balanceFrom === 'purchases';
   const sats = holding?.sats ?? 0;
   const check = holding?.snapshot ?? null;
@@ -560,14 +580,18 @@ function RetirementCheck({ wallet, holding, onLog }: { wallet: Wallet; holding: 
       {byPurchases ? (
         <>
           {check === null ? <p className="-mt-1.5 m-0 text-xs leading-snug text-muted">A quick check that nothing was missed. If the numbers differ, a purchase wasn&apos;t logged.</p> : null}
-          <p className="m-0 text-[15px] leading-snug">
-            Does {wallet.name} show{' '}
-            <strong className="font-semibold">
-              <Amount sats={sats} showUnit interactive={false} />
-            </strong>
-            ?
-          </p>
-          {wallet.archived ? null : different ? (
+          {masked ? (
+            <ShowToCheck walletName={wallet.name} />
+          ) : (
+            <p className="m-0 text-[15px] leading-snug">
+              Does {wallet.name} show{' '}
+              <strong className="font-semibold">
+                <Amount sats={sats} showUnit interactive={false} />
+              </strong>
+              ?
+            </p>
+          )}
+          {wallet.archived || masked ? null : different ? (
             form
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -616,7 +640,7 @@ function RetirementPurchases({ wallet, purchases, onLog }: { wallet: Wallet; pur
         title="Purchases, newest first"
         right={
           wallet.archived ? null : (
-            <button type="button" onClick={onLog} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] text-link">
+            <button type="button" onClick={onLog} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] quiet-action">
               <PlusIcon size={14} />
               Log a purchase
             </button>

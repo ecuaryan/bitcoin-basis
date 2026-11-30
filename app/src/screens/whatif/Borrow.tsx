@@ -201,7 +201,7 @@ export function Borrow() {
     const room = lenderRoom(plan);
     const saleTax = taxEffectLabel(sale.totalTaxCents, 'Tax that sale would add', 'Tax that sale would save');
     const rows: [string, ReactNode][] = [
-      ['Interest a year', <Money key="i" cents={plan.interestPerYearCents} precision="dollars" />],
+      ['Interest a year', <Money key="i" cents={plan.interestPerYearCents} />],
       [
         'If the lender sells',
         <span key="s">
@@ -211,17 +211,17 @@ export function Borrow() {
       [
         saleTax.label,
         <span key="t">
-          <Money cents={saleTax.cents} precision="dollars" /> · {sale.gainCents < 0 ? 'loss' : 'gain'} <Money cents={Math.abs(sale.gainCents)} precision="dollars" />
+          <Money cents={saleTax.cents} /> · {sale.gainCents < 0 ? 'loss' : 'gain'} <Money cents={Math.abs(sale.gainCents)} />
           {covered ? ' covered by losses from past years' : ''}
         </span>,
       ],
     ];
     results = (
       <>
-        <section aria-label="Loan vs. coin value" className="flex flex-col gap-3.5 rounded-[18px] border-[1.5px] border-accent bg-[linear-gradient(180deg,rgb(247_147_26/0.16),rgb(247_147_26/0.04))] p-4">
+        <section aria-label="Loan vs. coin value" className="flex flex-col gap-3.5 rounded-[20px] border border-line bg-surface p-4 lg:p-5">
           <div className="flex items-end justify-between">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-semibold tracking-[0.02em] text-amber">LOAN VS. COIN VALUE TODAY</span>
+              <span className="text-xs normal-nums tracking-[0.06em] text-muted">LOAN VS. COIN VALUE TODAY</span>
               <span className="font-display text-[34px] font-semibold leading-[1.1]">{percentFromBp(plan.ltvBp)}</span>
             </div>
             {room.kind === 'sells' ? (
@@ -240,7 +240,7 @@ export function Borrow() {
           <Bar plan={plan} todayCents={price} />
           <PriceAgeLine className="-mt-2 self-end" />
         </section>
-        <section aria-label="Costs" className="rounded-[18px] border border-line bg-surface px-4 py-0.5">
+        <section aria-label="Costs" className="rounded-[20px] border border-line bg-surface px-4 py-0.5">
           <dl className="m-0">
             {rows.map(([k, v], i) => (
               <div key={k} className={cx('flex min-h-[52px] items-center justify-between gap-4', i < rows.length - 1 && 'border-b border-line')}>

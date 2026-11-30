@@ -9,9 +9,9 @@ import type { WorthNow } from './worth-now.ts';
 
 // ---- Tags on loan-funded purchases ------------------------------------------------------------
 
-/** The short word on a purchase paid with a loan: `HELOC` for a home equity line, else `Loan`. */
+/** The tag on a purchase paid with a loan: the loan's own name, so the tag and the loan never go by two names. */
 export function loanTag(name: string): string {
-  return /heloc|home[\s-]*equity/i.test(name) ? 'HELOC' : 'Loan';
+  return name.trim() === '' ? 'Loan' : name.trim();
 }
 
 export interface LoanTagInfo {

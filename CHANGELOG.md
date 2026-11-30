@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Changed (second polish review)
+
+- **A loan's "Gain or loss after interest" now counts all the interest so far**, including interest owed but not paid yet (≈ $17.03 on the demo loan). Before, it counted only interest paid, while "If paid off today" counted both. The result, each purchase's "after interest", the break-even and What if › Buy's break-even all use it now, and the "?" lists "Interest not paid yet" on its own line.
+- Each year on Holdings' stack is rounded on its own, to its nearest dollar, and its year sheet shows the same whole dollars. Before, a year could be nudged by a dollar so the years added up to a total the card doesn't show.
+- A loan's "Bitcoin held" shows all 8 decimals, the same as its purchases table total (it showed 0.0723 next to 0.0722 8000).
+- All purchases fits a phone screen (the Total row no longer widens the date column). Under the total it now says why it differs from what you hold: "You hold 2.1000 0000 BTC: these purchases, plus Bitcoin you received, minus Bitcoin sold, spent, given or paid in fees."
+- Standalone quiet actions ("+ Add", "+ Log a purchase", "Check another statement", "Exit demo") look like "Show all" (no underline); only links inside a sentence are underlined.
+- The loan page's "Log a payment" moved from an orange button in the list to the Payments header, and the payment count shows once.
+- Records' recent entries and its Entries list sit in cards like every other list.
+- Every card has the same corner. The tax answer and Borrow's chart card lost their orange border, and their labels are grey.
+- Loan and tax figures that were in whole dollars now show cents: Records › Loans "Owed $4,009.64 · 7.75% APR", Borrow's interest a year and sale tax, and What if's "keeps … more losses".
+- One name for the gain: "Gain or loss" (Taxable and Retirement too), with "Change" in the Paid · Worth now · Change panels.
+- Loan purchases carry the loan's own name ("Home equity line") instead of "HELOC".
+- With amounts hidden, the balance check asks you to show them ("Show amounts to check what Strike shows.") instead of asking "Yes" to a hidden figure. A loan's "Price now" stays visible, like the header price.
+- Holdings' stack footnote says what it means: "Documented and reconstructed shares are of taxable coins."
+- Tax season shows an income or Bitcoin-back total only over two or more items, and its footer lines align.
+- A purchase's sheet shows "Documentation" only when it isn't Documented, and a never-edited entry's History is one line ("Entered") without repeating its figures.
+- Settings names time zones as people say them ("Mountain Time · Boise"), and Hide amounts' help no longer says "Tap".
+
 ### Changed (polish: links, choosers, retirement wallet)
 
 - Links and quiet text buttons are no longer orange: they are plain text with a soft underline. Orange now means the main button, what is selected, and the big number; amber text means a warning.

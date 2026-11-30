@@ -29,7 +29,7 @@ function facts(e: Entry, name: (id: string) => string, loan: (id: string) => str
   };
   switch (e.kind) {
     case 'buy':
-      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ...documentation(e.tier)];
     case 'receive':
       return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Value that day', e.valueCents), ...perBtc('Price that day', e.valueCents, e.sats), ['Source', e.source.type === 'rebate' ? 'bitcoin back on a purchase' : e.source.type]];
     case 'move':
@@ -43,7 +43,7 @@ function facts(e: Entry, name: (id: string) => string, loan: (id: string) => str
     case 'retirement-buy':
       return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Paid', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Counts for tax', 'No, retirement']];
     case 'opening-lot':
-      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Cost', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ['Documentation', TIER_LABEL[e.tier]], ['Where the record is', e.origin]];
+      return [['Wallet', name(e.wallet)], coins('Bitcoin', e.sats), cash('Cost', e.costCents), ...perBtc('Cost per BTC', e.costCents, e.sats), ...documentation(e.tier), ['Where the record is', e.origin]];
     case 'balance-confirm':
     case 'retirement-snapshot':
       return [['Wallet', name(e.wallet)], coins('Balance', e.sats)];
@@ -180,9 +180,14 @@ function EntryActions({ run, state, onClose }: { run: EntryRun; state: LedgerSta
   );
 }
 
+/** The documentation row only when it says something: Documented is the usual case, so it is not repeated on every purchase. */
+function documentation(tier: keyof typeof TIER_LABEL): [string, string][] {
+  return tier === 'documented' ? [] : [['Documentation', TIER_LABEL[tier]]];
+}
+
 function versionLabel(v: Entry, n: number, total: number): string {
   if (v.kind === 'delete') return 'Removed';
-  if (n === 1) return 'First entered';
+  if (n === 1) return total === 1 ? 'Entered' : 'First entered';
   if (isRecheck(v)) return 'Checked again';
   return `Edited (version ${n} of ${total})`;
 }
@@ -248,11 +253,12 @@ export function EntrySheet({ run, state, today, onClose }: { run: EntryRun; stat
                   <span className="flex items-center justify-between gap-3">
                     <span className={cx('font-semibold', v.kind === 'delete' && 'text-loss')}>
                       {versionLabel(v, n, history.length)}
-                      {isNow && ' · now'}
+                      {isNow && history.length > 1 && ' · current'}
                     </span>
                     <span className="text-xs text-muted">{shortDate(localDate(v.at, v.tz))}</span>
                   </span>
-                  {v.kind !== 'delete' && (
+                  {/* Never edited: the figures are the ones above, so they are not repeated. */}
+                  {v.kind !== 'delete' && history.length > 1 && (
                     <span className="text-xs text-soft">
                       {l.sats !== null && <Amount sats={l.sats} showUnit interactive={false} />}
                       {l.sats !== null && l.cents !== null && ' · '}

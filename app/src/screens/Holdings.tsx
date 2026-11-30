@@ -77,11 +77,11 @@ function WorthPlaceholder({ loading }: { loading: boolean }) {
 }
 
 
-const UNREALIZED_HELP = 'Unrealized: what you would gain if you sold today. No tax is due until you sell.';
+const UNREALIZED_HELP = 'What you would gain or lose if you sold today (an unrealized gain or loss). No tax is due until you sell.';
 
-/** The "?" beside "Unrealized gain". */
+/** The "?" beside the taxable "Gain or loss". */
 function useUnrealizedHelp() {
-  return useHelp('What is an unrealized gain?', UNREALIZED_HELP);
+  return useHelp('Is this gain taxed?', UNREALIZED_HELP);
 }
 
 /** The unused losses from earlier returns, with a "?" that says what they are. */
@@ -262,7 +262,7 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
       ) : null}
       <div className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
-          {gain !== null && gain < 0 ? 'Unrealized loss' : 'Unrealized gain'}
+          Gain or loss
           {inCard ? null : (
             <>
               {' '}

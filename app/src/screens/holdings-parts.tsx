@@ -13,7 +13,7 @@ import { useHelp, useLotHelp } from '../ui/Help.tsx';
 import { ChevronRightIcon } from '../ui/icons.tsx';
 import { usePrice } from '../data/price-provider.tsx';
 import { PriceUnavailableLine } from '../ui/PriceProblem.tsx';
-import { sumWorth, worthNow } from '../lib/worth-now.ts';
+import { worthNow } from '../lib/worth-now.ts';
 import { ChangeIcon, ChangeStack, PANEL, percentText, WorthPair, WorthSummary, shownOf, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
 import { loanTagFor } from '../lib/loans-view.ts';
@@ -77,7 +77,7 @@ export function StackRows({ stack, onPick }: { stack: StackYear[]; onPick(year: 
 
 /** A year's paid → worth now over its change: `$27,900 → $86,400` over `▲ $58,500 · 210%`. Plain text, inside the year's button. */
 function YearFigures({ row, wide = false }: { row: StackYear; wide?: boolean }) {
-  // Whole dollars that add up to the hero across the years (`row.shown`); the change is their difference.
+  // Each year in whole dollars (`row.shown`, the same as its year sheet); the change is their difference.
   const shown = wholeShown({ costCents: row.shown.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
   return <WorthPair shown={shown} precision="dollars" align={wide ? 'center' : 'end'} className={wide ? 'w-full border-t border-line pt-2 text-[13px]' : 'text-xs'} changeClassName={wide ? 'text-xs' : 'text-xs'} />;
 }
@@ -192,7 +192,7 @@ export function StackCard({ view, wide, onPick }: { view: HoldingsView; wide: bo
           </span>
         </p>
       ) : null}
-      <span className="text-xs text-muted">{view.all === null ? '' : 'Percentages are of taxable coins. '}Pick a year to see each lot and where it came from.</span>
+      <span className="text-xs text-muted">{view.all === null ? '' : 'Documented and reconstructed shares are of taxable coins. '}Pick a year to see each lot and where it came from.</span>
     </Card>
   );
 }
@@ -304,7 +304,7 @@ export function YearSheet({ row, onClose }: { row: StackYear | null; onClose(): 
           </p>
           {lotHelp.panel ? <div className="mb-2">{lotHelp.panel}</div> : null}
           <TierLegend tiers={row.lots.length > 0 ? tiersPresent(row.byTier) : []} retirement={row.retirementSats > 0} className="mb-2" />
-          <YearTotal row={row} priceCents={priceCents} />
+          <YearTotal row={row} />
           <ul className="m-0 list-none p-0">
             {row.pieces.map((piece) =>
               piece.kind === 'lot' ? <CoinRow key={piece.lot.id} lot={piece.lot} priceCents={priceCents} /> : <RetirementPurchaseRow key={piece.purchase.id} purchase={piece.purchase} />,
@@ -316,9 +316,10 @@ export function YearSheet({ row, onClose }: { row: StackYear | null; onClose(): 
   );
 }
 
-/** What everything bought that year cost and is worth now, taxable and retirement, each piece valued on its own. */
-function YearTotal({ row, priceCents }: { row: StackYear; priceCents: number | null }) {
-  return <WorthSummary shown={shownOf(sumWorth([...row.lots, ...row.retirement], priceCents))} label={`${row.year} total`} className="mb-2" />;
+/** What everything bought that year cost and is worth now: a summary, so whole dollars, the same figures as its column on Holdings. */
+function YearTotal({ row }: { row: StackYear }) {
+  const shown = wholeShown({ costCents: row.shown.costCents, valueCents: row.shown.valueCents, gainCents: row.shown.gainCents, percent: row.worth.percent });
+  return <WorthSummary shown={shown} precision="dollars" label={`${row.year} total`} className="mb-2" />;
 }
 
 // ---- Wallets ---------------------------------------------------------------------------
@@ -392,7 +393,7 @@ export function RetirementFigures({ view }: { view: HoldingsView }) {
       </h3>
       {gain === null ? null : (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted">{gain < 0 ? 'Loss' : 'Gain'}</span>
+          <span className="text-xs text-muted">Gain or loss</span>
           <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             <span className={cx('inline-flex items-center gap-2 font-display text-[30px] font-semibold leading-none tracking-[-0.02em]', gain < 0 ? 'text-loss' : 'text-gain')}>
               {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}

@@ -12,8 +12,9 @@ const loan = state.loans.find((l) => l.id === DEMO_LOAN_ID);
 describe('loan words', () => {
   it('tags a home equity line HELOC and anything else Loan', () => {
     expect(loanTag('HELOC')).toBe('HELOC');
-    expect(loanTag('Home equity line')).toBe('HELOC');
-    expect(loanTag('Margin loan')).toBe('Loan');
+    expect(loanTag('Home equity line')).toBe('Home equity line');
+    expect(loanTag(' Margin loan ')).toBe('Margin loan');
+    expect(loanTag('  ')).toBe('Loan');
   });
   it('says how far the price is from break-even in the nearest whole percent', () => {
     expect(breakEvenWords(7_000_000, 10_000_000)).toBe('Price is 30% below break-even');
@@ -57,7 +58,7 @@ describe('the demo loan', () => {
     const tags = loanTags(state);
     expect(tags.size).toBe(4);
     const [lot] = [...tags.keys()];
-    expect(loanTagFor(state, `M9:${lot}`)).toEqual({ loanId: DEMO_LOAN_ID, name: 'Home equity line', tag: 'HELOC' });
+    expect(loanTagFor(state, `M9:${lot}`)).toEqual({ loanId: DEMO_LOAN_ID, name: 'Home equity line', tag: 'Home equity line' });
     expect(loanTagFor(state, 'nothing')).toBeNull();
   });
   it('is paid up on the demo day, so there is no reminder', () => {

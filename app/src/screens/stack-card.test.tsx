@@ -45,7 +45,7 @@ describe('Your stack, by year bought', () => {
       expect(app.container.querySelectorAll('.bg-cream')).toHaveLength(0);
       expect(text()).toContain('Retirement');
       // The documented share is the taxable lots' only, and says so.
-      expect(text()).toContain('Percentages are of taxable coins.');
+      expect(text()).toContain('Documented and reconstructed shares are of taxable coins.');
       expect(text()).not.toContain('Not in a year');
     });
 
@@ -105,7 +105,8 @@ describe('Year sheet with a retirement purchase', () => {
     expect(sheet.textContent).toContain('2025 lots');
     expect(sheet.textContent).toContain('1 lot, newest first.');
     const total = [...sheet.querySelectorAll('dl[aria-label="2025 total"] dd')].map((d) => d.textContent);
-    expect(total).toEqual(['$5,000.00', '$10,000.00', 'up $5,000.00, 100%']);
+    // A summary, so whole dollars (the same figures as the year's column on Holdings).
+    expect(total).toEqual(['$5,000', '$10,000', 'up $5,000, 100%']);
     const row = sheet.querySelector('li button') as HTMLButtonElement;
     expect(row.textContent).toContain('0.1000 0000');
     expect(row.textContent).toContain('Mar 1, 2025My IRA');

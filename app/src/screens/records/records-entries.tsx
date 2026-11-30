@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { buildItems, entryRows, entryYears, KIND_GROUPS, NO_FILTER, type EntryFilter, type KindGroup } from '../../lib/entry-list.ts';
 import { countOf } from '../../lib/format.ts';
+import { Card } from '../../ui/Card.tsx';
 import { Field, SelectBox } from '../../ui/Field.tsx';
 import { SearchIcon } from '../../ui/more-icons.tsx';
 import { EmptyLine, SectionCount, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
@@ -59,15 +60,15 @@ export function EntriesView({ autoFocusSearch = false }: { autoFocusSearch?: boo
           ))}
         </SelectBox>
       </div>
-      <section aria-label="Entries" className="flex flex-col">
-        <SectionHeader title={filtered ? 'Matching entries' : 'Entries'} right={<SectionCount>{filtered ? `${rows.length} of ${entriesCount(base)}` : entriesCount(rows.length)}</SectionCount>} />
+      <Card as="section" aria-label="Entries" className="flex flex-col">
+        <SectionHeader title={filtered ? 'Matching entries' : 'Entries'} right={<SectionCount>{filtered ? `${rows.length} of ${entriesCount(base)}` : entriesCount(rows.length)}</SectionCount>} className="-mt-2" />
         {rows.length === 0 ? (
-          <EmptyLine className="rounded-[18px] border border-line bg-surface px-4">{filtered ? 'Nothing matches. Clear a filter or try other words.' : 'Nothing logged yet.'}</EmptyLine>
+          <EmptyLine>{filtered ? 'Nothing matches. Clear a filter or try other words.' : 'Nothing logged yet.'}</EmptyLine>
         ) : (
-          <EntryTable runs={rows.slice(0, shown)} wallets={wallets} onOpen={setOpenId} label="Entries, newest first" className="rounded-[18px] border border-line bg-surface px-3.5 py-0.5" />
+          <EntryTable runs={rows.slice(0, shown)} wallets={wallets} onOpen={setOpenId} label="Entries, newest first" />
         )}
         {rows.length > shown && <ShowMore onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, rows.length - shown)} more</ShowMore>}
-      </section>
+      </Card>
       {open && <EntrySheet run={open} state={state} today={today} onClose={() => setOpenId(null)} />}
     </div>
   );

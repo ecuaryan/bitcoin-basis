@@ -10,7 +10,7 @@ import { MoneyInput, PercentInput } from '../../ui/formatted-inputs.tsx';
 import { SelectBox } from '../../ui/Field.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useWriter } from '../../ui/use-writer.ts';
-import { draftFrom, FILING_LABELS, needsOwnRate, NO_STATE_TAX, OTHER_STATE, patchFrom, stateOptionLabel, taxProfileSet, timeZoneChoices, type SettingsDraft } from './settings-logic.ts';
+import { draftFrom, FILING_LABELS, needsOwnRate, NO_STATE_TAX, OTHER_STATE, patchFrom, stateOptionLabel, taxProfileSet, timeZoneChoices, timeZoneLabel, type SettingsDraft } from './settings-logic.ts';
 
 /** How long after the last change the settings are saved. */
 export const SAVE_DELAY_MS = 1500;
@@ -36,7 +36,7 @@ function SavedMark({ show, children }: { show: boolean; children: ReactNode }) {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card as="section" aria-label={title} className="flex flex-col gap-3 !rounded-[18px] !p-4">
+    <Card as="section" aria-label={title} className="flex flex-col gap-3 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
       {children}
     </Card>
@@ -175,7 +175,7 @@ export function SettingsView() {
           <SelectBox label="Time zone" value={draft.timeZone} onChange={(e) => pick('timeZone', e.target.value)}>
             {zones.map((z) => (
               <option key={z} value={z}>
-                {z.replaceAll('_', ' ')}
+                {timeZoneLabel(z)}
               </option>
             ))}
           </SelectBox>

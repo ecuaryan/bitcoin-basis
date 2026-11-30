@@ -29,12 +29,12 @@ export function LoansView() {
     <div className="flex flex-col gap-3">
       <h2 className="m-0 hidden font-display text-2xl font-semibold lg:block">Loans</h2>
       {loans.length === 0 ? (
-        <Card className="flex flex-col gap-2 !rounded-[18px] !p-4">
+        <Card className="flex flex-col gap-2 !p-4">
           <p className="m-0 text-[15px] font-semibold">Bought Bitcoin with borrowed money?</p>
           <p className="m-0 text-[13px] leading-snug text-muted">Track a home equity line or other loan to see where you stand with the interest included: what you owe, your break-even price, and what would be left if you paid it off today. Tracking only: it never changes your cost or taxes.</p>
         </Card>
       ) : (
-        <Card as="section" aria-label="Loans" className="flex flex-col !rounded-[18px] !p-2">
+        <Card as="section" aria-label="Loans" className="flex flex-col !p-2">
           {loans.map(({ loan, s }) => (
             <Link key={loan.id} to={`/loans/${loan.id}`} className="press-soft flex min-h-14 items-center justify-between gap-3 rounded-xl pl-3 pr-2 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2">
               <span className="flex min-w-0 flex-col py-2">
@@ -44,7 +44,7 @@ export function LoansView() {
                     'Closed'
                   ) : (
                     <>
-                      Owed <PlainMoney cents={s.principalOwedCents} precision="dollars" /> · {formatAprPercent(s.aprMillionths)}
+                      Owed <PlainMoney cents={s.principalOwedCents} /> · {formatAprPercent(s.aprMillionths)} APR
                     </>
                   )}
                 </span>

@@ -1,4 +1,4 @@
-import { averageCostPerBtc } from '@bitcoin-basis/engine';
+import { allBitcoin, averageCostPerBtc } from '@bitcoin-basis/engine';
 import { DetailHeader } from '../ui/DetailHeader.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -44,7 +44,7 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sor
 /** Every purchase in the Recent purchases table, filtered by wallet and year, sorted by any column, with a Total row. */
 export function AllPurchases() {
   useTitle('All purchases');
-  const { entries, state, today } = useLedger();
+  const { entries, state, today, holdings } = useLedger();
   const { quote } = usePrice();
   const priceCents = quote?.usdCents ?? null;
   const [params, setParams] = useSearchParams();
@@ -72,6 +72,9 @@ export function AllPurchases() {
   const rows = useMemo(() => sortPurchases(all.filter((r) => (wallet === ALL || r.wallet === wallet) && (year === ALL || r.date.startsWith(year))), sort, priceCents), [all, wallet, year, sort, priceCents]);
   const total = sumWorth(rows, priceCents);
   const avg = averageCostPerBtc(total.costCents, total.sats);
+  // Unfiltered, the total bought is not what you hold: say why the two differ, once, under the table.
+  const heldSats = useMemo(() => allBitcoin(state, holdings, priceCents).total.sats, [state, holdings, priceCents]);
+  const unfiltered = filters.wallet === ALL && filters.year === ALL;
   const open = all.find((r) => r.run.item.id === openId) ?? null;
 
   return (
@@ -137,8 +140,9 @@ export function AllPurchases() {
             {/* Each purchase valued on its own, then summed, so the rows add up to this exactly. */}
             <div role="group" aria-label="Total" className={cx(ROW, 'gap-y-0.5 border-t border-line pt-3 @min-[56rem]:items-center')}>
               <span className={cx(C.date, MAIN, 'font-semibold')}>
-                Total bought
-                {/* The count is above the table; on a phone it would widen the date column past the card. */}
+                Total
+                {/* "bought" and the count only when wide: on a phone they would widen the date column past the card. */}
+                <span className={WIDE_ONLY}> bought</span>
                 <span className={cx(SUB, WIDE_ONLY, 'font-normal text-muted')}>
                   {'\u00a0·\u00a0'}
                   {countOf(rows.length, 'purchase')}
@@ -166,6 +170,11 @@ export function AllPurchases() {
             </div>
           </div>
         )}
+        {rows.length > 0 && unfiltered && heldSats !== total.sats ? (
+          <p className="m-0 mt-3 text-xs leading-snug text-muted">
+            You hold <Amount sats={heldSats} showUnit alwaysBtc interactive={false} />: these purchases, plus Bitcoin you received, minus Bitcoin sold, spent, given or paid in fees{state.wallets.some((w) => w.frozen) ? ', and coins in frozen wallets' : ''}.
+          </p>
+        ) : null}
       </Card>
       {open && <EntrySheet run={open.run} state={state} today={today} onClose={() => setOpenId(null)} />}
     </div>

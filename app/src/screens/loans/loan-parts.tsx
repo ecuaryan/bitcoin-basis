@@ -21,11 +21,11 @@ export const LOAN_ESTIMATE_HELP =
 
 /** What the "?" beside the loan page's big number says. */
 export const LOAN_RESULT_HELP =
-  'Everything this loan bought, coins already sold or spent included. ≈ marks an estimate: each purchase’s share of the interest is split by how long its money was borrowed.';
+  'Everything this loan bought, coins already sold or spent included, less all the interest so far: paid, and owed but not paid yet. ≈ marks an estimate: each purchase’s share of the interest is split by how long its money was borrowed.';
 
 /** What the break-even's "?" says. */
 export const BREAK_EVEN_HELP =
-  'The price at which the result above is zero: the Bitcoin from this loan’s purchases that you still hold would cover what every purchase cost plus the interest paid so far, less what coins already sold or spent brought in. Interest not paid yet is left out until you pay it.';
+  'The price at which the result above is zero: the Bitcoin from this loan’s purchases that you still hold would cover what every purchase cost plus the interest so far (paid, and owed but not paid yet), less what coins already sold or spent brought in.';
 
 /** What the "?" beside "If you paid it off today" says. */
 export const PAYOFF_HELP =
@@ -43,9 +43,14 @@ export function Approx() {
   );
 }
 
-/** The small word on a purchase paid with a loan (`HELOC`). */
+/** The small tag on a purchase paid with a loan: the loan's name (`Home equity line`). */
 export function LoanBadge({ tag, className }: { tag: string; className?: string }) {
-  return <span className={cx('flex-none rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft', className)}>{tag}</span>;
+  // The loan's name: a long one is cut short (the full name is in its title).
+  return (
+    <span title={tag} className={cx('max-w-[11rem] flex-none truncate rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft', className)}>
+      {tag}
+    </span>
+  );
 }
 
 /** Dollars with a sign and the gain or loss color. `plain` inside links and buttons. */
@@ -127,7 +132,7 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
           <span>
             Break-even{' '}
             <span className="font-semibold text-text">
-              {s.interestOnPurchasesEstimated ? <Approx /> : null}
+              {s.overallResultEstimated ? <Approx /> : null}
               <PlainMoney cents={breakEven} />
             </span>
           </span>
@@ -153,9 +158,8 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
           {price === null ? null : (
             <>
               Price now{' '}
-              <span className="font-semibold text-text">
-                <PlainMoney cents={price} precision="dollars" />
-              </span>
+              {/* The market's price, not yours: shown with amounts hidden, like the header price. */}
+              <span className="font-semibold text-text tabular-nums">{formatMoney(price, { precision: 'dollars' })}</span>
               <PriceAge quote={quote} />
             </>
           )}
@@ -174,7 +178,7 @@ export interface LoanTopExtras {
 
 /**
  * What is in the result, as a short list that adds up: worth now, plus what coins already sold or spent (or a frozen
- * platform paid back) brought in, less what every purchase cost and the interest on it. Under the loan page's "?".
+ * platform paid back) brought in, less what every purchase cost and the interest on it (paid, and not paid yet). Under the loan page's "?".
  */
 export function ResultBreakdown({ s }: { s: LoanSummary }) {
   if (s.valueCents === null || s.overallResultCents === null) return null;
@@ -184,7 +188,8 @@ export function ResultBreakdown({ s }: { s: LoanSummary }) {
     ...(s.proceedsCents > 0 ? ([['Sold or spent', <>+ <PlainMoney cents={s.proceedsCents} /></>]] as [string, ReactNode][]) : []),
     ...(s.recoveredCents > 0 ? ([['Paid back', <>+ <PlainMoney cents={s.recoveredCents} /></>]] as [string, ReactNode][]) : []),
     ['Cost of purchases', <>− <PlainMoney cents={s.purchasesCostCents} /></>],
-    [s.interestNotOnPurchasesCents > 0 ? 'Interest on purchases' : 'Interest', <>{approx}− <PlainMoney cents={s.interestOnPurchasesCents} /></>],
+    [s.interestNotOnPurchasesCents > 0 ? 'Interest paid on purchases' : 'Interest paid', <>{approx}− <PlainMoney cents={s.interestOnPurchasesCents} /></>],
+    ...(s.unpaidInterestOnPurchasesCents > 0 ? ([['Interest not paid yet', <><Approx />− <PlainMoney cents={s.unpaidInterestOnPurchasesCents} /></>]] as [string, ReactNode][]) : []),
   ];
   const result = s.overallResultCents;
   return (
@@ -198,7 +203,7 @@ export function ResultBreakdown({ s }: { s: LoanSummary }) {
       <div className={cx('flex justify-between gap-4 border-t border-line py-2 font-semibold', result > 0 ? 'text-gain' : result < 0 ? 'text-loss' : 'text-text')}>
         <dt>{GAIN_AFTER_INTEREST}</dt>
         <dd className="m-0 text-right">
-          {approx}
+          {s.overallResultEstimated ? <Approx /> : null}
           {result > 0 ? '+ ' : result < 0 ? '− ' : ''}
           <PlainMoney cents={Math.abs(result)} />
         </dd>
@@ -236,7 +241,7 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
                 '—'
               ) : (
                 <>
-                  {s.interestOnPurchasesEstimated ? <Approx /> : null}
+                  {s.overallResultEstimated ? <Approx /> : null}
                   <HeroMoney cents={s.overallResultCents} plain={plain} />
                 </>
               )}
@@ -277,8 +282,8 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
           <PlainMoney cents={s.principalOwedCents} />
         </Tile>
         {bought ? (
-          <Tile label="Bitcoin held" sub={allHeld ? null : <>of <Amount sats={s.boughtSats} short showUnit interactive={false} /> bought</>}>
-            <Amount sats={s.heldSats} short showUnit interactive={false} />
+          <Tile label="Bitcoin held" sub={allHeld ? null : <>of <Amount sats={s.boughtSats} showUnit interactive={false} /> bought</>}>
+            <Amount sats={s.heldSats} showUnit interactive={false} />
           </Tile>
         ) : null}
         <Tile
@@ -329,7 +334,7 @@ function LoanBlock({ s }: { s: LoanSummary }) {
   return (
     <Link
       to={`/loans/${s.loanId}`}
-      className="press-soft @container flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2 lg:gap-5 lg:px-6 lg:py-5"
+      className="press-soft @container flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2 lg:gap-5 lg:px-6 lg:py-5"
     >
       <span className="flex items-center gap-2">
         <span className="truncate text-[15px] font-semibold @min-[40rem]:text-base">{s.name}</span>

@@ -43,7 +43,7 @@ export function BigLink({ variant = 'primary', className, ...rest }: LinkProps &
 
 /** A quiet text-style button (44px tall) for secondary choices. */
 export function TextButton({ className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type={type} className={cx('flex min-h-11 items-center justify-center bg-transparent px-2 text-sm text-link', className)} {...rest} />;
+  return <button type={type} className={cx('flex min-h-11 items-center justify-center bg-transparent px-2 text-sm quiet-action', className)} {...rest} />;
 }
 
 /** Said wherever a recovery code appears. */

@@ -32,7 +32,7 @@ export interface StackYear {
   /** What everything bought that year is worth now, each piece valued on its own, and its gain. */
   worth: WorthNow;
   /**
-   * `worth`'s cost and value in whole dollars that add up to the years' totals (`wholeDollarParts`), and the gain as
+   * `worth`'s cost to the nearest dollar and value in whole dollars (each year on its own), and the gain as
    * their difference. Value and gain are null with no price.
    */
   shown: Shown;
@@ -198,13 +198,13 @@ function stackOf(state: LedgerState, h: Holdings, lots: readonly Lot[], priceCen
     ].sort((a, b) => newestFirst(instant(a.kind === 'lot' ? a.lot.acquiredAt : a.purchase.at), instant(b.kind === 'lot' ? b.lot.acquiredAt : b.purchase.at)));
     row.worth = sumWorth([...row.lots, ...row.retirement], priceCents);
   }
-  const costs = wholeDollarParts(stack.map((r) => r.worth.costCents), stack.reduce((t, r) => t + r.worth.costCents, 0), { nearest: true });
-  const values = priceCents === null ? null : wholeDollarParts(stack.map((r) => r.worth.valueCents), stack.reduce((t, r) => t + (r.worth.valueCents ?? 0), 0));
-  stack.forEach((r, i) => {
-    const c = costs[i] as number;
-    const v = values?.[i] ?? null;
+  // Each year on its own, to its nearest dollar (as the year sheet shows it): the card shows no total, so no year is
+  // nudged a dollar to make one add up. Paid + change = worth now still holds in each year.
+  for (const r of stack) {
+    const c = nearestDollar(r.worth.costCents);
+    const v = r.worth.valueCents === null ? null : wholeCents(r.worth.valueCents);
     r.shown = { costCents: c, valueCents: v, gainCents: v === null || r.worth.gainCents === null ? null : v - c };
-  });
+  }
   const undated = h.retirement.filter((r) => r.balanceFrom === 'snapshot' && r.sats > 0);
   const stackUndated = undated.length === 0 ? null : { sats: undated.reduce((t, r) => t + r.sats, 0), wallets: undated.map((r) => r.name) };
   return { stack, stackUndated };

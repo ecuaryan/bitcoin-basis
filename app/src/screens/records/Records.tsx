@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { BackLink } from '../../ui/BackLink.tsx';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
+import { Card } from '../../ui/Card.tsx';
 import { cx } from '../../lib/cx.ts';
 import { useIsWide } from '../../ui/AppShell.tsx';
 import { ChevronLeftIcon, SearchIcon } from '../../ui/more-icons.tsx';
@@ -78,17 +79,18 @@ export function Records() {
   );
 
   const recent = (
-    <section aria-label="Recent entries" className="flex flex-col">
-      <SectionHeader title="Recent entries" />
+    // Title, list and "Show all" inside one card, as every other list in the app.
+    <Card as="section" aria-label="Recent entries" className="flex flex-col">
+      <SectionHeader title="Recent entries" className="-mt-2" />
       {rows.length === 0 ? (
-        <EmptyLine className="rounded-[18px] border border-line bg-surface px-4">Nothing logged yet.</EmptyLine>
+        <EmptyLine>Nothing logged yet.</EmptyLine>
       ) : (
         <>
-          <EntryTable runs={rows.slice(0, 4)} wallets={wallets} onOpen={setOpenId} label="Recent entries, newest first" className="rounded-[18px] border border-line bg-surface px-3.5 py-0.5" />
+          <EntryTable runs={rows.slice(0, 4)} wallets={wallets} onOpen={setOpenId} label="Recent entries, newest first" />
           {rows.length > 4 ? <ShowAllLink to="/records?v=entries">Show all {entriesCount(rows.length)}</ShowAllLink> : null}
         </>
       )}
-    </section>
+    </Card>
   );
 
   let body: ReactNode = null;

@@ -59,13 +59,21 @@ function Payments({ loan, onPay, onOpen }: { loan: Loan; onPay(): void; onOpen(i
   const shown = all ? list : list.slice(0, 4);
   return (
     <Card as="section" aria-label="Payments" className="flex flex-col">
-      <SectionHeader title="Payments" right={<SectionCount>{countOf(list.length, 'payment')}</SectionCount>} className="-mt-2" />
-      {!loan.closed ? (
-        <Button variant="primary" onClick={onPay} className="mb-1 mt-1 w-full sm:w-auto sm:self-start">
-          <PlusIcon size={16} />
-          Log a payment
-        </Button>
-      ) : null}
+      {/* The action in the header, as "+ Log a purchase" and "+ Add" are; the count only where no "Show all" says it. */}
+      <SectionHeader
+        title="Payments"
+        right={
+          !loan.closed ? (
+            <button type="button" onClick={onPay} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] quiet-action">
+              <PlusIcon size={14} />
+              Log a payment
+            </button>
+          ) : list.length > shown.length ? null : (
+            <SectionCount>{countOf(list.length, 'payment')}</SectionCount>
+          )
+        }
+        className="-mt-2"
+      />
       {list.length === 0 ? <EmptyLine>No payments logged yet.</EmptyLine> : null}
       <ul className="m-0 flex list-none flex-col p-0">
         {shown.map((p, i) => (
@@ -174,7 +182,7 @@ function StatementCheck({ loan, s, onPay }: { loan: Loan; s: LoanSummary; onPay(
           </span>
           Matches your {shortDate(ask.date)} statement
         </span>
-        <button type="button" onClick={() => setDifferent(true)} className="min-h-11 bg-transparent p-0 text-sm text-link">
+        <button type="button" onClick={() => setDifferent(true)} className="min-h-11 bg-transparent p-0 text-sm quiet-action">
           Check another statement
         </button>
       </Card>

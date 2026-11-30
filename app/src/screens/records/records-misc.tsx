@@ -20,7 +20,7 @@ export function ClosedYearsView() {
   return (
     <div className="flex flex-col gap-3">
       <h2 className="m-0 hidden font-display text-2xl font-semibold lg:block">Closed years</h2>
-      <Card className="flex flex-col gap-2 !rounded-[18px] !p-4">
+      <Card className="flex flex-col gap-2 !p-4">
         {state.closedYears.length === 0 ? (
           <p className="m-0 text-sm text-muted">No year is closed. Close a year in Tax season once it is filed, so its numbers cannot drift.</p>
         ) : (
@@ -36,7 +36,7 @@ export function ClosedYearsView() {
         </Link>
       </Card>
       {history.length > 0 && (
-        <Card as="section" aria-label="Closing history" className="flex flex-col gap-1 !rounded-[18px] !p-4">
+        <Card as="section" aria-label="Closing history" className="flex flex-col gap-1 !p-4">
           <h2 className="m-0 mb-1 text-[15px] font-semibold">History</h2>
           {history.map((h) => (
             <div key={h.id} className="flex flex-col border-t border-line-soft py-2 text-sm">
@@ -78,14 +78,14 @@ export function WalletsView() {
     <div className="flex flex-col gap-3">
       <h2 className="m-0 hidden font-display text-2xl font-semibold lg:block">Wallets</h2>
       {live.length > 0 ? (
-        <Card as="section" aria-label="Wallets" className="flex flex-col !rounded-[18px] !p-2">
+        <Card as="section" aria-label="Wallets" className="flex flex-col !p-2">
           {live.map(row)}
         </Card>
       ) : apart.length === 0 ? (
         <p className="m-0 text-sm text-muted">No wallets yet.</p>
       ) : null}
       {apart.length > 0 && (
-        <Card as="section" aria-label="Frozen and archived" className="flex flex-col !rounded-[18px] !p-2">
+        <Card as="section" aria-label="Frozen and archived" className="flex flex-col !p-2">
           <h2 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-muted">Frozen and archived</h2>
           {apart.map(row)}
         </Card>

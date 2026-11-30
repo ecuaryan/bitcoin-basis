@@ -48,7 +48,7 @@ function FilePicker({ label, accept, onText }: { label: string; accept: string; 
 
 function NotInDemo({ title, label }: { title: string; label: string }) {
   return (
-    <Card as="section" aria-label={label} className="flex flex-col gap-1 !rounded-[18px] !p-4">
+    <Card as="section" aria-label={label} className="flex flex-col gap-1 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
       <p className="m-0 text-[13px] text-muted">Not in the demo.</p>
     </Card>
@@ -137,7 +137,7 @@ function ImportLots() {
   });
   const add = adder.run;
   return (
-    <Card as="section" aria-label="Import from a spreadsheet" className="flex flex-col gap-3 !rounded-[18px] !p-4">
+    <Card as="section" aria-label="Import from a spreadsheet" className="flex flex-col gap-3 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">Import from a spreadsheet</h2>
       <p className="m-0 text-[13px] leading-[1.45] text-muted">Fill in the template, one row per purchase, then choose it here. You&apos;ll see a preview before anything is added.</p>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -310,7 +310,7 @@ function ImportJson() {
     setPreview(null);
   });
   return (
-    <Card as="section" aria-label="Restore from a backup" className="flex flex-col gap-3 !rounded-[18px] !p-4">
+    <Card as="section" aria-label="Restore from a backup" className="flex flex-col gap-3 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">Restore from a backup file</h2>
       <p className="m-0 text-[13px] leading-[1.45] text-muted">A backup made here. What you already have is skipped.</p>
       <div className="flex">
@@ -364,7 +364,7 @@ function Export() {
   const [year, setYear] = useState(yearOf(today));
   const [warn, setWarn] = useState<string[]>([]);
   return (
-    <Card as="section" aria-label="Download" className="flex flex-col gap-3 !rounded-[18px] !p-4">
+    <Card as="section" aria-label="Download" className="flex flex-col gap-3 !p-4">
       <h2 className="m-0 text-[15px] font-semibold">Download</h2>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Button onClick={() => downloadText('bitcoin-basis-entries.json', exportEntriesJson(entries), 'application/json')}>

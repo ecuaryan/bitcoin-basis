@@ -38,9 +38,9 @@ const money = (cents: number | null, precision: 'dollars' | 'cents' = 'dollars',
     </>
   );
 
-function Section({ title, aside, accent = false, children }: { title: string; aside?: ReactNode; accent?: boolean; children: ReactNode }) {
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className={cx('rounded-[18px] border bg-surface px-4 pt-3.5 pb-1', accent ? 'border-[1.5px] border-accent' : 'border-line')}>
+    <section aria-label={title} className="rounded-[20px] border border-line bg-surface px-4 pt-3.5 pb-1 lg:px-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
         {aside === undefined ? null : <span className="text-[13px] text-muted">{aside}</span>}
@@ -117,7 +117,7 @@ export function Buy() {
     results = (
       <>
         {loan === null || summary === null ? null : (
-          <Section title={summary.name} aside={<>if you draw {money(spendCents)}</>} accent>
+          <Section title={summary.name} aside={<>if you draw {money(spendCents)}</>}>
             <Row label="Break-even" after={money(loan.breakEven.after)} before={money(loan.breakEven.before)} last={false} />
             <Row label="Interest" after={money(loan.interestPerMonth.after, 'cents', ' a month')} before={money(loan.interestPerMonth.before, 'cents', ' a month')} last={avail === null} />
             {avail === null ? null : (

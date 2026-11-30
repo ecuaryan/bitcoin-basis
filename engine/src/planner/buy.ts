@@ -8,7 +8,7 @@ import type { Result } from '../types.ts';
 /** The parts of a loan's summary the plan moves. */
 export type BuyLoan = Pick<
   LoanSummary,
-  'purchasesCostCents' | 'interestOnPurchasesCents' | 'proceedsCents' | 'recoveredCents' | 'heldSats' | 'breakEvenPriceCents' | 'principalOwedCents' | 'aprMillionths' | 'availableCreditCents'
+  'purchasesCostCents' | 'interestOnPurchasesCents' | 'unpaidInterestOnPurchasesCents' | 'proceedsCents' | 'recoveredCents' | 'heldSats' | 'breakEvenPriceCents' | 'principalOwedCents' | 'aprMillionths' | 'availableCreditCents'
 >;
 
 export interface BuyRequest {
@@ -65,7 +65,7 @@ export function planBuy(r: BuyRequest): Result<BuyPlan, BuyError> {
         : {
             breakEven: {
               before: loan.breakEvenPriceCents,
-              after: perBtc(loan.purchasesCostCents + loan.interestOnPurchasesCents - loan.proceedsCents - loan.recoveredCents + r.spendCents, loan.heldSats + sats),
+              after: perBtc(loan.purchasesCostCents + loan.interestOnPurchasesCents + loan.unpaidInterestOnPurchasesCents - loan.proceedsCents - loan.recoveredCents + r.spendCents, loan.heldSats + sats),
             },
             interestPerMonth: { before: monthly(loan.principalOwedCents, loan.aprMillionths), after: monthly(loan.principalOwedCents + r.spendCents, loan.aprMillionths) },
             available: loan.availableCreditCents === null ? null : { before: loan.availableCreditCents, after: loan.availableCreditCents - r.spendCents },

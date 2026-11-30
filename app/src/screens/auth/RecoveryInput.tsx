@@ -89,7 +89,7 @@ export function RecoveryInput({
         {fillNote?.for === value ? fillNote.text : view.message}
       </p>
       {canFill && (
-        <button type="button" onClick={() => void fill()} className="flex min-h-11 w-fit items-center bg-transparent px-1 text-sm text-link">
+        <button type="button" onClick={() => void fill()} className="flex min-h-11 w-fit items-center bg-transparent px-1 text-sm quiet-action">
           Fill in from my password manager
         </button>
       )}
