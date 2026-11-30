@@ -11,8 +11,8 @@ import { TIER_BG } from './holdings-parts.tsx';
 /** The purchase-style table shared by the wallet's lots and Holdings' recent purchases. */
 
 // One grid for the whole table; every row is a subgrid, so columns line up across rows.
-// Narrow (phones, a narrow desktop column): Date · Paid · Bitcoin (@ cost per BTC) · Now (gain, percent).
-// Wide (56rem of card and up): Date · Paid · Bitcoin · Cost per BTC · Now · Gain or loss · % · a last column (Term for lots,
+// Narrow (phones, a narrow desktop column): Date · Bitcoin (@ cost per BTC) · Paid · Now (gain, percent).
+// Wide (56rem of card and up): Date · Bitcoin · Cost per BTC · Paid · Now · Gain or loss · % · a last column (Term for lots,
 // Wallet for purchases), one line each. On narrow cards that last column is the row's third line, beside the percent.
 export const TABLE =
   'grid grid-cols-[max-content_repeat(3,minmax(max-content,1fr))] gap-x-2 tabular-nums @min-[56rem]:grid-cols-[max-content_repeat(5,minmax(max-content,1fr))_max-content_minmax(max-content,2fr)] @min-[56rem]:gap-x-4';
@@ -22,9 +22,10 @@ export const MAIN = 'text-[13px] @max-[19.5rem]:text-xs @min-[56rem]:text-sm';
 export const SUB = 'text-xs @min-[56rem]:text-[13px]';
 export const C = {
   date: 'col-start-1 row-span-2 flex flex-col gap-0.5 @min-[56rem]:row-span-1 @min-[56rem]:flex-row @min-[56rem]:gap-0',
-  paid: 'col-start-2 row-start-1 text-right',
-  btc: 'col-start-3 row-start-1 text-right',
-  perBtc: 'col-start-3 row-start-2 text-right @min-[56rem]:col-start-4 @min-[56rem]:row-start-1',
+  // What you got (Bitcoin, cost per BTC), then the money side by side: Paid · Now · Gain or loss, as in the summary panels.
+  btc: 'col-start-2 row-start-1 text-right',
+  perBtc: 'col-start-2 row-start-2 text-right @min-[56rem]:col-start-3 @min-[56rem]:row-start-1',
+  paid: 'col-start-3 row-start-1 text-right @min-[56rem]:col-start-4',
   now: 'col-start-4 row-start-1 text-right @min-[56rem]:col-start-5',
   gain: 'col-start-4 row-start-2 justify-end text-right @min-[56rem]:col-start-6 @min-[56rem]:row-start-1',
   pct: 'col-start-4 row-start-3 text-right @min-[56rem]:col-start-7 @min-[56rem]:row-start-1',

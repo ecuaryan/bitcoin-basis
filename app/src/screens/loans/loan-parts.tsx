@@ -20,7 +20,7 @@ export const LOAN_ESTIMATE_HELP =
 
 /** What the "?" beside the loan page's big number says. */
 export const LOAN_RESULT_HELP =
-  'Everything this loan bought: what the coins you still hold are worth, plus what coins already sold or spent brought in, less what every purchase cost and the interest on it. ≈ marks an estimate: each purchase’s share of the interest is split by how long its money was borrowed.';
+  'Everything this loan bought, coins already sold or spent included. ≈ marks an estimate: each purchase’s share of the interest is split by how long its money was borrowed.';
 
 /** What the break-even's "?" says. */
 export const BREAK_EVEN_HELP =
@@ -82,7 +82,7 @@ export function useLoanSummaries(): LoanSummary[] {
 }
 
 /** A "?" and what it opens (from `useHelp`). */
-type HelpParts = { button: ReactNode; panel: ReactNode };
+type HelpParts = { button: ReactNode; panel: ReactNode; open?: boolean };
 
 /** One labeled figure on the loan card: a small label (and its "?" on the loan page), the value, and an optional line under it. */
 function Tile({ label, help, children, sub }: { label: string; help?: ReactNode; children: ReactNode; sub?: ReactNode }) {
@@ -159,8 +159,44 @@ export interface LoanTopExtras {
 }
 
 /**
+ * What is in the result, as a short list that adds up: worth now, plus what coins already sold or spent (or a frozen
+ * platform paid back) brought in, less what every purchase cost and the interest on it. Under the loan page's "?".
+ */
+export function ResultBreakdown({ s }: { s: LoanSummary }) {
+  if (s.valueCents === null || s.overallResultCents === null) return null;
+  const approx = s.interestOnPurchasesEstimated ? <Approx /> : null;
+  const rows: [string, ReactNode][] = [
+    ['Worth now', <PlainMoney key="v" cents={s.valueCents} />],
+    ...(s.proceedsCents > 0 ? ([['Sold or spent', <>+ <PlainMoney cents={s.proceedsCents} /></>]] as [string, ReactNode][]) : []),
+    ...(s.recoveredCents > 0 ? ([['Paid back', <>+ <PlainMoney cents={s.recoveredCents} /></>]] as [string, ReactNode][]) : []),
+    ['Cost of purchases', <>− <PlainMoney cents={s.purchasesCostCents} /></>],
+    [s.interestNotOnPurchasesCents > 0 ? 'Interest on purchases' : 'Interest', <>{approx}− <PlainMoney cents={s.interestOnPurchasesCents} /></>],
+  ];
+  const result = s.overallResultCents;
+  return (
+    <dl aria-label="What is in the result" className="m-0 rounded-[14px] bg-surface-2 px-3.5 py-1 text-[13px] tabular-nums">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-4 py-1.5">
+          <dt className="text-soft">{k}</dt>
+          <dd className="m-0 text-right">{v}</dd>
+        </div>
+      ))}
+      <div className={cx('flex justify-between gap-4 border-t border-line py-2 font-semibold', result > 0 ? 'text-gain' : result < 0 ? 'text-loss' : 'text-text')}>
+        <dt>{GAIN_AFTER_INTEREST}</dt>
+        <dd className="m-0 text-right">
+          {approx}
+          {result > 0 ? '+ ' : result < 0 ? '− ' : ''}
+          <PlainMoney cents={Math.abs(result)} />
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
  * The top half of a loan, the same on the Holdings card and the loan page: the whole result after interest (coins already
- * sold or spent included) with its math, price against break-even, and four labeled figures. Put it in a container (`@container`): wide from 40rem of it.
+ * sold or spent included), price against break-even, and four labeled figures. Its math is behind the loan page's "?"
+ * (`ResultBreakdown`), not written out under it. Put it in a container (`@container`): wide from 40rem of it.
  */
 export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras }) {
   const { masked } = usePrefs();
@@ -191,45 +227,13 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
                 </>
               )}
             </span>
-            {s.valueCents === null ? null : (
-              <span className="text-xs leading-normal text-muted @min-[40rem]:text-[13px]">
-                Worth{' '}
-                <span className="text-soft">
-                  <PlainMoney cents={s.valueCents} />
-                </span>{' '}
-                {s.proceedsCents > 0 ? (
-                  <>
-                    + sold or spent{' '}
-                    <span className="text-soft">
-                      <PlainMoney cents={s.proceedsCents} />
-                    </span>{' '}
-                  </>
-                ) : null}
-                {s.recoveredCents > 0 ? (
-                  <>
-                    + paid back{' '}
-                    <span className="text-soft">
-                      <PlainMoney cents={s.recoveredCents} />
-                    </span>{' '}
-                  </>
-                ) : null}
-                − cost{' '}
-                <span className="text-soft">
-                  <PlainMoney cents={s.purchasesCostCents} />
-                </span>{' '}
-                − interest{s.interestNotOnPurchasesCents > 0 ? ' on purchases' : ''}{' '}
-                <span className="text-soft">
-                  {s.interestOnPurchasesEstimated ? <Approx /> : null}
-                  <PlainMoney cents={s.interestOnPurchasesCents} />
-                </span>
-              </span>
-            )}
           </span>
           {s.breakEvenPriceCents === null ? null : <BreakEvenGauge s={s} breakEven={s.breakEvenPriceCents} masked={masked} help={extras?.breakEven.button} />}
         </span>
       ) : (
         <span className="text-[13px] text-muted">{plain ? 'No purchases linked yet. Open it to add them.' : 'No purchases linked yet. Add them below.'}</span>
       )}
+      {extras?.estimate.open ? <ResultBreakdown s={s} /> : null}
       {extras?.estimate.panel}
       {extras?.breakEven.panel}
       <span className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[40rem]:grid-cols-4 @min-[40rem]:gap-0 @min-[40rem]:divide-x @min-[40rem]:divide-line @min-[40rem]:border-t @min-[40rem]:border-line @min-[40rem]:pt-4">

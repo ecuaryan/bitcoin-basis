@@ -208,7 +208,8 @@ test('Recent purchases: the latest five, newest first, with worth now and the pe
   expect(await y(card)).toBeGreaterThan(await y(page.getByRole('region', { name: 'What all your Bitcoin is worth' })));
   expect(await y(card)).toBeLessThan(await y(page.getByRole('region', { name: 'Loans' }).first()));
   const rows = list.getByRole('button');
-  await expect(rows.first()).toHaveAccessibleName(/Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
+  // Bitcoin and its cost per BTC first, then paid, now and the change side by side.
+  await expect(rows.first()).toHaveAccessibleName(/BTC , cost per BTC \$[\d,]+ , paid \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
   await expect(card.getByText(/^\d+%$/).first()).toBeVisible();
   await card.getByRole('button', { name: 'Show 10 more' }).click();
   await expect(list.getByRole('listitem')).toHaveCount(15);

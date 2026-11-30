@@ -4,7 +4,7 @@ import { expectNoViolations, go, openDemo } from './helpers.ts';
 const NOW_LINE = /Paid \$[\d,]+\.\d\d, now \$[\d,]+\.\d\d(up|down) \$[\d,]+\.\d\d·, \d+%/;
 
 // A lot row in the wallet's table, as a screen reader hears it: what it cost, what it is worth now, the gain and its percent.
-const LOT_ROW = /Paid \$[\d,]+\.\d\d .*now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%/;
+const LOT_ROW = /BTC , cost per BTC \$[\d,]+ , paid \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%/;
 
 test('Wallet: each lot shows what it is worth now, up or down, with the percent', async ({ page }) => {
   await openDemo(page);

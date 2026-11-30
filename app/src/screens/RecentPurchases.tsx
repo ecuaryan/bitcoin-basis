@@ -28,10 +28,6 @@ function Row({ row, walletName, frozen, priceCents, onOpen }: { row: PurchaseRow
     <li className={cx(ROW, 'border-b border-line-soft last:border-b-0')}>
       <button type="button" aria-haspopup="dialog" onClick={onOpen} className={cx(ROW, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center')}>
         <DateCell date={row.date} />
-        <span className={cx(C.paid, MAIN)}>
-          <span className="sr-only">Paid </span>
-          <PlainMoney cents={row.costCents} />
-        </span>
         <span className={cx(C.btc, MAIN, 'font-semibold')}>
           <Amount sats={row.sats} interactive={false} alwaysBtc />
           <span className="sr-only"> BTC</span>
@@ -42,6 +38,10 @@ function Row({ row, walletName, frozen, priceCents, onOpen }: { row: PurchaseRow
           </span>
           <span className="sr-only">, cost per BTC </span>
           {perBtc === null ? '—' : <PlainMoney cents={perBtc} precision="dollars" />}
+        </span>
+        <span className={cx(C.paid, MAIN)}>
+          <span className="sr-only">, paid </span>
+          <PlainMoney cents={row.costCents} />
         </span>
         {frozen ? (
           <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
@@ -84,9 +84,9 @@ export function RecentPurchases() {
       <div className={TABLE}>
         <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
           <span className="col-start-1">Date</span>
-          <span className={C.paid}>Paid</span>
           <span className={C.btc}>Bitcoin</span>
           <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
+          <span className={C.paid}>Paid</span>
           <span className={C.now}>Now</span>
           <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
           <span className="col-start-8 hidden @min-[56rem]:inline">Wallet</span>

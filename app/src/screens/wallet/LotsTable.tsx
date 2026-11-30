@@ -59,10 +59,6 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
     <li className={cx(ROW, 'border-b border-line-soft last:border-b-0')}>
       <button type="button" aria-expanded={open} onClick={onToggle} className={cx(ROW, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center')}>
         <DateCell date={lot.acquiredDate} />
-        <span className={cx(C.paid, MAIN)}>
-          <span className="sr-only">Paid </span>
-          <PlainMoney cents={lot.costCents} />
-        </span>
         <span className={cx(C.btc, MAIN, 'font-semibold')}>
           <Amount sats={lot.sats} interactive={false} alwaysBtc />
           <span className="sr-only"> BTC</span>
@@ -73,6 +69,10 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
           </span>
           <span className="sr-only">, cost per BTC </span>
           {perBtc === null ? '—' : <PlainMoney cents={perBtc} precision="dollars" />}
+        </span>
+        <span className={cx(C.paid, MAIN)}>
+          <span className="sr-only">, paid </span>
+          <PlainMoney cents={lot.costCents} />
         </span>
         {frozen ? (
           <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
@@ -130,16 +130,16 @@ function TotalRow({ lots, priceCents, frozen }: { lots: readonly Lot[]; priceCen
           {countOf(lots.length, 'lot')}
         </span>
       </span>
-      <span className={cx(C.paid, MAIN)}>
-        <span className="sr-only">Paid </span>
-        <PlainMoney cents={worth.costCents} />
-      </span>
       <span className={cx(C.btc, MAIN)}>
         <Amount sats={worth.sats} interactive={false} alwaysBtc />
         <span className="sr-only"> BTC</span>
       </span>
       <span className={cx(C.perBtc, SUB, 'whitespace-nowrap font-medium text-muted @min-[56rem]:text-soft')}>
         avg {avg === null ? '—' : <PlainMoney cents={avg} precision="dollars" />}
+      </span>
+      <span className={cx(C.paid, MAIN)}>
+        <span className="sr-only">, paid </span>
+        <PlainMoney cents={worth.costCents} />
       </span>
       {frozen ? (
         <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
@@ -188,9 +188,9 @@ export function LotsSection({ lots, today, entries, walletsById, priceCents, fro
         <div className={cx(TABLE, 'mt-1')}>
           <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
             <span className="col-start-1">Date</span>
-            <span className={C.paid}>Paid</span>
             <span className={C.btc}>Bitcoin</span>
             <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
+            <span className={C.paid}>Paid</span>
             <span className={C.now}>Now</span>
             <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
             <span className="col-start-8 hidden pl-0 @min-[56rem]:inline">Term</span>

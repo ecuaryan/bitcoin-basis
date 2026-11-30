@@ -48,15 +48,6 @@ function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
   const strong = total ? 'font-semibold' : '';
   return (
     <>
-      <span className={cx(C.paid, MAIN, strong)}>
-        <span className="sr-only">, paid </span>
-        <PlainMoney cents={f.costCents} />
-      </span>
-      {f.of !== null ? (
-        <span className={cx('col-start-2 row-start-2 text-right text-muted @min-[56rem]:hidden', SUB)}>
-          of <PlainMoney cents={f.of.costCents} />
-        </span>
-      ) : null}
       <span className={cx(C.btc, MAIN, 'font-semibold')}>
         <Amount sats={f.sats} interactive={false} alwaysBtc />
         <span className="sr-only"> BTC</span>
@@ -72,6 +63,15 @@ function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
           </>
         )}
       </span>
+      <span className={cx(C.paid, MAIN, strong)}>
+        <span className="sr-only">, paid </span>
+        <PlainMoney cents={f.costCents} />
+      </span>
+      {f.of !== null ? (
+        <span className={cx('col-start-3 row-start-2 text-right text-muted @min-[56rem]:hidden', SUB)}>
+          of <PlainMoney cents={f.of.costCents} />
+        </span>
+      ) : null}
       <span className={cx(C.now, MAIN, strong)}>
         <span className="sr-only">, now </span>
         {worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} />}
@@ -186,9 +186,9 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
           <div className={TABLE}>
             <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted')}>
               <span className="col-start-1">Date</span>
-              <span className={C.paid}>Paid</span>
               <span className={C.btc}>Bitcoin</span>
               <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
+              <span className={C.paid}>Paid</span>
               <span className={C.now}>Now</span>
               <span className="col-span-2 col-start-6 hidden text-right @min-[56rem]:inline">Gain or loss</span>
               <span className="col-start-8 hidden text-right @min-[56rem]:inline">After interest</span>

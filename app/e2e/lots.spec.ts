@@ -50,7 +50,7 @@ test('lots: the wallet table fits the screen and keeps its columns lined up', as
   await expect(table).toBeVisible();
   expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   // Every row's "Paid" ends at the same x as the column heading's.
-  const rights = await lots.getByText(/^Paid \$/).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  const rights = await lots.getByText(/^, paid \$/).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
   expect(new Set(rights).size).toBe(1);
 });
 
