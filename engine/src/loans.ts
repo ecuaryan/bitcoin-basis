@@ -73,8 +73,9 @@ interface Flow {
 
 /**
  * For each window [cuts[k], cuts[k+1]) (day numbers, ascending), each draw's Σ end-of-day outstanding cents ×
- * APR millionths over the window's days. Principal repaid splits across outstanding draws in proportion to what
- * each still owes (largest remainder); repaying more than is owed leaves a credit that later draws use first.
+ * APR millionths over the window's days. Principal repaid goes to draws in the IRS's order (Treas. Reg.
+ * §1.163-8T(d)(1)-(2)): draws for other things (taken as personal) first, then purchases (investment), each group
+ * oldest first; repaying more than is owed leaves a credit that later draws use first.
  */
 function windowWeights(loan: Loan, draws: readonly LoanDraw[], repayments: readonly Flow[], cuts: readonly number[]): bigint[][] {
   const out = cuts.slice(1).map(() => draws.map(() => 0n));
@@ -82,6 +83,8 @@ function windowWeights(loan: Loan, draws: readonly LoanDraw[], repayments: reado
   let credit = 0;
   const drawDays = draws.map((d) => dayNumber(d.date));
   const repayDays = repayments.map((r) => dayNumber(r.date));
+  // The order a repayment pays draws off: other things before purchases, then oldest first, then as listed.
+  const payOrder = draws.map((_, i) => i).sort((a, b) => Number(draws[a]?.lotId !== null) - Number(draws[b]?.lotId !== null) || (drawDays[a] as number) - (drawDays[b] as number) || a - b);
   const points = [...new Set([...cuts, ...drawDays, ...repayDays, ...loan.rates.map((r) => dayNumber(r.from))])].sort((a, b) => a - b);
   let w = -1;
   points.forEach((p, k) => {
@@ -99,7 +102,12 @@ function windowWeights(loan: Loan, draws: readonly LoanDraw[], repayments: reado
         outstanding.fill(0);
         return;
       }
-      splitByWeights(r.cents, outstanding.map(BigInt)).forEach((part, i) => (outstanding[i] = (outstanding[i] as number) - part));
+      let left = r.cents;
+      for (const i of payOrder) {
+        const part = Math.min(left, outstanding[i] as number);
+        outstanding[i] = (outstanding[i] as number) - part;
+        left -= part;
+      }
     });
     while (w + 1 < cuts.length && (cuts[w + 1] as number) <= p) w++;
     if (w < 0 || w >= cuts.length - 1) return;

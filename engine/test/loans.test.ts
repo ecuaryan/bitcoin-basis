@@ -179,6 +179,48 @@ test('break-even is where the whole result is zero; none once sold coins covered
   expect(loanSummary(replay(entries('20000')), 'k', PRICE, '2025-03-31')?.breakEvenPriceCents).toBeNull();
 });
 
+describe('repayments follow the IRS order (Treas. Reg. §1.163-8T(d)): other things first, then purchases, oldest first', () => {
+  // 7.30% on a 365-day year: $1 of balance for a day is $0.0002 of interest.
+  test('money drawn for other things and paid back the next day takes only that day’s interest', () => {
+    const state = replay([
+      wallet('ex'),
+      loan('k', '2025-01-01', 73_000),
+      buy('A', 'ex', '2025-01-02', '1', '100000'),
+      link('K1', 'k', 'A'),
+      draw('D', 'k', '2025-01-02', '50000'),
+      payment('R', 'k', '2025-01-03', '0', '50000'),
+      payment('P', 'k', '2025-02-01', '610', '0', { interestThrough: '2025-01-31' }),
+    ]);
+    expect(state.errors).toEqual([]);
+    // Jan 2: $150,000 for a day ($30); Jan 3-31: the purchase's $100,000 alone (29 days, $580). The other draw's share is
+    // its one day, $10 (a split by what each still owed would have kept a third of it borrowed all month).
+    const s = loanSummary(state, 'k', PRICE, '2025-02-01');
+    expect(s).toMatchObject({ interestPaidCents: 61_000, interestOnPurchasesCents: 60_000, interestNotOnPurchasesCents: 1_000, principalOwedCents: 10_000_000 });
+  });
+
+  test('purchases are paid off oldest first; the same day in the order listed', () => {
+    const state = replay([
+      wallet('ex'),
+      loan('k', '2025-01-01', 73_000),
+      buy('A', 'ex', '2025-01-02', '0.3', '30000'),
+      buy('B', 'ex', '2025-01-02', '0.3', '30000'),
+      buy('C', 'ex', '2025-01-05', '0.4', '40000'),
+      link('K1', 'k', 'A'),
+      link('K2', 'k', 'B'),
+      link('K3', 'k', 'C'),
+      payment('R', 'k', '2025-01-10', '0', '60000'),
+      payment('P', 'k', '2025-02-01', '312', '0', { interestThrough: '2025-01-31' }),
+    ]);
+    expect(state.errors).toEqual([]);
+    // A and B: $30,000 each for Jan 2-9 (8 days, $48 each); C: $40,000 for Jan 5-31 (27 days, $216).
+    expect(loanPurchases(state, 'k', PRICE, '2025-02-01').map((p) => [p.lotId, p.interestShareCents])).toEqual([
+      ['A', 4_800],
+      ['B', 4_800],
+      ['C', 21_600],
+    ]);
+  });
+});
+
 describe('interest allocation edge cases', () => {
   const coins = (): Entry[] => [wallet('ex'), buy('A', 'ex', '2025-01-10', '0.1', '10000'), buy('B', 'ex', '2025-02-10', '0.1', '10000')];
 
