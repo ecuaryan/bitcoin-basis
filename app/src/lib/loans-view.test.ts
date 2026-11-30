@@ -68,6 +68,13 @@ describe('the demo loan', () => {
     expect(n?.cycleEnd).toBe('2026-11-30');
     expect(n?.interestCents).toBe(suggestLoanPayment(state, DEMO_LOAN_ID, '2026-12-03')?.interestCents);
   });
+  it('waits for the day a statement closes to end: no reminder and no check for it that day, both the next day', () => {
+    if (loan === undefined) throw new Error('no demo loan');
+    expect(paymentNudge(state, '2026-11-30')).toBeNull();
+    expect(statementToCheck(state, loan, '2026-11-30').date).toBe('2026-10-31');
+    expect(paymentNudge(state, '2026-12-01')?.cycleEnd).toBe('2026-11-30');
+    expect(statementToCheck(state, loan, '2026-12-01').date).toBe('2026-11-30');
+  });
   it('checks the latest statement against what the records say was owed then', () => {
     if (loan === undefined) throw new Error('no demo loan');
     const ask = statementToCheck(state, loan, DEMO_TODAY);

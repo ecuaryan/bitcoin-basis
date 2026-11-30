@@ -2,7 +2,7 @@
  * App-side helpers for loan tracking (docs/loans-spec.md). Every dollar figure comes from the engine; this file only
  * picks, sorts and words them. Money stays integer cents and sats.
  */
-import { latestMonthDay, localDate, loanSummary, originLotId, suggestLoanPayment, type Entry, type LedgerState, type Loan, type LoanDraw, type LoanId, type LoanLinkEntry, type LoanPurchase, type LotId } from '@bitcoin-basis/engine';
+import { dateOfDay, dayNumber, latestMonthDay, localDate, loanSummary, originLotId, suggestLoanPayment, type Entry, type LedgerState, type Loan, type LoanDraw, type LoanId, type LoanLinkEntry, type LoanPurchase, type LotId } from '@bitcoin-basis/engine';
 import { buildItems } from './entry-list.ts';
 import { maskDigits } from './format.ts';
 import type { WorthNow } from './worth-now.ts';
@@ -109,6 +109,8 @@ export function paymentNudge(state: LedgerState, today: string): PaymentNudge | 
     if (loan.closed || loan.statementDay === null) continue;
     const s = suggestLoanPayment(state, loan.id, today);
     if (s === null || s.days <= 0 || s.interestCents <= 0) continue;
+    // A statement that closes today is not final until the day ends (a draw today is on it): ask from tomorrow.
+    if (s.throughDate >= today) continue;
     if (loan.payments.some((p) => p.interestCents > 0 && p.interestThrough >= s.throughDate)) continue;
     return { loanId: loan.id, name: loan.name, cycleEnd: s.throughDate, interestCents: s.interestCents };
   }
@@ -151,7 +153,8 @@ export function recordedBalanceOn(state: LedgerState, loanId: LoanId, date: stri
  */
 export function statementToCheck(state: LedgerState, loan: Loan, today: string): { date: string; owedCents: number } {
   const owedOn = (d: string): number => recordedBalanceOn(state, loan.id, d);
-  const close = loan.statementDay === null ? today : latestMonthDay(today, loan.statementDay);
+  // The latest statement that has closed: one closing today is not final until the day ends.
+  const close = loan.statementDay === null ? today : latestMonthDay(dateOfDay(dayNumber(today) - 1), loan.statementDay);
   const date = owedOn(close) === 0 && owedOn(today) > 0 ? today : close;
   return { date, owedCents: owedOn(date) };
 }
