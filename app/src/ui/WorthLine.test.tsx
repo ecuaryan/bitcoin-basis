@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderApp, type Rendered } from '../test/render.tsx';
 import { worthNow } from '../lib/worth-now.ts';
-import { Change, PaidToNow, WorthPair, WorthSummary, shownOf, wholeShown } from './WorthLine.tsx';
+import { Change, PaidToNow, smallShown, WorthPair, WorthSummary, shownOf, wholeShown } from './WorthLine.tsx';
 
 let app: Rendered | null = null;
 beforeEach(() => window.localStorage.clear());
@@ -109,5 +109,29 @@ describe('wholeShown', () => {
   });
   it('with no price: the cost to the dollar, and nothing else', () => {
     expect(wholeShown({ costCents: 72_049, valueCents: null, gainCents: null, percent: null })).toEqual({ paidCents: 72_000, valueCents: null, gainCents: null, percent: null });
+  });
+});
+
+describe('smallShown', () => {
+  // 0.0000 4455 BTC bought for $3.10, worth $2.59 at $58,091: whole dollars would read "$3 → $3, even".
+  const tiny = worthNow(4_455, 310, 5_809_100);
+  it('under $100 paid and worth: exact, in cents, so a small loss is not "even"', async () => {
+    const shown = smallShown(tiny);
+    expect(shown).toEqual({ paidCents: 310, valueCents: 259, gainCents: -51, percent: -16, cents: true });
+    app = await renderApp(<WorthSummary shown={shown ?? wholeShown(tiny)} precision="dollars" />);
+    expect(text()).toContain('Paid$3.10');
+    expect(text()).toContain('Worth now$2.59');
+    expect(text()).toContain('down $0.51');
+    expect(text()).toContain('16%');
+    app.unmount();
+    app = await renderApp(<WorthPair shown={shown ?? wholeShown(tiny)} precision="dollars" />);
+    expect(text()).toContain('$3.10');
+    expect(text()).toContain('down $0.51');
+  });
+  it('$100 or more, no price, or no cost logged: none (whole dollars as before)', () => {
+    expect(smallShown(worthNow(1_000_000, 72_000, 10_000_000))).toBeNull();
+    expect(smallShown(worthNow(4_455, 310, null))).toBeNull();
+    expect(smallShown({ costCents: 9_000, valueCents: 10_000, gainCents: 1_000, percent: 11 })).toBeNull();
+    expect(smallShown({ costCents: 0, valueCents: 50, gainCents: null, percent: null })).toBeNull();
   });
 });

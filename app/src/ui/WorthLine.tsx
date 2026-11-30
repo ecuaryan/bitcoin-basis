@@ -109,6 +109,21 @@ export interface ShownWorth {
   valueCents: number | null;
   gainCents: number | null;
   percent: number | null;
+  /** Exact, to the cent: shown in cents even where the place shows whole dollars (see `smallShown`). */
+  cents?: boolean;
+}
+
+/** Under this, paid and worth are shown to the cent (`smallShown`). */
+export const SMALL_CENTS = 100_00;
+
+/**
+ * Whole dollars hide what a small amount did ($3.10 worth $2.59 reads "$3 → $3, even"). When both paid and worth are
+ * under $100, the exact figures in cents instead (a difference of under $1 from any whole-dollar total above them);
+ * else null. Without a price or a logged cost, null: there is no change to hide.
+ */
+export function smallShown(w: { costCents: number; valueCents: number | null; gainCents: number | null; percent: number | null }): ShownWorth | null {
+  if (w.valueCents === null || w.gainCents === null || Math.abs(w.costCents) >= SMALL_CENTS || Math.abs(w.valueCents) >= SMALL_CENTS) return null;
+  return { paidCents: w.costCents, valueCents: w.valueCents, gainCents: w.gainCents, percent: w.percent, cents: true };
 }
 
 /** A `WorthNow` as shown: paid, now, change and percent, exactly. */
@@ -134,7 +149,8 @@ export function wholeShown(w: { costCents: number; valueCents: number | null; ga
  * Paid → now over the change, right-aligned: the figures of one row. With the cost never logged: now, then `Cost not
  * logged`.
  */
-export function WorthPair({ shown, precision = 'cents', plain = true, align = 'end', costNote = 'Cost not logged', nowWord = 'now', className, changeClassName }: { shown: ShownWorth; precision?: Precision; plain?: boolean; align?: 'end' | 'center'; costNote?: string | undefined; nowWord?: string; className?: string | undefined; changeClassName?: string | undefined }) {
+export function WorthPair({ shown, precision: asked = 'cents', plain = true, align = 'end', costNote = 'Cost not logged', nowWord = 'now', className, changeClassName }: { shown: ShownWorth; precision?: Precision; plain?: boolean; align?: 'end' | 'center'; costNote?: string | undefined; nowWord?: string; className?: string | undefined; changeClassName?: string | undefined }) {
+  const precision: Precision = shown.cents === true ? 'cents' : asked;
   return (
     <span className={cx('flex flex-col gap-1', align === 'end' ? 'items-end text-right' : 'items-center text-center', className)}>
       {shown.paidCents === null ? (
@@ -186,8 +202,9 @@ export const PANEL = {
  * The summary panel: Paid · Worth now · Change (the percent under it). `showWorth={false}` under a big number that
  * already says what it is worth.
  */
-export function WorthSummary({ shown, precision = 'cents', showWorth = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; label?: string; className?: string | undefined }) {
+export function WorthSummary({ shown, precision: asked = 'cents', showWorth = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; label?: string; className?: string | undefined }) {
   const { paidCents, valueCents, gainCents, percent } = shown;
+  const precision: Precision = shown.cents === true ? 'cents' : asked;
   const { cell, dt, dd } = PANEL;
   return (
     <dl aria-label={label} className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', showWorth ? 'grid-cols-[1fr_1fr_1.15fr]' : 'grid-cols-[1fr_1.3fr]', className)}>

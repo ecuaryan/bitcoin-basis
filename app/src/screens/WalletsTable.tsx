@@ -3,7 +3,7 @@ import { type HoldingsView, type WalletCard } from '../lib/holdings-view.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { Card } from '../ui/Card.tsx';
 import { ChevronRightIcon } from '../ui/icons.tsx';
-import { WorthPair, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
+import { smallShown, WorthPair, wholeShown, type ShownWorth } from '../ui/WorthLine.tsx';
 import { Link } from 'react-router';
 import { AddWalletButton } from './wallet/AddWallet.tsx';
 
@@ -32,8 +32,13 @@ function status(w: WalletCard): { text: string; amber: boolean } {
   return { text: w.confirmedLabel, amber: false };
 }
 
-/** Whole dollars that add up to the Wallets total (`w.shown`), the change their difference; cost alone before a price. */
+/**
+ * Whole dollars that add up to the taxable figures (`w.shown`), the change their difference; cost alone before a price.
+ * A small wallet (paid and worth under $100) is exact, in cents, so a loss of a few cents is not shown as "even".
+ */
 export function walletShown(w: WalletCard): ShownWorth {
+  const small = w.worth === null ? null : smallShown(w.worth);
+  if (small !== null) return small;
   return wholeShown({ costCents: w.shown?.costCents ?? w.costCents, valueCents: w.shown?.valueCents ?? null, gainCents: w.shown?.gainCents ?? null, percent: w.worth?.percent ?? null });
 }
 
