@@ -124,7 +124,7 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
             {count > 1 ? ` ×${count}` : ''}
           </span>
           {paidWith}
-          {line.retirement ? <RetirementTag /> : null}
+          {line.retirement && !onWalletPage ? <RetirementTag /> : null}
           {badgeFor(item)}
         </span>
         {/* One line on a phone; when wide its parts move to their own columns. */}

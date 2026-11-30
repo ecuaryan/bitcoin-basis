@@ -154,7 +154,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
           <PlainMoney cents={carried} />
         </span>
       </Detail>
-      <Detail label="On Estimated or Unknown cost">
+      <Detail label="Cost estimated or unknown">
         <span className={cx(DETAIL_VALUE, plan.estimatedShareBp === 0 ? 'text-muted' : 'text-text')}>{masked ? maskDigits(risk) : risk}</span>
       </Detail>
       <Detail label="Lots used">

@@ -1,4 +1,4 @@
-import { averageCostPerBtc, oneYearAnniversary, termFor, type Entry, type Lot, type Wallet } from '@bitcoin-basis/engine';
+import { averageCostPerBtc, dayNumber, oneYearAnniversary, termFor, type Entry, type Lot, type Wallet } from '@bitcoin-basis/engine';
 import { useMemo, useState } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { cx } from '../../lib/cx.ts';
@@ -45,6 +45,7 @@ export function longTermOn(lot: Pick<Lot, 'acquiredDate'>): string {
 
 function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, walletsById }: { lot: Lot; today: string; priceCents: number | null; frozen: boolean; open: boolean; onToggle(): void; origin: Entry | undefined; walletsById: ReadonlyMap<string, Wallet> }) {
   const { state } = useLedger();
+  const soon = dayNumber(nextDay(oneYearAnniversary(lot.acquiredDate))) - dayNumber(today) <= 30;
   const long = termFor(lot, today) === 'long';
   const perBtc = averageCostPerBtc(lot.costCents, lot.sats);
   const worth = worthNow(lot.sats, lot.costCents, priceCents);
@@ -87,11 +88,8 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
           </>
         )}
         <span className={cx(C.tail, SUB)}>
-          {long ? (
-            <span className={cx(WIDE_ONLY, 'text-muted')}>Long-term</span>
-          ) : (
-            <span className="whitespace-nowrap font-semibold text-amber">{longTermOn(lot)}</span>
-          )}
+          {/* The group heading says the term; a short-term lot says when it turns long-term, amber only in its last 30 days. */}
+          {long ? null : <span className={cx('whitespace-nowrap', soon ? 'font-semibold text-amber' : 'text-muted')}>{longTermOn(lot)}</span>}
           {tags}
         </span>
       </button>

@@ -293,7 +293,9 @@ export function Tax() {
     <Card as="section" aria-label="Gifts given" className="flex flex-col gap-2 !rounded-[18px] !p-4">
       <h2 className="m-0 text-[15px] font-semibold">Gifts given</h2>
       <p className="m-0 text-sm text-soft">
-        {summary.gifts.length + summary.charityGifts.length === 0 ? 'None this year.' : `${summary.gifts.length + summary.charityGifts.length} · ${gifts.over.length === 0 ? `none over ${formatMoney(gifts.limitCents, { precision: 'dollars' })} to one person` : `${gifts.over.length} over ${formatMoney(gifts.limitCents, { precision: 'dollars' })}`}`}
+        {summary.gifts.length + summary.charityGifts.length === 0
+          ? 'None this year.'
+          : `${countOf(summary.gifts.length + summary.charityGifts.length, 'gift')}, ${gifts.over.length === 0 ? `none over the ${formatMoney(gifts.limitCents, { precision: 'dollars' })} yearly limit per person` : `${gifts.over.length} over the ${formatMoney(gifts.limitCents, { precision: 'dollars' })} yearly limit`}`}
       </p>
       {gifts.over.map((g) => (
         <p key={g.recipient} className="m-0 text-[13px] text-amber">
@@ -432,11 +434,11 @@ export function Tax() {
             </p>
           )}
           <YearResult year={year} view={view} totals={totals} />
-          {income}
-          {rewards}
         </div>
         <div className="flex flex-col gap-3">
           {form1099}
+          {income}
+          {rewards}
           {giftCard}
           {loanCard}
           {flagCard}

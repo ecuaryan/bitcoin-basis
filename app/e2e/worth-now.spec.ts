@@ -43,7 +43,8 @@ test('Entry: what these coins are worth now, and what already left', async ({ pa
   const dialog = page.getByRole('dialog');
   const block = dialog.getByRole('region', { name: 'What these coins are worth now' });
   await expect(block).toBeVisible();
-  await expect(block.getByRole('term')).toHaveText(['Paid', 'Worth now', 'Change']);
+  // All of it still held: what was paid is in the details above, so only what it is worth now.
+  await expect(block.getByRole('term')).toHaveText(['Worth now', 'Change']);
   await expect(block).toContainText(/(up|down) \$/);
   await expectNoViolations(page);
 });

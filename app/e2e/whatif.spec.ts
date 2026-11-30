@@ -57,7 +57,7 @@ test('Sell: plan cards line up row by row, and the lots used add up to the card'
   const lowest = choice.getByRole('radio', { name: 'Lowest tax' });
   await expect(lowest).toHaveAttribute('aria-checked', 'true');
   // The same rows in the same places on every card.
-  for (const label of [/^Tax this (adds|saves)$/, /^You keep after tax$/, /^Short-term (gain|loss)$/, /^Long-term (gain|loss)$/, /^Losses left for next year$/, /^On Estimated or Unknown cost$/, /^Lots used$/]) {
+  for (const label of [/^Tax this (adds|saves)$/, /^You keep after tax$/, /^Short-term (gain|loss)$/, /^Long-term (gain|loss)$/, /^Losses left for next year$/, /^Cost estimated or unknown$/, /^Lots used$/]) {
     const a = await oldest.getByText(label).boundingBox();
     const b = await lowest.getByText(label).boundingBox();
     expect(a && b && Math.abs(a.y - b.y)).toBeLessThan(1);
@@ -167,7 +167,7 @@ test('Buy: cash moves the average; a loan shows break-even, interest and the lim
   await page.getByLabel('Paid with').selectOption({ label: 'Home equity line' });
   const loan = page.getByRole('region', { name: 'Home equity line' });
   await expect(loan).toContainText('$82,621');
-  await expect(loan).toContainText('from $64,832');
+  await expect(loan).toContainText('was $64,832');
   await expect(loan).toContainText('$90.48 a month');
   await expect(loan).toContainText('Over the limit by $4,009.64');
   await expect(all).toContainText('2.2054 7143 BTC');

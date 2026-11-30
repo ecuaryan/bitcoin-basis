@@ -45,7 +45,7 @@ describe('Your stack, by year bought', () => {
       expect(app.container.querySelectorAll('.bg-cream')).toHaveLength(0);
       expect(text()).toContain('Retirement');
       // The documented share is the taxable lots' only, and says so.
-      expect(text()).toContain('Shares are of taxable coins.');
+      expect(text()).toContain('Percentages are of taxable coins.');
       expect(text()).not.toContain('Not in a year');
     });
 

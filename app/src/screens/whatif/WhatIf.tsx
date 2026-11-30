@@ -15,7 +15,7 @@ export function WhatIf() {
   const setMode = (m: Mode) => setParams(m === 'sell' ? {} : { mode: m }, { replace: true });
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
-      <PageHeader title="What if" />
+      <PageHeader title="What if" visibleOnPhone />
       <Segmented<Mode>
         solid
         label="What if"

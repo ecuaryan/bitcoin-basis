@@ -192,7 +192,7 @@ export function StackCard({ view, wide, onPick }: { view: HoldingsView; wide: bo
           </span>
         </p>
       ) : null}
-      <span className="text-xs text-muted">{view.all === null ? '' : 'Shares are of taxable coins. '}Pick a year to see each lot and where it came from.</span>
+      <span className="text-xs text-muted">{view.all === null ? '' : 'Percentages are of taxable coins. '}Pick a year to see each lot and where it came from.</span>
     </Card>
   );
 }
@@ -412,6 +412,13 @@ export function RetirementFigures({ view }: { view: HoldingsView }) {
           <dd className={dd}>{shown.valueCents === null ? '—' : <Money cents={shown.valueCents} precision="dollars" />}</dd>
         </div>
       </dl>
+      {view.retirement.length === 1 && view.retirement[0] !== undefined && !view.retirement[0].noteDiffers ? (
+        // One account: its figures are the ones above, so just the way in.
+        <Link to={`/wallet/${view.retirement[0].id}`} className="press-soft -mx-2 flex min-h-11 items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold text-text no-underline hover:bg-surface-2 hover:text-text">
+          {view.retirement[0].name}
+          <ChevronRightIcon size={16} className="flex-none text-muted" />
+        </Link>
+      ) : (
       <ul aria-label="Retirement accounts, each" className="m-0 flex list-none flex-col p-0">
         {view.retirement.map((r) => (
           <RetirementRow
@@ -425,6 +432,7 @@ export function RetirementFigures({ view }: { view: HoldingsView }) {
           </RetirementRow>
         ))}
       </ul>
+      )}
       {unknown ? <p className="m-0 text-xs text-muted">Gain counts only coins with a logged cost. Log a retirement account&apos;s purchases to include it.</p> : null}
     </section>
   );

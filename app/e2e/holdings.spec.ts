@@ -166,7 +166,7 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
 
   await expect(stack).toContainText('Retirement');
   await expect(stack).toContainText(/Documented\s*94%/);
-  await expect(stack).toContainText('Shares are of taxable coins.');
+  await expect(stack).toContainText('Percentages are of taxable coins.');
   await expect(stack).not.toContainText('Not in a year');
   // 2024: the taxable lots (0.4000) plus the retirement purchase of Jan 18 (0.1000): 0.5000 BTC.
   const y2024 = stack.getByRole('button', { name: /Show the 2024 lots/ });

@@ -8,7 +8,7 @@ import { Amount } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
-import { EmptyLine, SectionCount, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
+import { EmptyLine, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
 import { Approx } from './loan-parts.tsx';
 import { Change } from '../../ui/WorthLine.tsx';
 import { fromParts } from '../../lib/worth-now.ts';
@@ -28,7 +28,7 @@ const L = {
   // date column and pushes the figures off the card. Wide: under the date, cut short with an ellipsis.
   tail: 'col-span-3 col-start-1 row-start-3 w-0 min-w-full truncate text-muted @min-[56rem]:col-span-1 @min-[56rem]:row-start-2',
   // w-0 min-w-full: the line fills the row but never sizes the columns, so a long one wraps instead of widening the table.
-  interest: 'col-span-full col-start-1 row-start-4 flex w-0 min-w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-lg bg-bg px-2.5 py-1.5 @min-[56rem]:contents',
+  interest: 'col-span-full col-start-1 row-start-4 flex w-0 min-w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pt-0.5 @min-[56rem]:contents',
   after: '@min-[56rem]:col-start-8 @min-[56rem]:row-start-1 @min-[56rem]:text-right',
 };
 
@@ -179,7 +179,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
   const hidden = purchases.length - shown.length;
   return (
     <Card as="section" aria-label="Purchases" className="@container flex flex-col">
-      <SectionHeader title="Purchases, newest first" right={<SectionCount>{countOf(purchases.length, 'purchase')}</SectionCount>} className="-mt-2" />
+      <SectionHeader title="Purchases, newest first" className="-mt-2" />
       {purchases.length === 0 ? (
         <EmptyLine>Nothing linked yet. Add the purchases {loan.name} paid for.</EmptyLine>
       ) : (

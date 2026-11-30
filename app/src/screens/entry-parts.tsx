@@ -84,6 +84,9 @@ function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; toda
   const priceCents = quote?.usdCents ?? null;
   const w = useMemo(() => entryWorth(state, [item.id, ...item.versions.map((v) => v.id)], priceCents), [state, item, priceCents]);
   const none = w.held.sats === 0 && w.frozen.sats === 0;
+  // All of it still held: what was paid and how much are in the details above, so only what it is worth now is new.
+  const bought = 'sats' in item.current ? item.current.sats : null;
+  const allHeld = bought !== null && w.held.sats === bought && w.frozen.sats === 0 && w.gone.length === 0;
   return (
     <section aria-label="What these coins are worth now" className="flex flex-col gap-2">
       <h2 className="m-0 text-[15px] font-semibold">What these coins are worth now</h2>
@@ -92,10 +95,12 @@ function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; toda
       ) : null}
       {w.held.sats > 0 ? (
         <>
-          <p className="m-0 text-xs text-muted">
-            <Amount sats={w.held.sats} showUnit interactive={false} /> still held, in any wallet.
-          </p>
-          <WorthSummary shown={shownOf(w.held)} />
+          {allHeld ? null : (
+            <p className="m-0 text-xs text-muted">
+              <Amount sats={w.held.sats} showUnit interactive={false} /> still held, in any wallet.
+            </p>
+          )}
+          <WorthSummary shown={shownOf(w.held)} showPaid={!allHeld} />
         </>
       ) : null}
       {w.frozen.sats > 0 ? (
@@ -192,7 +197,8 @@ export function EntrySheet({ run, state, today, onClose }: { run: EntryRun; stat
   const line = describeEntry(e, wallets, loans);
   const paidWith = (e.kind === 'buy' || e.kind === 'opening-lot') && !item.deleted ? loanTags(state).get(item.id) : undefined;
   const rows: [string, ReactNode][] = [
-    ['When', `${shortDate(localDate(e.at, e.tz))} · ${e.tz.replace('_', ' ')}`],
+    // The time zone only when it is not this device's (then it explains the date).
+    ['When', e.tz === Intl.DateTimeFormat().resolvedOptions().timeZone ? shortDate(localDate(e.at, e.tz)) : `${shortDate(localDate(e.at, e.tz))} · ${e.tz.replace(/_/g, ' ')} time`],
     ...facts(e, name, (id) => loans.get(id) ?? 'A loan'),
     ...(paidWith
       ? ([

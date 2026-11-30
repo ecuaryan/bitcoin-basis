@@ -8,7 +8,6 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   const purchases = page.getByRole('region', { name: 'Purchases' });
   await expect(purchases).toContainText('3 purchases');
   await expect(purchases).toContainText('Paid $4,120.00, now $9,481.24up $5,361.24·, 130%');
-  await expect(page.getByRole('region', { name: 'Balance', exact: true })).toContainText('Never part of tax math.');
 
   await purchases.getByRole('button', { name: 'Log a purchase' }).click();
   const log = page.getByRole('dialog', { name: 'Log' });
@@ -57,7 +56,9 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   const retirement = split.getByRole('region', { name: 'Retirement accounts' });
   await expect(retirement).toContainText('0.2500 BTC · kept apart from tax');
   await expect(retirement).toContainText('$23,703');
-  await expect(retirement.getByRole('link', { name: /^Retirement account/ })).toContainText('up $11,383');
+  // One account: its figures are the ones above (gain $11,383), and the row is just the way in.
+  await expect(retirement).toContainText('$11,383');
+  await expect(retirement.getByRole('link', { name: /^Retirement account/ })).toHaveAttribute('href', /\/wallet\//);
   await expect(page.getByRole('region', { name: 'All your Bitcoin', exact: true })).toHaveCount(0);
   await expectNoViolations(page);
 });

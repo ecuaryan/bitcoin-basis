@@ -343,7 +343,7 @@ function History({ wallet }: { wallet: Wallet }) {
   const open = rows.find((r) => r.item.id === openId) ?? null;
   return (
     <Card as="section" aria-label="Entries" className="flex flex-col">
-      <SectionHeader title="Entries" right={<SectionCount>{entriesCount(rows.length)}</SectionCount>} className="-mt-2" />
+      <SectionHeader title="Entries" right={all || rows.length <= 5 ? <SectionCount>{entriesCount(rows.length)}</SectionCount> : null} className="-mt-2" />
       {rows.length === 0 ? <EmptyLine>Nothing logged for {wallet.name} yet.</EmptyLine> : null}
       {shown.length > 0 ? <EntryTable runs={shown} wallets={wallets} onOpen={setOpenId} walletId={wallet.id} label={`${wallet.name} entries, newest first`} /> : null}
       {rows.length > shown.length ? <ShowMore onClick={() => setAll(true)}>Show all {entriesCount(rows.length)}</ShowMore> : null}
@@ -467,7 +467,6 @@ function RetirementBalance({ holding, worth, shown }: { holding: RetirementHoldi
       ) : (
         <span className="text-[13px] text-muted">Nothing logged yet. Log a purchase to see cost and gain.</span>
       )}
-      <span className="text-[13px] text-muted">Never part of tax math.</span>
     </section>
   );
 }
@@ -734,9 +733,10 @@ export function WalletDetail() {
         </>
       ) : (
         <>
+          {/* The same order as on desktop: balance, entries, then the lots. */}
           {left}
-          {lotsNode}
           <History wallet={wallet} />
+          {lotsNode}
         </>
       )}
       {menuNode}

@@ -120,7 +120,7 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
         {source === 'frozen-payout' ? <span className="text-xs text-muted">Coins paid back by a frozen or bankrupt platform</span> : null}
         {source === 'rebate' ? <span className="text-xs text-muted">Bitcoin back on something you bought, like Cash App Bitcoin Back or card rewards. Not income: a discount on what you bought.</span> : null}
         <button type="button" onClick={() => onSwitch('move')} className="min-h-11 self-start bg-transparent p-0 text-left text-[13px] font-semibold text-amber underline-offset-2 hover:underline">
-          It came from my own other wallet. Log it as a move.
+          Moved from another of your wallets? Log it as a move.
         </button>
       </div>
 

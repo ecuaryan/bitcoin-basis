@@ -202,16 +202,18 @@ export const PANEL = {
  * The summary panel: Paid · Worth now · Change (the percent under it). `showWorth={false}` under a big number that
  * already says what it is worth.
  */
-export function WorthSummary({ shown, precision: asked = 'cents', showWorth = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; label?: string; className?: string | undefined }) {
+export function WorthSummary({ shown, precision: asked = 'cents', showWorth = true, showPaid = true, label = 'What you paid and what it is worth now', className }: { shown: ShownWorth; precision?: Precision; showWorth?: boolean; showPaid?: boolean; label?: string; className?: string | undefined }) {
   const { paidCents, valueCents, gainCents, percent } = shown;
   const precision: Precision = shown.cents === true ? 'cents' : asked;
   const { cell, dt, dd } = PANEL;
   return (
-    <dl aria-label={label} className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', showWorth ? 'grid-cols-[1fr_1fr_1.15fr]' : 'grid-cols-[1fr_1.3fr]', className)}>
-      <div className={cell}>
-        <dt className={dt}>Paid</dt>
-        <dd className={dd}>{paidCents === null ? <span className="text-muted">Not logged</span> : <Money cents={paidCents} precision={precision} />}</dd>
-      </div>
+    <dl aria-label={label} className={cx('m-0 grid rounded-[14px] bg-surface-2 py-3', showWorth && showPaid ? 'grid-cols-[1fr_1fr_1.15fr]' : 'grid-cols-[1fr_1.3fr]', className)}>
+      {showPaid ? (
+        <div className={cell}>
+          <dt className={dt}>Paid</dt>
+          <dd className={dd}>{paidCents === null ? <span className="text-muted">Not logged</span> : <Money cents={paidCents} precision={precision} />}</dd>
+        </div>
+      ) : null}
       {showWorth ? (
         <div className={cell}>
           <dt className={dt}>Worth now</dt>

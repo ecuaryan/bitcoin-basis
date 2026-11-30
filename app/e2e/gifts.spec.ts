@@ -97,7 +97,7 @@ test('"I bought it to give" logs the purchase and the gift together; the gift us
 
   // Tax season counts the gift, at its value and the giver's cost.
   await go(page, '/tax');
-  await expect(page.getByRole('region', { name: 'Gifts given' })).toContainText('2 · none over $19,000 to one person');
+  await expect(page.getByRole('region', { name: 'Gifts given' })).toContainText('2 gifts, none over the $19,000 yearly limit per person');
   await expectNoViolations(page);
 
   // Each entry can still be removed on its own: the gift first (removing the purchase first would break it).

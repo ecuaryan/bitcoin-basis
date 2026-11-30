@@ -22,7 +22,7 @@ function Row({ label, after, before, last = false }: { label: string; after: Rea
       <dt className="text-[15px] text-soft">{label}</dt>
       <dd className="m-0 text-right text-[15px] font-semibold">
         {after}
-        <span className="block text-xs font-normal text-muted">from {before}</span>
+        <span className="block text-xs font-normal text-muted">was {before}</span>
       </dd>
     </div>
   );
@@ -152,7 +152,7 @@ export function Buy() {
       <div className="flex flex-col gap-3">{inputs}</div>
       <div className="flex flex-col gap-3">
         {results}
-        <Note>Planning only: nothing is saved until you log the purchase. Interest uses today's rate.</Note>
+        <Note>Planning only: nothing is saved until you log the purchase.{loanId === CASH ? '' : ' Interest uses today’s rate.'}</Note>
         <Button
           variant="primary"
           className="min-h-[54px] !rounded-2xl"

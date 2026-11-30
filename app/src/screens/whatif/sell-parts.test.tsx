@@ -36,7 +36,7 @@ describe('PlanCard', () => {
     const { oldestFirst: p } = plans(9_600_000);
     app = await renderApp(<PlanCard title="Oldest first" plan={p} active onSelect={() => undefined} pill="Least tax" />);
     const t = text();
-    const order = ['Least tax', 'Oldest first', 'Tax this adds', 'Federal', 'You keep after tax', 'sale −', 'Short-term gain', 'Long-term gain', 'Losses left for next year', 'On Estimated or Unknown cost', 'Lots used'];
+    const order = ['Least tax', 'Oldest first', 'Tax this adds', 'Federal', 'You keep after tax', 'sale −', 'Short-term gain', 'Long-term gain', 'Losses left for next year', 'Cost estimated or unknown', 'Lots used'];
     const at = order.map((w) => t.indexOf(w));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -47,7 +47,7 @@ describe('PlanCard', () => {
     expect(t).toContain('Short-term gain$0.00');
     // A gain is ▲ and its dollars, no sign (the label says gain or loss).
     expect(t).toContain(`Long-term gainup ${formatMoney(p.ltGainCents)}`);
-    expect(t).toContain('On Estimated or Unknown cost34%');
+    expect(t).toContain('Cost estimated or unknown34%');
     expect(t).toContain('Lots usedMar–Jul\u00a020212 lots');
     const radio = app.container.querySelector('[role="radio"]');
     expect(radio?.getAttribute('aria-checked')).toBe('true');

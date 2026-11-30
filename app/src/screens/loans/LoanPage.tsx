@@ -332,14 +332,13 @@ export function LoanPage() {
       {standing}
       {wide ? (
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-5">
+          {/* The short cards on the left, the long purchase list on the right, so the columns end near each other. */}
           <div className="flex flex-col gap-5">
             {details}
             {check}
-          </div>
-          <div className="flex flex-col gap-5">
-            {purchaseList}
             {payments}
           </div>
+          <div className="flex flex-col gap-5">{purchaseList}</div>
         </div>
       ) : (
         <>
