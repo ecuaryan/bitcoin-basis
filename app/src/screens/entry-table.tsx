@@ -9,7 +9,7 @@ import { loanTags } from '../lib/loans-view.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
 import { LoanBadge } from './loans/loan-parts.tsx';
-import { RetirementTag } from './purchase-table.tsx';
+import { RetirementTag, TierTag } from './purchase-table.tsx';
 
 /**
  * Every list of entries (Records' recent and all entries, a wallet's Entries). The box is a container: under 34rem (every
@@ -60,9 +60,12 @@ function badgeFor(item: EntryItem): ReactNode {
   return null;
 }
 
-/** ` · ` between the parts of a phone row's second line; read (not shown) between the cells when wide. */
+/**
+ * ` · ` between the parts of a phone row's second line; read (not shown) between the cells when wide. The dot keeps to
+ * the part before it, so a wrapped line never starts with one.
+ */
 function Sep({ wide = true }: { wide?: boolean }) {
-  return <span className={wide ? '@min-[34rem]:sr-only' : NARROW_ONLY}>{' · '}</span>;
+  return <span className={wide ? '@min-[34rem]:sr-only' : NARROW_ONLY}>{'\u00a0· '}</span>;
 }
 
 /** BTC as a list shows it: all 8 decimals, always BTC (the dollars sit beside it), hidden with the amounts. */
@@ -82,10 +85,9 @@ function Wallets({ names }: { names: string[] }) {
         <Fragment key={i}>
           {i > 0 ? (
             <>
-              <span aria-hidden="true" className={WIDE_ONLY}>
-                {' → '}
-              </span>
-              <span className="@min-[34rem]:sr-only"> to </span>
+              {/* An arrow on every screen size, read as "to". */}
+              <span aria-hidden="true">{' → '}</span>
+              <span className="sr-only"> to </span>
             </>
           ) : null}
           {n}
@@ -125,6 +127,8 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
           </span>
           {paidWith}
           {line.retirement && !onWalletPage ? <RetirementTag /> : null}
+          {/* The same documentation tag as on the purchase tables (none when documented). */}
+          {e.kind === 'buy' || e.kind === 'opening-lot' ? <TierTag tier={e.tier} /> : null}
           {badgeFor(item)}
         </span>
         {/* One line on a phone; when wide its parts move to their own columns. */}
@@ -164,9 +168,9 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
               <Sep />
             </>
           ) : null}
-          <span className={CELL.date}>
+          <span className={cx(CELL.date, 'whitespace-nowrap')}>
             <span className="@min-[34rem]:text-sm @min-[34rem]:font-semibold @min-[34rem]:text-text">{monthDay}</span>
-            <span className="@min-[34rem]:sr-only @min-[48rem]:not-sr-only @min-[48rem]:text-sm @min-[48rem]:font-semibold">{',\u00a0'}</span>
+            <span className="@min-[34rem]:sr-only @min-[48rem]:not-sr-only @min-[48rem]:text-sm @min-[48rem]:font-semibold @min-[48rem]:text-text">{',\u00a0'}</span>
             <span className="@min-[34rem]:text-xs @min-[34rem]:text-muted @min-[48rem]:text-sm @min-[48rem]:font-semibold @min-[48rem]:text-text">{year}</span>
           </span>
         </span>

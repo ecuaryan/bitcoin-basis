@@ -64,6 +64,10 @@ describe('format', () => {
     expect(maskDigits('1.1802')).toBe('•.•••• ••••');
     expect(maskDigits('336,672,105 sats')).toBe('••••••• sats');
     expect(maskDigits('5')).toBe('•••••••');
+    expect(maskDigits('28%')).toBe('••%');
+    expect(maskDigits('1,250%')).toBe('••%');
+    expect(maskDigits('under 1%')).toBe('••%');
+    expect(maskDigits('+12%')).toBe('+••%');
   });
   it('values sats at a price in whole cents', () => {
     expect(satsToCents(336_672_105, 9_481_240)).toBe(31_920_690);

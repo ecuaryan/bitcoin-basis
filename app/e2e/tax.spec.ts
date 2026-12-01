@@ -5,6 +5,9 @@ import { formatMoney } from '../src/lib/format.ts';
 import { yearTaxView } from '../src/screens/tax/tax-logic.ts';
 import { expectNoViolations, go, openDemo } from './helpers.ts';
 
+/** A gain or loss as Tax season reads it out: ▲/▼ shown, "gain"/"loss" read; $0.00 plain. */
+const signedWords = (c: number): string => (c === 0 ? formatMoney(0) : `${c > 0 ? 'gain' : 'loss'} ${formatMoney(Math.abs(c))}`);
+
 test('Tax season: year view and 8949 download', async ({ page }) => {
   await openDemo(page);
   await go(page, '/tax');
@@ -74,11 +77,11 @@ test('Tax season: the year’s result shows exactly the engine’s netting, in w
   await expect(result.getByRole('list', { name: 'What happened in 2026' })).toContainText('1 purchase paid in Bitcoin');
   await result.getByRole('button', { name: 'How it nets out, for Schedule D' }).click();
   const netted = result.getByRole('region', { name: 'After losses from past years' });
-  await expect(netted).toContainText(`Short-term after past losses${formatMoney(v.netting.st, { signed: true })}`);
-  await expect(netted).toContainText(`Long-term after past losses${formatMoney(v.netting.lt, { signed: true })}`);
+  await expect(netted).toContainText(`Short-term after past losses${signedWords(v.netting.st)}`);
+  await expect(netted).toContainText(`Long-term after past losses${signedWords(v.netting.lt)}`);
   // The net after past losses, which the math above adds up to, is here with its parts.
   await expect(netted).toContainText(`Losses from past years${formatMoney(carried)}`);
-  await expect(netted).toContainText(`Net after past losses${formatMoney(v.netting.net, { signed: true })}`);
+  await expect(netted).toContainText(`Net after past losses${signedWords(v.netting.net)}`);
   await expectNoViolations(page);
   await page.getByRole('button', { name: 'Hide amounts' }).first().click();
   expect(await result.innerText()).not.toMatch(/\$\d/);

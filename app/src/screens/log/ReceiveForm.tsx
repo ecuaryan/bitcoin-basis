@@ -1,5 +1,6 @@
 import { parseDollars, uuidv7, type ReceiveEntry, type ReceiveSource } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
+import { RECEIVE_SOURCE_LABEL } from '../../lib/origin.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Callout, SelectField, TextField } from '../../ui/form-fields.tsx';
@@ -12,13 +13,9 @@ import { AmountInput, FormFooter, ValueField, WalletSelect, WhenField } from './
 import { focusFirstError } from './first-error.ts';
 
 type SourceType = ReceiveSource['type'];
-const SOURCES: { value: SourceType; label: string }[] = [
-  { value: 'income', label: 'Income' },
-  { value: 'rebate', label: 'Cash back' },
-  { value: 'frozen-payout', label: 'Platform payout' },
-  { value: 'gift', label: 'Gift' },
-  { value: 'inherited', label: 'Inherited' },
-];
+const SOURCES: { value: SourceType; label: string }[] = (['income', 'rebate', 'frozen-payout', 'gift', 'inherited'] as const).map((value) => ({ value, label: RECEIVE_SOURCE_LABEL[value] }));
+/** The footer button names what is being reviewed, as Sold's and Gave's do. */
+const REVIEW_LABEL: Record<SourceType, string> = { income: 'Review income', rebate: 'Review cash back', 'frozen-payout': 'Review payout', gift: 'Review gift', inherited: 'Review inheritance' };
 const SOURCE_TITLE: Record<SourceType, string> = { income: 'Income', rebate: 'Bitcoin back on a purchase', 'frozen-payout': 'Payout from a frozen platform', gift: 'Gift to you', inherited: 'Inherited' };
 
 export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) {
@@ -162,8 +159,8 @@ export function ReceiveForm({ initial, preset, onReview, onSwitch }: FormProps) 
         </div>
       ) : null}
       <FormFooter>
-        <Button type="submit" variant="primary" className="min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
-          Review
+        <Button type="submit" variant="primary" size="big" className="flex-1">
+          {REVIEW_LABEL[source]}
         </Button>
       </FormFooter>
     </form>

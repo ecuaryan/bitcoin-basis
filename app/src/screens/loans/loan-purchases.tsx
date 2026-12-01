@@ -226,7 +226,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
       )}
       {hidden > 0 ? <ShowMore onClick={() => setAll(true)}>Show all {countOf(purchases.length, 'purchase')}</ShowMore> : null}
       {!loan.closed ? (
-        <Button variant="secondary" onClick={onManage} className="mt-3 self-start">
+        <Button variant="ghost" onClick={onManage} className="-ml-4 self-start">
           {purchases.length === 0 ? 'Add purchases' : 'Add or remove purchases'}
         </Button>
       ) : null}

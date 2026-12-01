@@ -1,7 +1,8 @@
-import { localDate, uuidv7, type Entry, type LostCause, type LostEntry, type Wallet, type WalletEntry, type WalletFreezeEntry, type WalletUpdateEntry } from '@bitcoin-basis/engine';
+import { localDate, LOST_CAUSES, uuidv7, type Entry, type LostCause, type LostEntry, type Wallet, type WalletEntry, type WalletFreezeEntry, type WalletUpdateEntry } from '@bitcoin-basis/engine';
 import { useSubmit } from '../../ui/use-submit.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
+import { LOST_CAUSE_LABEL } from '../../lib/origin.ts';
 import { Amount } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { ErrorLine, Callout, SelectField, TextAreaField, TextField } from '../../ui/form-fields.tsx';
@@ -20,12 +21,7 @@ export type WalletMenuStart = { view: 'lost'; sats: number };
 
 type View = 'menu' | 'rename' | 'proof' | 'freeze' | 'lost' | 'archive';
 
-const CAUSES: { value: LostCause; label: string }[] = [
-  { value: 'lost-keys', label: 'Lost keys' },
-  { value: 'wrong-address', label: 'Sent to the wrong address' },
-  { value: 'hack', label: 'Hacked' },
-  { value: 'scam', label: 'Scam' },
-];
+const CAUSES: { value: LostCause; label: string }[] = LOST_CAUSES.map((value) => ({ value, label: LOST_CAUSE_LABEL[value] }));
 
 function MenuRow({ title, sub, onClick, icon, last, id }: { title: string; sub: string; onClick(): void; icon: ReactNode; last?: boolean; id?: string }) {
   return (
@@ -187,7 +183,7 @@ function RenameView({ wallet, onBack, onClose }: { wallet: Wallet; onBack(): voi
     >
       <BackLink onClick={onBack} />
       <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" error={error} />
-      <Button type="submit" variant="primary" disabled={busy} className="min-h-14 rounded-[18px] text-[17px]">
+      <Button type="submit" variant="primary" disabled={busy} size="big">
         {busy ? 'Saving…' : 'Save name'}
       </Button>
     </form>
@@ -215,7 +211,7 @@ function ProofView({ wallet, onBack, onClose }: { wallet: Wallet; onBack(): void
     >
       <BackLink onClick={onBack} />
       <TextField label="Where receipts usually are" value={proof} onChange={(e) => setProof(e.target.value)} hint="New purchases and receives in this wallet start with this. Lots already logged keep theirs." autoComplete="off" />
-      <Button type="submit" variant="primary" disabled={head === undefined || busy} className="min-h-14 rounded-[18px] text-[17px]">
+      <Button type="submit" variant="primary" disabled={head === undefined || busy} size="big">
         {busy ? 'Saving…' : 'Save'}
       </Button>
     </form>
@@ -240,7 +236,7 @@ function ArchiveView({ wallet, holdingSats, onBack, onClose }: { wallet: Wallet;
       <Button
         variant="primary"
         disabled={blocked || busy}
-        className="min-h-14 rounded-[18px] text-[17px]"
+        size="big"
         onClick={() => {
           const entry: WalletUpdateEntry = { id: uuidv7(), kind: 'wallet-update', wallet: wallet.id, archived: !restoring, at: nowInstant(Date.now()), tz: state.settings.timeZone };
           void save(entry, restoring ? 'Brought back.' : 'Archived.');
@@ -285,7 +281,7 @@ function FreezeView({ wallet, onBack, onClose }: { wallet: Wallet; onBack(): voi
       <BackLink onClick={onBack} />
       <p className="m-0 text-sm text-soft">Its coins stop counting toward your worth until a payout or close-out.</p>
       <TextField label="When did withdrawals stop?" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={at === null ? 'Pick a date.' : null} />
-      <Button type="submit" variant="primary" className="min-h-14 rounded-[18px] text-[17px]">
+      <Button type="submit" variant="primary" size="big">
         Review
       </Button>
     </form>
@@ -349,7 +345,7 @@ function LostView({ wallet, startSats, onBack, onClose }: { wallet: Wallet; star
         <TextAreaField label="What you know (optional)" value={note} onChange={(e) => setNote(e.target.value)} hint="No deduction is recorded. This entry is flagged for your CPA." />
       </MoreDetails>
       <FormFooter>
-        <Button type="submit" variant="primary" className="min-h-14 flex-1 rounded-[18px] text-[17px]">
+        <Button type="submit" variant="primary" size="big" className="flex-1">
           Review
         </Button>
       </FormFooter>

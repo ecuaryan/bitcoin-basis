@@ -24,6 +24,7 @@ export const DEFAULT_PROOF: Record<WalletType, string> = {
 };
 
 const PROOF_CHIPS = ['Email receipt', 'Exchange export', 'Bank statement'] as const;
+const PROOF_OPTIONS = [...PROOF_CHIPS, 'Other'].map((c) => ({ value: c, label: c }));
 
 function slug(name: string): string {
   return name
@@ -87,26 +88,12 @@ function AddWalletForm({ onClose, onAdded }: { onClose(): void; onAdded?(id: str
         <Segmented<WalletType> label="What kind of wallet" value={type} onChange={setType} options={TYPE_OPTIONS} />
         {type === 'retirement' ? <span className="text-xs text-muted">Log its purchases to see cost and gain. Retirement coins are never part of tax math.</span> : null}
       </div>
-      <div role="group" aria-labelledby="proof-q" className="flex flex-col gap-1.5">
-        <span id="proof-q" className="text-xs text-muted">
-          Where do you keep receipts for this wallet?
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {[...PROOF_CHIPS, 'Other'].map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={picked === c}
-              onClick={() => setChip(c)}
-              className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${picked === c ? 'border-accent bg-accent/12 text-amber' : 'border-line bg-bg text-soft hover:text-text'}`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-muted">Where do you keep receipts for this wallet?</span>
+        <Segmented<string> label="Where do you keep receipts for this wallet?" value={picked} onChange={setChip} options={PROOF_OPTIONS} />
         {picked === 'Other' ? <TextField label="Where" value={otherText} onChange={(e) => setOther(e.target.value)} autoComplete="off" hint="New purchases here will start with this." /> : null}
       </div>
-      <Button type="submit" variant="primary" disabled={busy} className="min-h-14 rounded-[18px] text-[17px]">
+      <Button type="submit" variant="primary" disabled={busy} size="big">
         {busy ? 'Saving…' : 'Add wallet'}
       </Button>
     </form>
@@ -129,7 +116,8 @@ export function AddWalletButton({ className, compact = false }: { className?: st
           Add
         </button>
       ) : (
-        <Button variant="secondary" onClick={() => setOpen(true)} {...(className === undefined ? {} : { className })}>
+        // A standalone action, styled like "Show all": quiet, its text in line with the content above.
+        <Button variant="ghost" onClick={() => setOpen(true)} className={cx('-ml-4', className)}>
           <PlusIcon size={16} />
           Add a wallet
         </Button>

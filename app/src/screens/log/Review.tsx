@@ -178,10 +178,10 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
         </Callout>
       ) : null}
       <FormFooter>
-        <Button variant="secondary" onClick={onBack} className="min-h-14 rounded-[18px]">
+        <Button variant="secondary" onClick={onBack} size="big">
           {draft.backLabel ?? 'Back'}
         </Button>
-        <Button type="submit" variant="primary" disabled={busy || blocked} className="min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
+        <Button type="submit" variant="primary" disabled={busy || blocked} size="big" className="flex-1">
           {busy ? 'Saving…' : draft.saveLabel}
         </Button>
       </FormFooter>

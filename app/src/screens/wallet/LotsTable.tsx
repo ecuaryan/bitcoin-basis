@@ -81,10 +81,10 @@ function LotRow({ lot, today, priceCents, frozen, open, onToggle, origin, wallet
   );
 }
 
-function GroupHeading({ title, note, className }: { title: string; note: string; className: string }) {
+function GroupHeading({ title, note }: { title: string; note: string }) {
   return (
     <div className="col-span-full flex items-baseline justify-between gap-3 pb-0.5 pt-3.5 @min-[56rem]:justify-start">
-      <h3 className={cx('m-0 text-[13px] font-bold', className)}>{title}</h3>
+      <h3 className="m-0 text-[13px] font-bold text-soft">{title}</h3>
       <span className="text-xs text-muted">{note}</span>
     </div>
   );
@@ -124,7 +124,7 @@ export function LotsSection({ lots, today, entries, walletsById, priceCents, fro
           {frozen ? <p className="col-span-full m-0 pt-2.5 text-xs text-muted">Frozen · not counted in what your Bitcoin is worth</p> : null}
           {groups.short.length > 0 ? (
             <>
-              <GroupHeading title="Short-term" note="Gains taxed like wages" className="text-amber" />
+              <GroupHeading title="Short-term" note="Gains taxed like wages" />
               <ul aria-label="Short-term lots" className={cx(ROW, 'm-0 list-none p-0')}>
                 {groups.short.map(row)}
               </ul>
@@ -132,7 +132,7 @@ export function LotsSection({ lots, today, entries, walletsById, priceCents, fro
           ) : null}
           {groups.long.length > 0 ? (
             <>
-              <GroupHeading title="Long-term" note="Gains taxed at a lower rate" className="text-soft" />
+              <GroupHeading title="Long-term" note="Gains taxed at a lower rate" />
               <ul aria-label="Long-term lots" className={cx(ROW, 'm-0 list-none p-0')}>
                 {groups.long.map(row)}
               </ul>

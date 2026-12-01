@@ -16,7 +16,6 @@ import { STATEMENT_DAYS } from './LoanSetup.tsx';
 import { rateHistory } from './loan-details.tsx';
 import { loanRecordToEdit, useLoanWriter, type LoanDraft } from './loan-writer.ts';
 
-const BIG_BUTTON = 'min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]';
 
 /** A form in a sheet with its buttons pinned at the bottom and any save problem said plainly. */
 function SheetForm({ onSubmit, problems, children, footer }: { onSubmit(): void; problems: string[]; children: ReactNode; footer: ReactNode }) {
@@ -123,7 +122,7 @@ function PaymentBody({ loan, onClose }: { loan: Loan; onClose(): void }) {
         if (valid) void save.run(drafts);
       }}
       footer={
-        <Button type="submit" variant="primary" disabled={save.busy} className={BIG_BUTTON}>
+        <Button type="submit" variant="primary" disabled={save.busy} size="big" className="flex-1">
           {save.busy ? 'Saving…' : 'Save payment'}
         </Button>
       }
@@ -172,10 +171,10 @@ function RateBody({ loan, rate, onClose }: { loan: Loan; rate: number; onClose()
       }}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="min-h-12 rounded-2xl">
+          <Button variant="secondary" onClick={onClose} size="big">
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={save.busy} className="min-h-12 flex-1 rounded-2xl">
+          <Button type="submit" variant="primary" disabled={save.busy} size="big" className="flex-1">
             {save.busy ? 'Saving…' : 'Save new rate'}
           </Button>
         </>
@@ -254,10 +253,10 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
       }}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="min-h-12 rounded-2xl">
+          <Button variant="secondary" onClick={onClose} size="big">
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={save.busy} className="min-h-12 flex-1 rounded-2xl">
+          <Button type="submit" variant="primary" disabled={save.busy} size="big" className="flex-1">
             {save.busy ? 'Saving…' : 'Save changes'}
           </Button>
         </>

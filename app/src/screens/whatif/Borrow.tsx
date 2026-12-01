@@ -165,7 +165,7 @@ export function Borrow() {
   const inputs = (
     <section aria-label="Loan" className="flex flex-col gap-2.5">
       <div className="grid grid-cols-2 gap-2.5">
-        <MoneyInput label="Borrow" value={loan} onChange={setLoan} trailing="USD" />
+        <MoneyInput label="Borrow" value={loan} onChange={setLoan} />
         <BtcInput label="Put up" value={pledge} onChange={setPledge} trailing="BTC" />
         <PercentInput label="Interest" value={rate} onChange={setRate} trailing="% a year" frameClassName="col-span-2" />
         <PercentInput label="Margin call at" value={marginCall} onChange={setMarginCall} />
@@ -229,7 +229,7 @@ export function Borrow() {
                 <span className="text-[15px] font-bold leading-snug text-loss">The lender would already sell at this price</span>
               </div>
             ) : (
-              <div className="flex flex-col items-end gap-0.5">
+              <div className="flex flex-col items-end gap-0.5 text-right">
                 <span className="text-xs text-soft">Price could fall</span>
                 <span className="text-xl font-bold">{room.percent}</span>
                 <span className="text-xs text-soft">before the lender sells</span>
@@ -243,9 +243,10 @@ export function Borrow() {
         <section aria-label="Costs" className="rounded-[20px] border border-line bg-surface px-4 py-0.5">
           <dl className="m-0">
             {rows.map(([k, v], i) => (
-              <div key={k} className={cx('flex min-h-[52px] items-center justify-between gap-4', i < rows.length - 1 && 'border-b border-line')}>
+              // On a phone the label sits over its value, so neither wraps into a narrow column.
+              <div key={k} className={cx('flex min-h-[52px] flex-col justify-center gap-0.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4', i < rows.length - 1 && 'border-b border-line')}>
                 <dt className="text-sm text-soft">{k}</dt>
-                <dd className="m-0 text-right text-sm font-semibold text-balance">{v}</dd>
+                <dd className="m-0 text-sm font-semibold sm:text-right sm:text-balance">{v}</dd>
               </div>
             ))}
           </dl>
@@ -263,7 +264,7 @@ export function Borrow() {
         <NoIncomeNote />
         <Note>Planning only. If the lender sells your coins, that is a sale, so it uses them up and can create tax. Lenders differ: check how yours picks coins. Estimates, not tax advice.</Note>
         <div className="flex gap-2.5">
-          <Button className="min-h-[54px] flex-1 !rounded-2xl" onClick={save} disabled={outcome.kind !== 'plan'}>
+          <Button size="big" className="flex-1" onClick={save} disabled={outcome.kind !== 'plan'}>
             Save this scenario
           </Button>
         </div>

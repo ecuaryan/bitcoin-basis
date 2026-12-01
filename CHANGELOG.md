@@ -10,6 +10,22 @@
 
 - **A more current live price.** The Worker now asks Coinbase Exchange for its last BTC-USD trade first, then Kraken's, then mempool.space. mempool works its price out only every few minutes, and its servers can answer different, older prices from one request to the next. `COINBASE_URL` now points at `https://api.exchange.coinbase.com` (its public ticker, not the spot price), and `KRAKEN_URL` (default `https://api.kraken.com`) is new; `off` skips either. Historical prices and the chart still come from mempool.space.
 
+### Changed (third polish review)
+
+- All purchases' total row reads "Total bought" (it read "Totalbought"), without repeating the count or an "avg" that looked like a different average cost from Holdings'.
+- Hide amounts: percentages show as `••%` (the % sign stays), and the chart no longer draws your average-cost line, which could be read against the visible prices.
+- An entry's details name where coins came from and how they were lost as the forms do ("Cash back", "Platform payout", "Lost keys"), not internal words, and value at the time is "Worth that day" everywhere.
+- On a phone, an entry's second line never starts with "·", and its date never breaks; on a Mac the comma in a date is no longer dimmer than the date.
+- An archived wallet no longer asks you to confirm its balance, shows "Average cost —" without a dangling "per BTC", and drops its empty Lots card.
+- One big button: every sheet's footer and a page's main actions are 56px with one corner, and every big orange button has the same glow (before: four heights, three corners, the glow on some).
+- Orange only where it belongs: lots tables' "Short-term" heading is grey like "Long-term", What if's "Losses left" is plain text, its summary note has a grey icon, and warning icons are amber.
+- "+ Add a wallet", "+ Track a loan" (once you have one) and "Add or remove purchases" are quiet actions like "Show all", not outlined buttons.
+- Add a wallet's receipt choice is the standard segmented control. Records shows the "Reconstructed" tag like the purchase tables. Moves read "Strike → Cold storage" on a phone too.
+- Tax season shows gains and losses with ▲ and ▼, as everywhere else (it showed "+$57.98"), and doesn't repeat the year's only figure under "What happened".
+- Closed years: "Close a year once filed", the word the page uses. Log › Received's button names what it reviews ("Review income", "Review cash back").
+- What if › Sell shows "sale − tax" only when there is tax, and the lots table's title no longer repeats the plan card's count and dates. Borrow drops the "USD" after "$", and on a phone its rows put the label over the value.
+- Records' All entries tile reads "Search and filter" instead of repeating the count. Holdings' Taxable and Retirement columns line up. Settings' "Version" card is "About". The retirement label is "kept apart from tax" everywhere. A payment that paid down the balance still says what interest it covered.
+
 ### Changed (second polish review)
 
 - **A loan's "Gain or loss after interest" now counts all the interest so far**, including interest owed but not paid yet (≈ $17.03 on the demo loan). Before, it counted only interest paid, while "If paid off today" counted both. The result, each purchase's "after interest", the break-even and What if › Buy's break-even all use it now, and the "?" lists "Interest not paid yet" on its own line.

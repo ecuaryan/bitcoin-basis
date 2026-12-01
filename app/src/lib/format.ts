@@ -6,13 +6,17 @@ export const MASKED_MONEY = '$•••••';
 export const MASKED_BTC = '•.•••• ••••';
 /** A hidden sats amount, always this shape. */
 export const MASKED_SATS = '•••••••';
+/** A hidden percentage (`28%`, `under 1%`), always this shape: the digits go, the % stays. */
+export const MASKED_PERCENT = '••%';
 
 /**
  * A hidden amount in one fixed shape that never shows its size: `$319,206` and `$4.10` both become `$•••••`,
- * `0.0074 2665 BTC` becomes `•.•••• •••• BTC`. A leading + or − and a trailing unit stay (where the words already say up or down).
+ * `0.0074 2665 BTC` becomes `•.•••• •••• BTC`, `28%` and `under 1%` become `••%`. A leading + or − and a trailing unit
+ * stay (where the words already say up or down).
  */
 export function maskDigits(text: string): string {
   const sign = /^[+\u2212-]/.exec(text)?.[0] ?? '';
+  if (text.endsWith('%')) return `${sign}${MASKED_PERCENT}`;
   const unit = / (BTC|sats)$/.exec(text)?.[0] ?? '';
   const body = text.slice(sign.length, text.length - unit.length);
   const shape = body.startsWith('$') ? MASKED_MONEY : body.includes('.') || unit === ' BTC' ? MASKED_BTC : MASKED_SATS;

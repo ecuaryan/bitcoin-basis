@@ -251,7 +251,7 @@ test('freeze a wallet, log a payout, close it out', async ({ page }) => {
   const d = dialog(page);
   await d.getByLabel('Amount', { exact: true }).fill('0.001');
   await d.getByLabel('Wallet it arrived in').selectOption({ label: 'Strike' });
-  await d.getByRole('button', { name: 'Review', exact: true }).click();
+  await d.getByRole('button', { name: 'Review payout' }).click();
   await expect(d.getByText('No tax yet')).toBeVisible();
   await d.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -387,7 +387,7 @@ test('Bitcoin back on a purchase: not income, listed apart on Tax season, its va
   await d.getByLabel('Amount', { exact: true }).fill('0.0001');
   await d.getByLabel('What you bought (optional)').fill('Coffee');
   await axeClean(page);
-  await d.getByRole('button', { name: 'Review' }).click();
+  await d.getByRole('button', { name: 'Review cash back' }).click();
   await expect(dialog(page)).toContainText('Not income');
   await expect(dialog(page)).toContainText('Bitcoin back on a purchase');
   await expect(dialog(page)).toContainText('If the provider sends a 1099 for it, log it as income instead.');

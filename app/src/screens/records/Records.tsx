@@ -70,11 +70,11 @@ export function Records() {
 
   const tiles: ReactNode = (
     <section aria-label="Sections" className={cx('grid gap-2.5', wide ? 'grid-cols-5' : 'grid-cols-2')}>
-      <Tile to="/records?v=closed" title="Closed years" icon={<LockIcon size={18} />} sub={state.closedYears.length === 0 ? 'Lock a year once filed' : `${Math.min(...state.closedYears)} to ${Math.max(...state.closedYears)}`} active={view === 'closed'} />
+      <Tile to="/records?v=closed" title="Closed years" icon={<LockIcon size={18} />} sub={state.closedYears.length === 0 ? 'Close a year once filed' : `${Math.min(...state.closedYears)} to ${Math.max(...state.closedYears)}`} active={view === 'closed'} />
       <Tile to="/records?v=wallets" title="Wallets" icon={<WalletIcon size={18} />} sub={`${active} active`} active={view === 'wallets'} />
       <Tile to="/records?v=loans" title="Loans" icon={<BankIcon size={18} />} sub={openLoans === 0 ? (state.loans.length === 0 ? 'Track a loan' : 'None open') : `${openLoans} open`} active={view === 'loans'} />
       <Tile to="/records?v=io" title={'Import and\u00a0export'} icon={<ImportExportIcon size={18} />} sub="CSV · backup" active={view === 'io'} />
-      <Tile to="/records?v=entries" title="All entries" icon={<ListIcon size={18} />} sub={entriesCount(rows.length)} active={view === 'entries'} className="hidden lg:order-first lg:flex" />
+      <Tile to="/records?v=entries" title="All entries" icon={<ListIcon size={18} />} sub="Search and filter" active={view === 'entries'} className="hidden lg:order-first lg:flex" />
     </section>
   );
 

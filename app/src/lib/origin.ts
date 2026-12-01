@@ -1,4 +1,21 @@
-import type { Entry, Lot, Tier, Wallet } from '@bitcoin-basis/engine';
+import type { Entry, LostCause, Lot, ReceiveSource, Tier, Wallet } from '@bitcoin-basis/engine';
+
+/** Where received coins came from: the Log form's choices, and how an entry's details name them. */
+export const RECEIVE_SOURCE_LABEL: Record<ReceiveSource['type'], string> = {
+  income: 'Income',
+  rebate: 'Cash back',
+  'frozen-payout': 'Platform payout',
+  gift: 'Gift',
+  inherited: 'Inherited',
+};
+
+/** What happened to lost coins: the wallet menu's choices, and how an entry names them. */
+export const LOST_CAUSE_LABEL: Record<LostCause, string> = {
+  'lost-keys': 'Lost keys',
+  'wrong-address': 'Sent to the wrong address',
+  hack: 'Hacked',
+  scam: 'Scam',
+};
 
 export const TIER_LABEL: Record<Tier, string> = {
   documented: 'Documented',

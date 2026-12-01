@@ -120,13 +120,6 @@ export function bestPills(plans: readonly SalePlan[]): (string | null)[] {
   });
 }
 
-/** Which plans' "Losses left for next year" stands out: the one plan that leaves the most (more than $0). */
-export function mostCarried(plans: readonly SalePlan[]): boolean[] {
-  const most = Math.max(...plans.map(carriedOut));
-  const count = plans.filter((p) => carriedOut(p) === most).length;
-  return plans.map((p) => most > 0 && count === 1 && carriedOut(p) === most);
-}
-
 /** `Short-term gain` or `Short-term loss`, by the sign ($0 is a gain of nothing). */
 export function termLabel(term: 'Short-term' | 'Long-term', cents: number): string {
   return `${term} ${cents < 0 ? 'loss' : 'gain'}`;

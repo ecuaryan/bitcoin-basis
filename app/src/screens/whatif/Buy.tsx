@@ -73,7 +73,7 @@ export function Buy() {
 
   const inputs = (
     <section aria-label="Purchase" className="flex flex-col gap-3">
-      <MoneyInput label="Spend" value={spend} onChange={setSpend} trailing="USD" />
+      <MoneyInput label="Spend" value={spend} onChange={setSpend} />
       {outcome.kind === 'plan' && price !== null ? (
         <p className="m-0 text-sm text-muted">
           ≈ <Amount sats={outcome.plan.sats} showUnit alwaysBtc interactive={false} className="font-semibold text-text" /> at <Money cents={price} precision="dollars" />
@@ -152,10 +152,10 @@ export function Buy() {
       <div className="flex flex-col gap-3">{inputs}</div>
       <div className="flex flex-col gap-3">
         {results}
-        <Note>Planning only: nothing is saved until you log the purchase.{loanId === CASH ? '' : ' Interest uses today’s rate.'}</Note>
+        <Note>Planning only. Nothing is saved until you log the purchase.{loanId === CASH ? '' : ' Interest uses today’s rate.'}</Note>
         <Button
           variant="primary"
-          className="min-h-[54px] !rounded-2xl"
+          size="big"
           disabled={outcome.kind !== 'plan'}
           onClick={() => outcome.kind === 'plan' && spendCents !== null && openLog({ kind: 'buy', sats: outcome.plan.sats, costCents: spendCents, ...(loanId === CASH ? {} : { loan: loanId }) })}
         >

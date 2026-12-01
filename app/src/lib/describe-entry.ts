@@ -1,4 +1,5 @@
 import { formatAprPercent, RETIRED_SETTINGS, type Cents, type Entry, type Sats, type Wallet } from '@bitcoin-basis/engine';
+import { LOST_CAUSE_LABEL } from './origin.ts';
 import { longDate } from './format.ts';
 
 /** One entry in words, for history lists and review rows. Amounts stay numbers so screens can mask them. */
@@ -92,7 +93,7 @@ export function describeEntry(e: Entry, wallets: ReadonlyMap<string, Wallet>, lo
       });
     }
     case 'lost':
-      return line('!', 'Lost', `${w(e.wallet)} · ${e.cause.replace('-', ' ')}`, { summary: 'Lost or stolen', wallets: [w(e.wallet)], note: e.cause.replace('-', ' '), sats: e.sats, sign: '−' });
+      return line('!', 'Lost', `${w(e.wallet)} · ${LOST_CAUSE_LABEL[e.cause]}`, { summary: 'Lost or stolen', wallets: [w(e.wallet)], note: LOST_CAUSE_LABEL[e.cause], sats: e.sats, sign: '−' });
     case 'opening-lot':
       return line('⇩', 'Imported lot', `${w(e.wallet)} · ${e.origin}`, { summary: 'Imported a lot', wallets: [w(e.wallet)], note: e.origin, sats: e.sats, sign: '+', cents: e.costCents, centsLabel: 'cost' });
     case 'balance-confirm':

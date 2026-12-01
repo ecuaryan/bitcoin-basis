@@ -23,7 +23,6 @@ export const DRAW_DATE_WHY = 'Interest starts the day the money is drawn, so eac
 /** Statement closing day choices: 1 to 30, then the month's last day (31). */
 export const STATEMENT_DAYS = [...Array.from({ length: 30 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })), { value: '31', label: 'Last day of the month' }];
 
-const BIG_BUTTON = 'min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]';
 
 // ---- Which purchases ---------------------------------------------------------------------------
 
@@ -263,7 +262,7 @@ function SetupBody({ onClose, onPending }: { onClose(): void; onPending?(loan: P
           <Button variant="secondary" onClick={() => setStep('details')} className="min-h-14 rounded-[18px]">
             Back
           </Button>
-          <Button type="submit" variant="primary" disabled={saver.busy} className={BIG_BUTTON}>
+          <Button type="submit" variant="primary" disabled={saver.busy} size="big" className="flex-1">
             {saver.busy ? 'Saving…' : 'Save loan'}
           </Button>
         </FormFooter>
@@ -298,7 +297,7 @@ function SetupBody({ onClose, onPending }: { onClose(): void; onPending?(loan: P
         </Callout>
       ) : null}
       <FormFooter>
-        <Button type="submit" variant="primary" disabled={saver.busy} className={BIG_BUTTON}>
+        <Button type="submit" variant="primary" disabled={saver.busy} size="big" className="flex-1">
           {quick ? 'Use this loan' : 'Next: its purchases'}
         </Button>
       </FormFooter>
@@ -366,10 +365,10 @@ function ManageBody({ loan, onClose }: { loan: Loan; onClose(): void }) {
         </Callout>
       ) : null}
       <FormFooter>
-        <Button variant="secondary" onClick={onClose} className="min-h-14 rounded-[18px]">
+        <Button variant="secondary" onClick={onClose} size="big">
           Cancel
         </Button>
-        <Button type="submit" variant="primary" disabled={saver.busy || drafts.length === 0} className={BIG_BUTTON}>
+        <Button type="submit" variant="primary" disabled={saver.busy || drafts.length === 0} size="big" className="flex-1">
           {saver.busy ? 'Saving…' : 'Save'}
         </Button>
       </FormFooter>

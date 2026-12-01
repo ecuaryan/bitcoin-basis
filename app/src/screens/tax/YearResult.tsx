@@ -5,15 +5,21 @@ import { TERM_HELP } from '../../lib/terms.ts';
 import { Money } from '../../ui/Amount.tsx';
 import { useHelp } from '../../ui/Help.tsx';
 import { ChevronDownIcon } from '../../ui/more-icons.tsx';
+import { ChangeIcon } from '../../ui/WorthLine.tsx';
 import { yearVerdict, type KindTotals, type YearTaxView } from './tax-logic.ts';
 
 type Totals = { sales: KindTotals; spending: KindTotals; fees: KindTotals; other: KindTotals };
 
-/** Dollars with a sign, green for a gain and red for a loss ($0.00 plain). */
+/** A gain or loss as everywhere else: ▲ green for a gain, ▼ red for a loss ($0.00 plain). */
 function Signed({ cents, className }: { cents: number; className?: string }) {
+  if (cents === 0) return <Money cents={0} {...(className === undefined ? {} : { className })} />;
   return (
-    <span className={cx(cents > 0 ? 'text-gain' : cents < 0 ? 'text-loss' : undefined, className)}>
-      <Money cents={cents} signed />
+    <span className={cx('inline-flex items-center gap-[0.35em] whitespace-nowrap', cents > 0 ? 'text-gain' : 'text-loss', className)}>
+      <ChangeIcon down={cents < 0} />
+      <span>
+        <span className="sr-only">{cents > 0 ? 'gain ' : 'loss '}</span>
+        <Money cents={Math.abs(cents)} />
+      </span>
     </span>
   );
 }
@@ -144,6 +150,8 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
           <ul aria-label={`What happened in ${year}`} className="m-0 list-none p-0">
             {kinds.map(({ label, t, count }) => {
               const fee = t === totals.fees && t.proceedsCents > 0;
+              // The only kind, all short-term or all long-term: its gain is the tile's above, so it is not shown twice.
+              const repeats = kinds.length === 1 && (view.stCents === 0 || view.ltCents === 0) && t.gainCents === view.stCents + view.ltCents;
               return (
                 <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 border-b border-line-soft py-2.5">
                   <span className="text-sm">{label}</span>
@@ -152,7 +160,7 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
                       <>
                         worth <Money cents={t.proceedsCents} />
                       </>
-                    ) : (
+                    ) : repeats ? null : (
                       <Signed cents={t.gainCents} />
                     )}
                   </span>
@@ -160,7 +168,7 @@ export function YearResult({ year, view, totals }: { year: number; view: YearTax
                   <span className="text-right text-xs text-muted">
                     {fee && t.gainCents !== 0 ? (
                       <>
-                        gain <Money cents={t.gainCents} signed />
+                        {t.gainCents < 0 ? 'loss' : 'gain'} <Money cents={Math.abs(t.gainCents)} />
                       </>
                     ) : null}
                   </span>

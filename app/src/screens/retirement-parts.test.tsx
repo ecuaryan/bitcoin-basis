@@ -114,7 +114,9 @@ describe('Retirement half of Taxable and retirement', () => {
     // None of your amounts show (the market price, which stays, is in the header now).
     expect(text()).not.toMatch(/\$\d/);
     expect(text()).not.toMatch(/\d\.\d{4}/);
-    expect(text()).not.toContain('%');
+    // Percentages keep their % sign; their digits go.
+    expect(text()).not.toMatch(/\d%/);
+    expect(text()).toContain('••%');
     expect(text()).toContain('Paid');
     expect(text()).toContain('Retirement');
   });

@@ -2,7 +2,7 @@ import { replay, type Entry, type SalePlan, type SellEntry } from '@bitcoin-basi
 import { describe, expect, it } from 'vitest';
 import { buildDemoBook, DEMO_PRICE_CENTS, DEMO_TODAY, W } from '../../demo/demo-data.ts';
 import { computeEffect, trialReplay } from '../log/model.ts';
-import { bestPills, defaultSats, documentationNote, lotsUsed, mostCarried, planForWallet, riskPercentFromBp, stepFor, summarize, taxEffectLabel, taxShown, termLabel } from './sell-logic.ts';
+import { bestPills, defaultSats, documentationNote, lotsUsed, planForWallet, riskPercentFromBp, stepFor, summarize, taxEffectLabel, taxShown, termLabel } from './sell-logic.ts';
 
 const plan = (totalTaxCents: number, st = 0, lt = 0, estimatedShareBp = 0): SalePlan => ({ totalTaxCents, carryforwardOut: { st, lt }, estimatedShareBp }) as unknown as SalePlan;
 const words = (parts: ReturnType<typeof summarize>): string => parts.map((p) => (typeof p === 'string' ? p : 'cents' in p ? `$${p.cents}` : p.bold)).join('');
@@ -118,11 +118,6 @@ describe('plan cards', () => {
     expect(bestPills([plan(100, 5), plan(100, 5)])).toEqual([null, null]);
     // Beats one on tax and another only on losses left: the losses words.
     expect(bestPills([plan(100, 50), plan(100), plan(300)])).toEqual(['Keeps more losses', null, null]);
-  });
-  it('losses left stand out only on the one plan that leaves the most', () => {
-    expect(mostCarried([plan(0, 100), plan(0)])).toEqual([true, false]);
-    expect(mostCarried([plan(0, 100), plan(0, 0, 100)])).toEqual([false, false]);
-    expect(mostCarried([plan(0), plan(0)])).toEqual([false, false]);
   });
   it('labels flip with the sign', () => {
     expect(termLabel('Short-term', -1)).toBe('Short-term loss');

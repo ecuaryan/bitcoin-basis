@@ -54,7 +54,7 @@ export function LoansView() {
           ))}
         </Card>
       )}
-      <Button variant={loans.length === 0 ? 'primary' : 'secondary'} className="self-start" onClick={() => setAdding(true)}>
+      <Button variant={loans.length === 0 ? 'primary' : 'ghost'} className={loans.length === 0 ? 'self-start' : '-ml-4 self-start'} onClick={() => setAdding(true)}>
         <PlusIcon size={16} />
         Track a loan
       </Button>

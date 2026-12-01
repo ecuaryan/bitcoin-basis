@@ -378,11 +378,11 @@ export function Tax() {
   const downloads = (
     <div className="grid grid-cols-2 gap-2.5">
       {/* Same tab: a new tab would start locked (and without the demo, which lives only in this page's memory). */}
-      <Link to={`/tax/summary/${year}`} className={buttonClasses('secondary', 'min-h-[52px] !rounded-2xl !px-3 text-sm no-underline text-text')}>
+      <Link to={`/tax/summary/${year}`} className={buttonClasses('secondary', 'no-underline text-text', 'big')}>
         <DownloadIcon size={18} />
         For my CPA
       </Link>
-      <Button className="min-h-[52px] !rounded-2xl !px-3 text-sm" onClick={() => downloadText(`form-8949-${year}.csv`, form8949Csv(state, year))}>
+      <Button size="big" onClick={() => downloadText(`form-8949-${year}.csv`, form8949Csv(state, year))}>
         <DownloadIcon size={18} />
         Form 8949
       </Button>
@@ -400,7 +400,7 @@ export function Tax() {
       </Button>
     </div>
   ) : yearIsOver(year, today) ? (
-    <Button variant="primary" className="min-h-[54px] w-full !rounded-2xl text-base" onClick={() => setSheet('close')}>
+    <Button variant="primary" size="big" className="w-full" onClick={() => setSheet('close')}>
       <LockIcon size={18} />
       Close {year} once it&apos;s filed
     </Button>

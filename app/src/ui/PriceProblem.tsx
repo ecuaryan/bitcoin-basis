@@ -46,7 +46,7 @@ function ManualPriceForm({ onDone }: { onDone(): void }) {
       }}
     >
       <MoneyInput label="Price of 1 BTC" value={text} onChange={setText} error={tried ? error : null} hint="Used only while the app is open, and shown as “your price” everywhere it is used. It is saved only if you save an entry with it." />
-      <Button type="submit" variant="primary" className="min-h-14 rounded-[18px] text-[17px]">
+      <Button type="submit" variant="primary" size="big">
         Use this price
       </Button>
     </form>

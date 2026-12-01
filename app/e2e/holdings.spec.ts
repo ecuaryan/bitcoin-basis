@@ -56,7 +56,8 @@ test('hidden amounts and the year sheet are accessible too', async ({ page }) =>
   await expect(top).not.toContainText('127%');
   const split = page.getByRole('region', { name: 'Taxable and retirement' });
   await expect(split).toContainText('counts for tax');
-  await expect(split).not.toContainText(/\$\d|\d\.\d{4}|%/);
+  // Digits hidden; a percentage keeps its % sign (••%).
+  await expect(split).not.toContainText(/\$\d|\d\.\d{4}|\d%/);
   await page.getByRole('button', { name: /Show the 2023 lots and where each came from/ }).click();
   await expect(page.getByRole('dialog', { name: '2023 lots' })).toBeVisible();
   const results = await new AxeBuilder({ page }).analyze();

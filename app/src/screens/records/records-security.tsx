@@ -80,7 +80,7 @@ export function AppView() {
 function VersionGroup() {
   const v = versionLine(BUILD);
   return (
-    <Group title="Version">
+    <Group title="About">
       <p className={P} data-testid="app-version">
         {v.version} ·{' '}
         {v.commitUrl === null ? (

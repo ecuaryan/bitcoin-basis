@@ -156,7 +156,7 @@ function GiftFromHoldings({ initial, onReview, shared }: FormProps & { shared: G
         <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" />
       </MoreDetails>
       <FormFooter>
-        <Button type="submit" variant="primary" className="min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
+        <Button type="submit" variant="primary" size="big" className="flex-1">
           Review gift
         </Button>
       </FormFooter>

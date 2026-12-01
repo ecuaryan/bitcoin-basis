@@ -112,7 +112,7 @@ export function RetirementBuyForm({ initial, preset, onReview }: FormProps) {
       </details>
       <p className="m-0 text-xs text-muted">Kept apart from tax math. It only shows what this account&apos;s coins cost and what they are worth.</p>
       <FormFooter>
-        <Button type="submit" variant="primary" disabled={saving} className="min-h-14 flex-1 rounded-[18px] text-[17px] tracking-[0.01em] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
+        <Button type="submit" variant="primary" disabled={saving} size="big" className="flex-1">
           {saving ? 'Saving…' : edit === null ? 'Save purchase' : 'Review change'}
         </Button>
       </FormFooter>

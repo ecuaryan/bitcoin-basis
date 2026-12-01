@@ -391,7 +391,7 @@ function Export() {
           </SelectBox>
         )}
         {/* The year picker sits right beside it, so the label only names the year when there is no picker. */}
-        <Button aria-label={`Form 8949 for ${year}`} className="flex-1 sm:flex-none" onClick={() => downloadText(`form-8949-${year}.csv`, form8949Csv(state, year))}>
+        <Button aria-label={`Form 8949 for ${year}`} className="min-h-12 flex-1 sm:flex-none" onClick={() => downloadText(`form-8949-${year}.csv`, form8949Csv(state, year))}>
           <DownloadIcon size={16} /> {years.length > 1 ? 'Form 8949' : `Form 8949 for ${year}`}
         </Button>
       </div>

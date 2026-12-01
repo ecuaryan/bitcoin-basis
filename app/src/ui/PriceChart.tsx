@@ -13,7 +13,7 @@ import { usePrefs } from './prefs.tsx';
  */
 export function PriceChart({
   points,
-  averageCostCents,
+  averageCostCents: averageCostGiven,
   width,
   height,
   label,
@@ -40,6 +40,8 @@ export function PriceChart({
 }) {
   const id = useId();
   const { masked } = usePrefs();
+  // With amounts hidden the line goes too: against the visible prices it would show the hidden average cost.
+  const averageCostCents = masked ? null : averageCostGiven;
   const scrub = useChartScrub(points);
   if (points.length < 2) {
     const text = status === 'loading' ? 'Loading price history…' : young ? 'Your chart fills in as time passes.' : 'Price history is not available right now';

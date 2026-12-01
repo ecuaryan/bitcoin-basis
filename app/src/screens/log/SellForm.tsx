@@ -139,7 +139,7 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
         <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" />
       </MoreDetails>
       <FormFooter>
-        <Button type="submit" variant="primary" disabled={mustPrepare} className="min-h-14 flex-1 rounded-[18px] text-[17px] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
+        <Button type="submit" variant="primary" disabled={mustPrepare} size="big" className="flex-1">
           {how === 'sold' ? 'Review sale' : 'Review spending'}
         </Button>
       </FormFooter>

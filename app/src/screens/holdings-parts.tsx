@@ -383,7 +383,7 @@ export function RetirementFigures({ view }: { view: HoldingsView }) {
   const { dt, dd } = PANEL;
   const cell = 'flex min-w-0 flex-col gap-1 px-3.5';
   return (
-    <section id={RETIREMENT_ID} tabIndex={-1} aria-label="Retirement accounts" className="flex scroll-mt-6 flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+    <section id={RETIREMENT_ID} tabIndex={-1} aria-label="Retirement accounts" className="flex scroll-mt-6 flex-col gap-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <h3 className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold">
         <span className={cx('size-2.5 flex-none rounded-[3px]', RETIRE_BG)} aria-hidden="true" />
         Retirement
@@ -393,9 +393,10 @@ export function RetirementFigures({ view }: { view: HoldingsView }) {
       </h3>
       {gain === null ? null : (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted">Gain or loss</span>
+          {/* The same label and figure sizes as the Taxable column beside it, so the two line up. */}
+          <span className="flex min-h-5 items-center text-xs text-muted @min-[40rem]:text-[13px]">Gain or loss</span>
           <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className={cx('inline-flex items-center gap-2 font-display text-[30px] font-semibold leading-none tracking-[-0.02em]', gain < 0 ? 'text-loss' : 'text-gain')}>
+            <span className={cx('inline-flex items-center gap-2 font-display text-[30px] font-semibold leading-none tracking-[-0.02em] @min-[40rem]:text-4xl', gain < 0 ? 'text-loss' : 'text-gain')}>
               {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
               <Money cents={Math.abs(gain)} precision="dollars" />
             </span>

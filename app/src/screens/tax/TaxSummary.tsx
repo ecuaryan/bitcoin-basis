@@ -39,7 +39,7 @@ export function TaxSummary() {
     <div className="min-h-dvh bg-white px-6 py-8 text-[13px] text-neutral-900 print:p-0">
       <main className="mx-auto flex max-w-3xl flex-col gap-5">
         <div className="flex items-center justify-between gap-3 print:hidden">
-          <Link to={`/tax?year=${year}`} className="text-sm font-semibold text-neutral-700 underline">
+          <Link to={`/tax?year=${year}`} className="text-sm font-semibold text-neutral-700 no-underline hover:underline">
             Back to Tax season
           </Link>
           <button type="button" onClick={() => window.print()} className="min-h-11 rounded-xl bg-neutral-900 px-5 text-sm font-semibold text-white">

@@ -159,7 +159,7 @@ export function BuyForm({ initial, preset, onReview }: FormProps) {
         </div>
       </details>
       <FormFooter>
-        <Button type="submit" variant="primary" disabled={saving} className="min-h-14 flex-1 rounded-[18px] text-[17px] tracking-[0.01em] shadow-[0_10px_30px_rgba(247,147,26,0.35)]">
+        <Button type="submit" variant="primary" disabled={saving} size="big" className="flex-1">
           {saving ? 'Saving…' : edit === null ? 'Save purchase' : 'Review change'}
         </Button>
       </FormFooter>

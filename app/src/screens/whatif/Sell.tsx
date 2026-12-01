@@ -22,7 +22,7 @@ import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { useLotHelp } from '../../ui/Help.tsx';
 import { TERM_HELP } from '../../lib/terms.ts';
 import { PickCoinsSheet, PrepareSaleSheet, SaleReviewSheet, WalletSheet } from './sell-sheets.tsx';
-import { bestPills, defaultSats, mostCarried, documentationNote, needsBrokerInstruction, picksFromSelection, planFor, planForWallet, stepFor, summarize, type PlanKey } from './sell-logic.ts';
+import { bestPills, defaultSats, documentationNote, needsBrokerInstruction, picksFromSelection, planFor, planForWallet, stepFor, summarize, type PlanKey } from './sell-logic.ts';
 
 export const PLAN_LABEL: Record<PlanKey, string> = { 'oldest-first': 'Oldest first', 'lowest-tax': 'Lowest tax', 'hand-picked': 'Lots you picked' };
 
@@ -177,7 +177,6 @@ export function Sell() {
       ...(plans.handPicked ? [{ key: 'hand-picked' as const, plan: plans.handPicked }] : []),
     ];
     const pills = bestPills(choices.map((c) => c.plan));
-    const carryBest = mostCarried(choices.map((c) => c.plan));
     body = (
       <>
         <div className="flex flex-col gap-2">
@@ -192,15 +191,14 @@ export function Sell() {
                 active={activeKey === c.key}
                 onSelect={() => setPlanKey(c.key)}
                 pill={pills[i] ?? null}
-                carryBest={carryBest[i] ?? false}
                 className={c.key === 'hand-picked' ? 'col-span-2 mt-5 lg:col-span-1 lg:mt-0' : ''}
               />
             ))}
           </PlanChoice>
         </div>
         <LotsUsedTable planName={PLAN_LABEL[activeKey]} plan={active} />
-        <Card as="section" aria-label="What this means" className="flex flex-col gap-3 !rounded-2xl !p-3.5">
-          <Note tone="warn">
+        <Card as="section" aria-label="What this means" className="flex flex-col gap-3">
+          <Note>
             <Sentence parts={summary} />
           </Note>
           {active.totalTaxCents <= 0 && active.gainCents > 0 && hasLosses(state.settings, year, today) && <Note>Covered by losses from past years.</Note>}
@@ -231,15 +229,15 @@ export function Sell() {
         </Card>
         <div className="flex flex-col gap-2.5">
           <div className="flex gap-2.5">
-            <Button className="min-h-[52px] flex-1 !rounded-2xl" onClick={() => setSheet('pick')}>
+            <Button size="big" className="flex-1" onClick={() => setSheet('pick')}>
               Pick lots
             </Button>
             {selfCustody ? (
-              <Button variant="primary" className="min-h-[52px] flex-[1.6] !rounded-2xl" onClick={() => setSheet('prepare')} disabled={exchanges.length === 0}>
+              <Button variant="primary" size="big" className="flex-[1.6]" onClick={() => setSheet('prepare')} disabled={exchanges.length === 0}>
                 Prepare this sale
               </Button>
             ) : (
-              <Button variant="primary" className="min-h-[52px] flex-[1.6] !rounded-2xl" onClick={() => setSheet('review')} disabled={closed}>
+              <Button variant="primary" size="big" className="flex-[1.6]" onClick={() => setSheet('review')} disabled={closed}>
                 I sold it, log it
               </Button>
             )}

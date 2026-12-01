@@ -89,7 +89,7 @@ function TermGain({ cents }: { cents: number }) {
  * with its federal and state parts, what you keep after tax with its math, short-term, long-term, losses left for next
  * year, the share on Estimated or Unknown cost, and the lots used. Empty figures ($0.00, 0%) are muted.
  */
-export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest = false, className }: { title: string; plan: SalePlan; active: boolean; onSelect(): void; pill?: string | null; carryBest?: boolean; className?: string }) {
+export function PlanCard({ title, plan, active, onSelect, pill = null, className }: { title: string; plan: SalePlan; active: boolean; onSelect(): void; pill?: string | null; className?: string }) {
   const titleId = useId();
   const pillId = useId();
   const { masked } = usePrefs();
@@ -139,9 +139,12 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
         <span className="text-[17px] font-semibold lg:text-[19px]">
           <PlainMoney cents={plan.afterTaxCents} />
         </span>
-        <span className="text-xs leading-[1.4] text-muted lg:text-xs">
-          <PlainMoney cents={plan.proceedsCents} /> sale {tax.saves ? '+' : '−'} <PlainMoney cents={tax.cents} /> {tax.saves ? 'tax saved' : 'tax'}
-        </span>
+        {/* With no tax the sum would only repeat the sale. */}
+        {tax.cents === 0 ? null : (
+          <span className="text-xs leading-[1.4] text-muted lg:text-xs">
+            <PlainMoney cents={plan.proceedsCents} /> sale {tax.saves ? '+' : '−'} <PlainMoney cents={tax.cents} /> {tax.saves ? 'tax saved' : 'tax'}
+          </span>
+        )}
       </span>
       <Detail label={termLabel('Short-term', plan.stGainCents)} className="border-t border-line pt-3 lg:pt-3.5">
         <TermGain cents={plan.stGainCents} />
@@ -150,7 +153,7 @@ export function PlanCard({ title, plan, active, onSelect, pill = null, carryBest
         <TermGain cents={plan.ltGainCents} />
       </Detail>
       <Detail label="Losses left for next year">
-        <span className={cx(DETAIL_VALUE, carried === 0 ? 'text-muted' : carryBest ? 'text-amber' : 'text-text')}>
+        <span className={cx(DETAIL_VALUE, carried === 0 ? 'text-muted' : 'text-text')}>
           <PlainMoney cents={carried} />
         </span>
       </Detail>
@@ -198,7 +201,7 @@ function SaleFigures({ costCents, proceedsCents, gainCents, className }: { costC
  * short-term + long-term. Column headings are visual only; each cell carries screen-reader words.
  */
 export function LotsUsedTable({ planName, plan }: { planName: string; plan: SalePlan }) {
-  // Open to start when the list is short; a long one starts folded (its count and dates still show).
+  // Open to start when the list is short; a long one starts folded (its plan card above shows the count and dates).
   const [open, setOpen] = useState(plan.pieces.length <= LOTS_OPEN_UP_TO);
   const id = useId();
   const used = lotsUsed(plan);
@@ -206,13 +209,7 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
   return (
     <section aria-label="Lots used" className="flex flex-col rounded-[20px] border border-line bg-surface px-3.5 py-1 @container lg:px-5">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="flex min-h-[52px] items-center gap-2.5 bg-transparent p-0 text-left text-text">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 @min-[40rem]:flex-row @min-[40rem]:items-baseline @min-[40rem]:gap-1.5">
-          <span className="text-sm font-semibold @min-[40rem]:text-[15px]">Lots used in {planName}</span>
-          <span className="text-xs text-muted @min-[40rem]:text-[13px]">
-            <span className={WIDE}>· </span>
-            {count} · {rangeLabel(plan.coinsFrom, plan.coinsTo)}
-          </span>
-        </span>
+        <span className="min-w-0 flex-1 text-sm font-semibold @min-[40rem]:text-[15px]">Lots used in {planName}</span>
         <ChevronDownIcon size={16} className={cx('flex-none text-muted', open && 'rotate-180')} />
       </button>
       <div id={id} hidden={!open} className={cx(LOTS_GRID, 'pb-2.5 tabular-nums @min-[40rem]:pb-3')}>
@@ -276,7 +273,7 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
 export function Note({ children, tone = 'plain', className }: { children: ReactNode; tone?: 'plain' | 'warn'; className?: string }) {
   return (
     <div className={cx('flex items-start gap-3 text-[13px] leading-[1.45] text-soft', className)}>
-      <InfoIcon size={18} className={cx('mt-px flex-none', tone === 'warn' ? 'text-accent' : 'text-muted')} />
+      <InfoIcon size={18} className={cx('mt-px flex-none', tone === 'warn' ? 'text-amber' : 'text-muted')} />
       <p className="m-0">{children}</p>
     </div>
   );

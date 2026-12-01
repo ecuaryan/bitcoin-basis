@@ -87,13 +87,13 @@ test('Hide amounts masks every loan figure in one fixed shape', async ({ page })
   // Only the market price stays (Price now, as in the header): none of your figures.
   expect((await card.innerText()).replace(/Price now \$[\d,]+/, '')).not.toMatch(/\$\d|\d\.\d{4}/);
   // The distance from break-even is a gain percent: hidden too, the words kept.
-  await expect(card).toContainText(/Price is ••••••• (above|below) break-even/);
+  await expect(card).toContainText(/Price is ••% (above|below) break-even/);
   expect(await card.innerText()).not.toMatch(/\d%(?! APR)/);
   await expect(card.getByTestId('gauge-dot')).toHaveCount(0);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const standing = page.getByRole('region', { name: 'Where it stands' });
   await expect(standing).toContainText('$•••••');
-  await expect(standing).toContainText(/Price is ••••••• (above|below) break-even/);
+  await expect(standing).toContainText(/Price is ••% (above|below) break-even/);
   for (const name of ['Where it stands', 'The loan', 'Purchases', 'Payments', 'Statement check']) {
     expect((await page.getByRole('region', { name }).innerText()).replace(/Price now \$[\d,]+/, ''), name).not.toMatch(/\$\d|\d\.\d{4}/);
   }

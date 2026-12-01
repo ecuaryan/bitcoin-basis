@@ -114,7 +114,8 @@ describe('Lots used table', () => {
     if (!r.ok) throw new Error(r.error.message);
     app = await renderApp(<LotsUsedTable planName="Oldest first" plan={r.value.oldestFirst} />);
     expect(app.container.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
-    expect(text()).toContain('9 lots · Jan–Sep\u00a02024');
+    // Its title names the plan; the count and dates are on the plan card above.
+    expect(text()).toContain('Lots used in Oldest first');
   });
 
   it('Hide amounts hides every figure', async () => {

@@ -18,7 +18,7 @@ test('the emergency kit prints on one letter page with six wallets and the code'
     await page.getByRole('button', { name: 'Add a wallet' }).click();
     const add = page.getByRole('dialog', { name: 'Add a wallet' });
     await add.getByLabel('Name').fill(name);
-    await add.getByRole('radio', { name: type }).click();
+    await add.getByRole('radiogroup', { name: 'What kind of wallet' }).getByRole('radio', { name: new RegExp(`^${type}`) }).click();
     await add.getByRole('button', { name: 'Add wallet' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }

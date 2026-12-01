@@ -1,4 +1,4 @@
-import { allBitcoin, averageCostPerBtc } from '@bitcoin-basis/engine';
+import { allBitcoin } from '@bitcoin-basis/engine';
 import { DetailHeader } from '../ui/DetailHeader.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -71,7 +71,6 @@ export function AllPurchases() {
 
   const rows = useMemo(() => sortPurchases(all.filter((r) => (wallet === ALL || r.wallet === wallet) && (year === ALL || r.date.startsWith(year))), sort, priceCents), [all, wallet, year, sort, priceCents]);
   const total = sumWorth(rows, priceCents);
-  const avg = averageCostPerBtc(total.costCents, total.sats);
   // Unfiltered, the total bought is not what you hold: say why the two differ, once, under the table.
   const heldSats = useMemo(() => allBitcoin(state, holdings, priceCents).total.sats, [state, holdings, priceCents]);
   const unfiltered = filters.wallet === ALL && filters.year === ALL;
@@ -129,7 +128,7 @@ export function AllPurchases() {
               <span className="col-start-7 hidden justify-self-end @min-[56rem]:inline">
                 <SortHead label="%" k="pct" sort={sort} onSort={onSort} />
               </span>
-              <span className="col-start-8 hidden text-xs font-semibold uppercase tracking-[0.06em] text-muted @min-[56rem]:inline">Wallet</span>
+              <span className="col-start-8 hidden self-center text-xs font-semibold uppercase tracking-[0.06em] text-muted @min-[56rem]:inline">Wallet</span>
             </div>
             <ul aria-label="Purchases" className={cx(ROW, 'm-0 list-none p-0')}>
               {rows.map((r) => {
@@ -141,22 +140,15 @@ export function AllPurchases() {
             <div role="group" aria-label="Total" className={cx(ROW, 'gap-y-0.5 border-t border-line pt-3 @min-[56rem]:items-center')}>
               <span className={cx(C.date, MAIN, 'font-semibold')}>
                 Total
-                {/* "bought" and the count only when wide: on a phone they would widen the date column past the card. */}
-                <span className={WIDE_ONLY}> bought</span>
-                <span className={cx(SUB, WIDE_ONLY, 'font-normal text-muted')}>
-                  {'\u00a0·\u00a0'}
-                  {countOf(rows.length, 'purchase')}
-                </span>
+                {/* "bought" only when wide: on a phone it would widen the date column past the card. A no-break space, as a
+                    flex item drops a plain leading one. */}
+                <span className={WIDE_ONLY}>{'\u00a0'}bought</span>
               </span>
               <span className={cx(C.btc, MAIN, 'font-semibold')}>
                 <Amount sats={total.sats} interactive={false} alwaysBtc />
                 <span className="sr-only"> BTC</span>
               </span>
-              <span className={cx(C.perBtc, SUB, 'whitespace-nowrap text-muted @min-[56rem]:text-soft')}>
-                <span className="sr-only">, average cost per BTC </span>
-                <span aria-hidden="true">avg </span>
-                {avg === null ? '—' : <PlainMoney cents={avg} precision="dollars" />}
-              </span>
+              {/* No average here: beside Holdings' average cost (of all coins held) it would read as a different number. */}
               <span className={cx(C.paid, MAIN, 'font-semibold')}>
                 <span className="sr-only">, paid </span>
                 <PlainMoney cents={total.costCents} />

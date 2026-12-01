@@ -261,7 +261,7 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
         </h3>
       ) : null}
       <div className="flex flex-col gap-1.5">
-        <span className="flex flex-wrap items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
+        <span className="flex min-h-5 flex-wrap items-baseline gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
           Gain or loss
           {inCard ? null : (
             <>
@@ -272,15 +272,9 @@ function TaxableFigures({ view, inCard = false }: { view: HoldingsView; inCard?:
           {gainHelp.button}
         </span>
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <span className="font-display text-[30px] font-semibold leading-none tracking-[-0.02em] @min-[40rem]:text-4xl">
-            {gain === null ? (
-              '—'
-            ) : (
-              <span className={cx('inline-flex items-center gap-2', gain < 0 ? 'text-loss' : 'text-gain')}>
-                {gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
-                <Money cents={Math.abs(gain)} precision="dollars" />
-              </span>
-            )}
+          <span className={cx('inline-flex items-center gap-2 font-display text-[30px] font-semibold leading-none tracking-[-0.02em] @min-[40rem]:text-4xl', gain === null ? undefined : gain < 0 ? 'text-loss' : 'text-gain')}>
+            {gain === null || gain === 0 ? null : <ChangeIcon down={gain < 0} className="text-[0.7em]" />}
+            {gain === null ? '—' : <Money cents={Math.abs(gain)} precision="dollars" />}
           </span>
           <Percent worth={total.worth} className="text-base" />
         </span>

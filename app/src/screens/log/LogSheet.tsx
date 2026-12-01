@@ -236,7 +236,7 @@ function LogBody({ preset: startPreset, onClose, onStep }: { preset: LogPreset; 
         ) : (
           <p className="m-0 text-muted">Saved.</p>
         )}
-        <Button variant="primary" onClick={onClose} className="min-h-14 rounded-[18px] text-[17px]">
+        <Button variant="primary" onClick={onClose} size="big">
           Done
         </Button>
       </div>

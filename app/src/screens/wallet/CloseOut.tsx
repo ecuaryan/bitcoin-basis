@@ -95,7 +95,7 @@ function CloseOutBody({ wallet, onClose }: { wallet: Wallet; onClose(): void }) 
         The right loss date and treatment depend on your situation. Later payouts after a close-out count as gains.
       </Callout>
       <FormFooter>
-        <Button type="submit" variant="primary" disabled={c === undefined} className="min-h-14 flex-1 rounded-[18px] text-[17px]">
+        <Button type="submit" variant="primary" disabled={c === undefined} size="big" className="flex-1">
           Review and close out
         </Button>
       </FormFooter>

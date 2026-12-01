@@ -93,13 +93,13 @@ function Payments({ loan, onPay, onOpen }: { loan: Loan; onPay(): void; onOpen(i
                   <PlainMoney cents={p.interestCents + p.principalCents} />
                 </span>
                 <span className="text-xs text-muted">
+                  Interest through {shortDate(p.interestThrough)}
                   {p.principalCents > 0 ? (
                     <>
-                      Interest <PlainMoney cents={p.interestCents} /> · paid down <PlainMoney cents={p.principalCents} />
+                      {' · '}
+                      <PlainMoney cents={p.principalCents} /> paid down
                     </>
-                  ) : (
-                    `Interest through ${shortDate(p.interestThrough)}`
-                  )}
+                  ) : null}
                 </span>
               </span>
               <ChevronRightIcon size={16} className="flex-none text-muted" />

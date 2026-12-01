@@ -86,7 +86,7 @@ function Balance({ wallet, lots, sats, costCents, avg, priceCents, shown }: { wa
         </span>
       ) : (
         <>
-          <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <Money cents={avg} precision="dollars" />} per BTC</span>
+          <span className="text-[13px] text-muted">Average cost {avg === null ? '—' : <><Money cents={avg} precision="dollars" /> per BTC</>}</span>
           {worth !== null && counted ? (
             <>
               <WorthSummary shown={shown ?? wholeShown(fromParts(sats, costCents, worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
@@ -480,7 +480,7 @@ function RetirementBalance({ holding, worth, shown }: { holding: RetirementHoldi
       <span className="font-display text-[34px] font-semibold leading-none tracking-[-0.02em] lg:text-5xl">{from === 'none' ? '—' : <Amount sats={holding?.sats ?? 0} showUnit />}</span>
       {from === 'purchases' ? (
         <>
-          <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <Money cents={holding.averageCostCentsPerBtc} precision="dollars" />} per BTC</span>
+          <span className="text-[13px] text-muted">Average cost {holding?.averageCostCentsPerBtc == null ? '—' : <><Money cents={holding.averageCostCentsPerBtc} precision="dollars" /> per BTC</>}</span>
           {worth.valueCents !== null ? (
             <>
               <WorthSummary shown={shown ?? (worth.gainCents === null ? { paidCents: null, valueCents: worth.valueCents, gainCents: null, percent: null } : wholeShown(worth))} precision="dollars" className="mt-2 max-w-[26rem]" />
@@ -800,10 +800,12 @@ export function WalletDetail() {
       ) : (
         <Balance wallet={wallet} lots={lots} sats={holdingSats} costCents={costCents} avg={holding?.averageCostCentsPerBtc ?? null} priceCents={priceCents} shown={card === undefined ? null : walletShown(card)} />
       )}
-      {!frozenView ? <ConfirmBalance wallet={wallet} sats={holdingSats} inputRef={confirmRef} onLost={openLost} /> : null}
+      {/* An archived wallet has nothing to check: it is put away, usually empty. */}
+      {!frozenView && !wallet.archived ? <ConfirmBalance wallet={wallet} sats={holdingSats} inputRef={confirmRef} onLost={openLost} /> : null}
     </>
   );
-  const lotsNode = <LotsSection lots={lots} today={today} entries={entries} walletsById={walletsById} priceCents={priceCents} frozen={frozenView} />;
+  // An archived, empty wallet has no lots: no empty table for them.
+  const lotsNode = wallet.archived && lots.length === 0 ? null : <LotsSection lots={lots} today={today} entries={entries} walletsById={walletsById} priceCents={priceCents} frozen={frozenView} />;
 
   return (
     <div className="flex flex-col gap-5">
