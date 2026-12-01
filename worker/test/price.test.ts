@@ -9,14 +9,18 @@ import { coinbaseBase, krakenBase, mempoolBase } from '../src/config.ts';
 import { dailySeries, decimalDollarsToCents, livePrice, MAX_SERIES_DAYS, priceSeries, seriesDays } from '../src/price.ts';
 import { Client, ORIGIN, startServer } from './harness.ts';
 
-type Reply = { status: number; body: string };
+/** `chunked`: sent in pieces with no Content-Length, as a source streaming an endless answer would. */
+type Reply = { status: number; body: string; chunked?: boolean };
 const seen: { url: string; headers: IncomingMessage['headers'] }[] = [];
 let reply: (url: URL) => Reply = () => ({ status: 500, body: '' });
 
 const fake = createServer((req, res) => {
   seen.push({ url: req.url ?? '', headers: req.headers });
   const r = reply(new URL(req.url ?? '/', 'http://fake'));
-  res.writeHead(r.status, { 'Content-Type': 'application/json' }).end(r.body);
+  res.writeHead(r.status, { 'Content-Type': 'application/json' });
+  if (!r.chunked) return void res.end(r.body);
+  for (let i = 0; i < r.body.length; i += 8192) res.write(r.body.slice(i, i + 8192));
+  res.end();
 });
 await new Promise<void>((done) => fake.listen(0, '127.0.0.1', done));
 const FAKE = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
@@ -225,7 +229,7 @@ const mempoolCalls = () => calls(MEMPOOL);
 const coinbaseCalls = () => calls(TICKER);
 const krakenCalls = () => calls(KRAKEN);
 const mempoolBody = (usd: unknown) => ({ status: 200, body: JSON.stringify({ time: 1, USD: usd, EUR: 93_000 }) });
-const tickerBody = (price: unknown, extra: Record<string, unknown> = {}) => ({ status: 200, body: JSON.stringify({ ask: '1', bid: '1', price, size: '0.001', time: '2026-01-01T00:00:00Z', ...extra }) });
+const tickerBody = (price: unknown, extra: Record<string, unknown> = {}) => ({ status: 200, body: JSON.stringify({ ask: '1', bid: '1', price, size: '0.001', time: new Date().toISOString(), ...extra }) });
 const krakenBody = (last: unknown, error: unknown[] = []) => ({ status: 200, body: JSON.stringify({ error, result: { XXBTZUSD: { a: ['1', '1', '1.000'], b: ['1', '1', '1.000'], c: [last, '0.001'] } } }) });
 /** Each source answering its own reply (down unless given). */
 const sources = (r: { coinbase?: Reply; kraken?: Reply; mempool?: Reply }) => (url: URL) =>
@@ -302,9 +306,47 @@ describe('live price fallbacks (stand-in cache)', () => {
     seen.length = 0;
     expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: good.asOf, source: 'coinbase', stale: true });
     expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
-    // A stale answer is not cached as fresh: the next request asks again.
+    // The stale answer is shared for the same 5 seconds, so an outage doesn't send every request to every source.
+    expect(store.get(FRESH)?.cacheControl).toBe('public, max-age=5');
+    expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: good.asOf, source: 'coinbase', stale: true });
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
+    // Once they are over, a source that is back answers.
+    store.delete(FRESH);
     reply = sources({ coinbase: tickerBody('91000.00') });
     expect(await ask()).toEqual({ usdCents: 9_100_000, asOf: expect.any(Number), source: 'coinbase' });
+  });
+
+  it('dates a Coinbase price by its trade, and passes over a trade more than 2 minutes old (trading paused) to Kraken', async () => {
+    const traded = new Date(Date.now() - 30_000);
+    reply = sources({ coinbase: tickerBody('90000.00', { time: traded.toISOString() }), kraken: krakenBody('89000.00') });
+    expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: traded.getTime(), source: 'coinbase' });
+    store.delete(FRESH);
+    reply = sources({ coinbase: tickerBody('90000.00', { time: new Date(Date.now() - 3 * 60_000).toISOString() }), kraken: krakenBody('89000.00') });
+    expect(await ask()).toEqual({ usdCents: 8_900_000, asOf: expect.any(Number), source: 'kraken' });
+    store.delete(FRESH);
+    // A trade time a little ahead of the Worker's clock is dated now, never in the future.
+    const before = Date.now();
+    reply = sources({ coinbase: tickerBody('90000.00', { time: new Date(Date.now() + 60_000).toISOString() }) });
+    const ahead = (await ask()) as { asOf: number };
+    expect(ahead.asOf).toBeGreaterThanOrEqual(before);
+    expect(ahead.asOf).toBeLessThanOrEqual(Date.now());
+    store.delete(FRESH);
+  });
+
+  it.each([['no time', { time: undefined }], ['a time that is not ISO UTC', { time: '2026-12-01 05:33:17' }], ['an impossible date', { time: '2026-13-01T05:33:17Z' }], ['a number', { time: 1_796_000_000 }]])('a Coinbase ticker with %s is refused, and Kraken answers', async (_label, extra) => {
+    reply = sources({ coinbase: tickerBody('90000.00', extra), kraken: krakenBody('89000.00') });
+    expect(await ask()).toEqual({ usdCents: 8_900_000, asOf: expect.any(Number), source: 'kraken' });
+    store.delete(FRESH);
+  });
+
+  it('a source streaming a huge answer with no Content-Length is cut off past 64 KiB, and the next source answers', async () => {
+    reply = sources({ coinbase: { ...tickerBody('90000.00', { pad: 'x'.repeat(200_000) }), chunked: true }, kraken: krakenBody('89000.00') });
+    expect(await ask()).toEqual({ usdCents: 8_900_000, asOf: expect.any(Number), source: 'kraken' });
+    store.delete(FRESH);
+    // Streamed but small is read as usual.
+    reply = sources({ coinbase: { ...tickerBody('90000.00'), chunked: true } });
+    expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: expect.any(Number), source: 'coinbase' });
+    store.delete(FRESH);
   });
 
   it('a 502 only when there is no last good price', async () => {
