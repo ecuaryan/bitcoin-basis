@@ -6,6 +6,7 @@ import { shortDate } from '../../lib/format.ts';
 import { statementDayText } from '../../lib/loans-view.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
+import { PlainMoney } from '../../ui/plain-money.tsx';
 import { ChevronRightIcon } from '../../ui/icons.tsx';
 import { Approx } from './loan-parts.tsx';
 
@@ -78,6 +79,23 @@ function rateSince(rates: Loan['rates'], today: string): string | null {
 }
 
 /**
+ * The open loan's rate lines: when it last changed, then about a day's interest on today's balance (`≈ $20.84 a day`).
+ * Plain money: the row is a button.
+ */
+function rateSub(since: string | null, dailyCents: number): ReactNode {
+  if (dailyCents === 0) return since;
+  return (
+    <>
+      {since === null ? null : <span className="block">{since}</span>}
+      <span className="block">
+        <Approx />
+        <PlainMoney cents={dailyCents} /> a day
+      </span>
+    </>
+  );
+}
+
+/**
  * The loan's own facts, each said once (the figures above are not repeated): the rate (opens its history and a new
  * rate), what was borrowed, the interest left out of the result when some went to other things, coins in a frozen
  * wallet, the statement day, and the loan's settings.
@@ -90,7 +108,7 @@ export function TheLoan({ loan, s, onRate, onSettings }: { loan: Loan; s: LoanSu
     {
       k: 'Rate',
       v: `${formatAprPercent(s.aprMillionths)} APR`,
-      sub: loan.closed ? rateHistory(loan.rates, today) : rateSince(loan.rates, today),
+      sub: loan.closed ? rateHistory(loan.rates, today) : rateSub(rateSince(loan.rates, today), s.dailyInterestCents),
       ...(loan.closed ? {} : { onOpen: onRate }),
     },
     { k: 'Borrowed in all', v: <Money cents={s.drawnCents} />, sub: borrowedSub(s) },
