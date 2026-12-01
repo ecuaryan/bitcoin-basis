@@ -10,6 +10,8 @@
 
 - **A more current live price.** The Worker now asks Coinbase Exchange for its last BTC-USD trade first, then Kraken's, then mempool.space. mempool works its price out only every few minutes, and its servers can answer different, older prices from one request to the next. `COINBASE_URL` now points at `https://api.exchange.coinbase.com` (its public ticker, not the spot price), and `KRAKEN_URL` (default `https://api.kraken.com`) is new; `off` skips either. Historical prices and the chart still come from mempool.space.
 
+- **Pull down to refresh** (phone, main screens) now refreshes the Bitcoin price as well as checking for entries from your other devices. Its words say so: "Pull to refresh", "Refreshing…".
+
 ### Changed (third polish review)
 
 - All purchases' total row reads "Total bought" (it read "Totalbought"), without repeating the count or an "avg" that looked like a different average cost from Holdings'.

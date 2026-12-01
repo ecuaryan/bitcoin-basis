@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
+import { usePrice } from '../data/price-provider.tsx';
 import { useVaultOptional } from '../data/vault-provider.tsx';
 import { prefersReducedMotion } from './motion.ts';
 
@@ -11,12 +12,14 @@ type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'done';
 
 /**
  * Phone only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
- * drops the keys), and pulling down from the top of a main screen checks for changes instead.
+ * drops the keys), and pulling down from the top of a main screen refreshes instead: the Bitcoin price, and entries
+ * saved on your other devices.
  * Sheets, sliders and the chart scrub keep their own drags.
  */
 export function PullToSync() {
   const vault = useVaultOptional();
   const { isDemo } = useLedger();
+  const { refresh: refreshPrice } = usePrice();
   const { pathname } = useLocation();
   const [phase, setPhase] = useState<Phase>('idle');
   const [pull, setPull] = useState(0);
@@ -71,6 +74,7 @@ export function PullToSync() {
       set('checking');
       setPull(THRESHOLD * 0.7);
       void (async () => {
+        refreshPrice();
         if (vault !== null && !isDemo) await vault.sync().catch(() => undefined);
         else await new Promise((r) => setTimeout(r, 600));
         set('done');
@@ -91,11 +95,11 @@ export function PullToSync() {
       window.removeEventListener('touchcancel', onEnd);
       if (timer.current !== null) clearTimeout(timer.current);
     };
-  }, [enabled, vault, isDemo]);
+  }, [enabled, vault, isDemo, refreshPrice]);
 
   if (!enabled || phase === 'idle') return null;
   const calm = prefersReducedMotion();
-  const text = phase === 'checking' ? 'Checking for changes…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to check' : 'Pull to check for changes';
+  const text = phase === 'checking' ? 'Refreshing…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to refresh' : 'Pull to refresh';
   return (
     <div
       role="status"

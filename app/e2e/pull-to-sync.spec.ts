@@ -36,6 +36,25 @@ test('pulling down from the top checks for changes and never reloads the page', 
   await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
 });
 
+test('pulling down also refreshes the Bitcoin price', async ({ page }) => {
+  await setUp(page);
+  // A wallet turns the price on.
+  await page.getByRole('button', { name: 'Add a wallet' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
+  await sheet.getByLabel('Name', { exact: true }).fill('Strike');
+  await sheet.getByRole('button', { name: 'Add wallet' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const price = page.getByRole('button', { name: /^Bitcoin price/ });
+  await expect(price).not.toContainText('$123,456');
+  // The server's price moves; a pull shows it without waiting for the next scheduled check.
+  await page.evaluate(() => {
+    const f = window.__bbFake;
+    if (f) f.server.priceCents = 12_345_600;
+  });
+  await drag(page, { x: 200, y: 120 }, 300);
+  await expect(price).toContainText('$123,456');
+});
+
 test('a short pull does nothing', async ({ page }) => {
   await setUp(page);
   await page.evaluate(() => ((window as unknown as { __syncs: number }).__syncs = 0));

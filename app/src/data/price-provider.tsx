@@ -69,10 +69,12 @@ export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabl
   const setManualCents = useCallback((cents: number | null) => setManual(cents === null ? null : { cents, at: Date.now() }), []);
 
   const refresh = useCallback(() => {
+    // Off (no wallets yet), nothing would fetch, so nothing should look like it is loading.
+    if (!enabled) return;
     setStatus('loading');
     setError(null);
     setTick((t) => t + 1);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) return;
