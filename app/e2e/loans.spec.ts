@@ -408,3 +408,28 @@ test('loan page: the "?" by the result lists what is in it, and the list adds up
   expect((expected.valueCents ?? 0) - expected.purchasesCostCents - expected.interestOnPurchasesCents - expected.unpaidInterestOnPurchasesCents).toBe(expected.overallResultCents);
   await expectNoViolations(page);
 });
+
+test('interest billed on a statement and not paid yet shows as "of it billed", the figure the lender asks for', async ({ page }) => {
+  // Without the Nov 15 payment, October's interest was billed on Oct 31 and not paid; November's has built up since.
+  const book = buildDemoBook().entries;
+  const nov15 = book.find((e) => e.kind === 'loan-payment' && e.at.startsWith('2026-11-15'));
+  if (nov15 === undefined) throw new Error('the demo has no Nov 15 payment');
+  const s = loanSummary(replay(book.filter((e) => e.id !== nov15.id)), DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY);
+  if (s === null) throw new Error('the demo has no loan');
+  expect(s.accruedBilledThrough).toBe('2026-10-31');
+  const billed = s.unpaidBilledInterestCents + s.accruedBilledCents;
+  expect(billed).toBeGreaterThan(0);
+
+  await openDemo(page);
+  await go(page, `/loans/${DEMO_LOAN_ID}`);
+  const standing = page.getByRole('region', { name: 'Where it stands' });
+  // The demo pays every statement: nothing billed is waiting.
+  await expect(standing).not.toContainText('of it billed');
+  await page.getByRole('region', { name: 'Payments' }).getByRole('button', { name: /Nov 15/ }).click();
+  await page.getByRole('dialog', { name: 'Loan payment' }).getByRole('button', { name: 'Remove this payment' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove this payment?' });
+  await remove.getByLabel('Why are you removing it?').fill('Test');
+  await remove.getByRole('button', { name: 'Remove payment' }).click();
+  await expect(standing).toContainText(`${formatMoney(s.owedNowCents - s.principalOwedCents)} not paid yet`);
+  await expect(standing).toContainText(`${formatMoney(billed)} of it billed Oct 31, 2026`);
+});

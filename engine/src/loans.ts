@@ -209,6 +209,8 @@ interface Allocation {
   accruedCents: Cents;
   /** First day of the accrual estimate (the day after the last day paid), or null if nothing is unpaid. */
   accruedFrom: LocalDate | null;
+  /** The part of `accruedCents` through the latest statement close (billed, not paid); the rest accrued after it. */
+  accruedBilledCents: Cents;
   /**
    * ESTIMATE: interest for the cycles payments cover (through `onDate`) that those payments did not pay: the
    * cycles' interest (each rounded once) − the interest paid for them, never below 0.
@@ -257,6 +259,11 @@ function allocate(loan: Loan, draws: readonly LoanDraw[], payments: readonly Loa
   const billed = sum(cuts.slice(1).map((c, k) => (c <= end && c > settled && throughCuts.includes(c) ? interestOf(loan, windows[k] as bigint[]) : 0)));
   const paidForBilled = sum(interestPayments.filter((p) => dayNumber(p.interestThrough) < end && dayNumber(p.interestThrough) + 1 > settled).map((p) => p.interestCents));
   const accruedCents = accruing ? interestOf(loan, windows.at(-1) as bigint[]) : 0;
+  // A statement that closed since the last day paid billed the accrual up to it: that part, worked out on its own
+  // (the rest, after it, is the difference, so the two add back to the accrual exactly).
+  const close = accruing ? billedThrough(loan, dateOfDay(lastCut), onDate) : null;
+  const billedCut = close === null ? end : dayNumber(close) + 1;
+  const accruedBilledCents = close === null ? 0 : billedCut >= end ? accruedCents : interestOf(loan, windowWeights(loan, draws, repaymentsOf(payments), [lastCut, billedCut])[0] as bigint[]);
   const unpaidBilledCents = Math.max(0, billed - paidForBilled);
   // Interest owed but not paid yet, put on the draws that generate it now (by amount when none is outstanding).
   const unpaid = accruedCents + unpaidBilledCents;
@@ -269,6 +276,7 @@ function allocate(loan: Loan, draws: readonly LoanDraw[], payments: readonly Loa
     perPayment,
     accruedCents,
     accruedFrom: accruing ? dateOfDay(lastCut) : null,
+    accruedBilledCents,
     unpaidBilledCents,
     unpaidShares,
   };
@@ -353,6 +361,11 @@ export interface LoanSummary {
    * billed yet) or the loan has no statement day.
    */
   accruedBilledThrough: LocalDate | null;
+  /**
+   * ESTIMATE: the part of `accruedInterestCents` up to `accruedBilledThrough`, billed on that statement and not paid
+   * yet (0 when no statement closed since the last day paid); the rest accrued after it. Adds back exactly.
+   */
+  accruedBilledCents: Cents;
   /**
    * ESTIMATE: interest for the days payments already cover that they did not pay (a cycle paid in part): the
    * cycles' interest − the interest paid for them, never below 0. 0 when every cycle was paid in full.
@@ -552,6 +565,7 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
     accruedInterestCents: allocation.accruedCents,
     accruedFrom: allocation.accruedFrom,
     accruedBilledThrough: billedThrough(loan, allocation.accruedFrom, onDate),
+    accruedBilledCents: allocation.accruedBilledCents,
     unpaidBilledInterestCents: allocation.unpaidBilledCents,
     owedNowCents,
     owedNowEstimated: allocation.accruedCents !== 0 || allocation.unpaidBilledCents !== 0,

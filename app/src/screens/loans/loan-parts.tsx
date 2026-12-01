@@ -223,6 +223,8 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
   const bought = s.purchaseCount > 0;
   const allHeld = s.frozenSats === 0 && s.soldSats === 0 && s.otherGoneSats === 0;
   const unpaid = s.owedNowCents - s.principalOwedCents;
+  // The part of it on the latest statement, as the lender's "amount due" shows it (the rest built up since).
+  const billed = s.accruedBilledThrough === null ? 0 : s.unpaidBilledInterestCents + s.accruedBilledCents;
   const limit = s.creditLimitCents;
   const available = s.availableCreditCents;
   const left = s.payoffLeftoverSats;
@@ -291,8 +293,16 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
           sub={
             unpaid > 0 ? (
               <>
-                <Approx />
-                <PlainMoney cents={unpaid} /> not paid yet
+                <span className="block">
+                  <Approx />
+                  <PlainMoney cents={unpaid} /> not paid yet
+                </span>
+                {billed > 0 && billed < unpaid && s.accruedBilledThrough !== null ? (
+                  <span className="block">
+                    <Approx />
+                    <PlainMoney cents={billed} /> of it billed <span className="whitespace-nowrap">{shortDate(s.accruedBilledThrough)}</span>
+                  </span>
+                ) : null}
               </>
             ) : null
           }
