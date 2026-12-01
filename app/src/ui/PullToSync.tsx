@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { usePrice } from '../data/price-provider.tsx';
+import { reloadIfNewer } from '../register-sw.ts';
 import { useVaultOptional } from '../data/vault-provider.tsx';
 import { prefersReducedMotion } from './motion.ts';
 
 const MAIN_SCREENS = new Set(['/', '/what-if', '/records', '/tax']);
 const THRESHOLD = 64;
 const MAX_PULL = 96;
-type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'done';
+type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'updating' | 'done';
 
 /**
  * Phone only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
@@ -38,7 +39,7 @@ export function PullToSync() {
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];
       s.on = false;
-      if (e.touches.length !== 1 || t === undefined || s.phase === 'checking' || window.scrollY > 0 || document.querySelector('[role="dialog"]') !== null || own(e.target)) return;
+      if (e.touches.length !== 1 || t === undefined || s.phase === 'checking' || s.phase === 'updating' || window.scrollY > 0 || document.querySelector('[role="dialog"]') !== null || own(e.target)) return;
       s.y0 = t.clientY;
       s.x0 = t.clientX;
       s.pull = 0;
@@ -75,7 +76,14 @@ export function PullToSync() {
       setPull(THRESHOLD * 0.7);
       void (async () => {
         refreshPrice();
-        if (vault !== null && !isDemo) await vault.sync().catch(() => undefined);
+        if (vault !== null && !isDemo) {
+          await vault.sync().catch(() => undefined);
+          // A newer version of the app is out: load it (signing in again), as refreshing the page would.
+          if (await reloadIfNewer(vault, 'asked')) {
+            set('updating');
+            return;
+          }
+        }
         else await new Promise((r) => setTimeout(r, 600));
         set('done');
         timer.current = setTimeout(() => {
@@ -99,7 +107,7 @@ export function PullToSync() {
 
   if (!enabled || phase === 'idle') return null;
   const calm = prefersReducedMotion();
-  const text = phase === 'checking' ? 'Refreshing…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to refresh' : 'Pull to refresh';
+  const text = phase === 'checking' ? 'Refreshing…' : phase === 'updating' ? 'Opening the new version…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to refresh' : 'Pull to refresh';
   return (
     <div
       role="status"
@@ -109,7 +117,7 @@ export function PullToSync() {
       style={{ transform: `translateY(${Math.max(8, pull - 28)}px)`, transition: calm || phase === 'pulling' || phase === 'ready' ? 'none' : 'transform 200ms ease-out' }}
     >
       <span className="flex min-h-9 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-soft shadow-fab">
-        {phase === 'checking' && <span aria-hidden="true" className={`size-3.5 rounded-full border-2 border-accent border-t-transparent ${calm ? '' : 'animate-spin'}`} />}
+        {(phase === 'checking' || phase === 'updating') && <span aria-hidden="true" className={`size-3.5 rounded-full border-2 border-accent border-t-transparent ${calm ? '' : 'animate-spin'}`} />}
         {text}
       </span>
     </div>

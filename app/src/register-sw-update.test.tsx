@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { entryScript, hasUnsavedInput, isStaleShell, onServiceWorkerMessage, safeToReload, UPDATE_TEXT, UPDATED_MESSAGE, useServiceWorkerUpdateToast } from './register-sw.ts';
+import { canReload, entryScript, hasUnsavedInput, isStaleShell, onServiceWorkerMessage, reloadIfNewer, safeToReload, UPDATE_TEXT, UPDATED_MESSAGE, useServiceWorkerUpdateToast } from './register-sw.ts';
 import { click, renderApp, type Rendered } from './test/render.tsx';
 import { deviceWithVault, renderWithVault } from './test/vault-fixture.tsx';
 import { settle } from './vault/test/harness.ts';
@@ -158,4 +158,59 @@ it('fields nobody can type into do not count as unsaved input', () => {
   document.body.insertAdjacentHTML('beforeend', '<textarea>a note</textarea>');
   expect(hasUnsavedInput(document)).toBe(true);
   document.body.innerHTML = '';
+});
+
+it('reloads into a newer build only when it loses nothing; a pull to refresh may also when signed in', async () => {
+  const { device } = await deviceWithVault('unlocked');
+  const reload = vi.fn();
+  const fresh = () => Promise.resolve(false as boolean | null);
+  // Signed in: not on its own, but yes when the person pulled to refresh.
+  expect(canReload(device.vault, 'locked')).toBe(false);
+  expect(await reloadIfNewer(device.vault, 'locked', stale, reload)).toBe(false);
+  expect(await reloadIfNewer(device.vault, 'asked', stale, reload)).toBe(true);
+  expect(reload).toHaveBeenCalledTimes(1);
+  // Nothing newer: never.
+  expect(await reloadIfNewer(device.vault, 'asked', fresh, reload)).toBe(false);
+  device.vault.lock();
+  expect(await reloadIfNewer(device.vault, 'locked', stale, reload)).toBe(true);
+  expect(reload).toHaveBeenCalledTimes(2);
+  // Something typed, or no vault: never.
+  document.body.innerHTML = '<input value="half a recovery code">';
+  expect(await reloadIfNewer(device.vault, 'asked', stale, reload)).toBe(false);
+  document.body.innerHTML = '';
+  expect(await reloadIfNewer(null, 'asked', stale, reload)).toBe(false);
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it('brought back to its lock screen, the app opens a newer build before anyone signs in, with no word from the service worker', async () => {
+  const { device } = await deviceWithVault('locked');
+  const reload = vi.fn();
+  app = await renderWithVault(
+    <ToastProvider>
+      <Probe reload={reload} />
+    </ToastProvider>,
+    device,
+  );
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  });
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(document.body.textContent).not.toContain(UPDATE_TEXT);
+});
+
+it('brought back while signed in, it does not reload on its own', async () => {
+  const { device } = await deviceWithVault('unlocked');
+  const reload = vi.fn();
+  app = await renderWithVault(
+    <ToastProvider>
+      <Probe reload={reload} />
+    </ToastProvider>,
+    device,
+  );
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  });
+  expect(reload).not.toHaveBeenCalled();
 });

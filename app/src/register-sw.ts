@@ -98,11 +98,35 @@ export function hasUnsavedInput(doc: Document = document): boolean {
   return false;
 }
 
+/**
+ * Can this page reload into a newer build? Never mid-unlock or with something typed. `locked` (on its own): only while
+ * the vault is locked, so a reload loses nothing. `asked` (the person pulled to refresh): signed in too, as a reload
+ * then only means signing in again.
+ */
+export function canReload(vault: Pick<Vault, 'status' | 'unlocking'> | null, when: 'locked' | 'asked', doc: Document = document): boolean {
+  if (vault === null || vault.unlocking || hasUnsavedInput(doc)) return false;
+  return when === 'asked' || vault.status.state !== 'unlocked';
+}
+
 /** A reload loses nothing: the vault is locked or empty, no unlock is running, nothing is typed. */
 export function safeToReload(vault: Pick<Vault, 'status' | 'unlocking'> | null, doc: Document = document): boolean {
-  if (vault === null) return false;
-  return vault.status.state !== 'unlocked' && !vault.unlocking && !hasUnsavedInput(doc);
+  return canReload(vault, 'locked', doc);
 }
+
+/**
+ * Asks the server whether a newer build is out (its index.html names a different entry script) and, if so and
+ * `canReload`, reloads into it. A reload is a navigation, which the service worker answers from the network, so the
+ * new build loads even before its service worker has taken over. True when it reloads.
+ */
+export async function reloadIfNewer(vault: Pick<Vault, 'status' | 'unlocking'> | null, when: 'locked' | 'asked', checkStale: () => Promise<boolean | null> = () => isStaleShell(), reload: () => void = reloadPage): Promise<boolean> {
+  if (!canReload(vault, when)) return false;
+  if ((await checkStale()) !== true || !canReload(vault, when)) return false;
+  reload();
+  return true;
+}
+
+/** How often a locked page coming back to the foreground asks the server for a newer build. */
+const FOREGROUND_CHECK_MS = 30_000;
 
 /**
  * When a new service worker has taken over: if this page is an older build, reload it when that is
@@ -156,8 +180,17 @@ export function useServiceWorkerUpdateToast(reload: () => void = reloadPage, che
       if (wasUnlocked && !unlocked) retry();
       wasUnlocked = unlocked;
     });
+    // An installed app brought back to its lock screen: if a newer build is out, open that one before anyone signs
+    // in (the service worker may not have noticed it yet). At most every 30 seconds.
+    let lastForegroundCheck = 0;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') retry();
+      if (document.visibilityState !== 'visible') return;
+      retry();
+      if (waiting || Date.now() - lastForegroundCheck < FOREGROUND_CHECK_MS) return;
+      lastForegroundCheck = Date.now();
+      void reloadIfNewer(vault, 'locked', checkStale, () => {
+        if (live) reload();
+      });
     };
     document.addEventListener('visibilitychange', onVisible);
     updateListeners.add(show);
