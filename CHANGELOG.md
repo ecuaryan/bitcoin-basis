@@ -10,6 +10,7 @@
 
 - **A more current live price.** The Worker now asks Coinbase Exchange for its last BTC-USD trade first, then Kraken's, then mempool.space. mempool works its price out only every few minutes, and its servers can answer different, older prices from one request to the next. `COINBASE_URL` now points at `https://api.exchange.coinbase.com` (its public ticker, not the spot price), and `KRAKEN_URL` (default `https://api.kraken.com`) is new; `off` skips either. Historical prices and the chart still come from mempool.space.
 
+- **A tap on the price is real time.** The Worker shares a live price for 5 seconds instead of a minute, so tapping the price (or pulling down) shows Coinbase's latest trade. All devices together still ask the source at most every 5 seconds per Cloudflare data centre.
 - **Pull down to refresh** (phone, main screens) now refreshes the Bitcoin price as well as checking for entries from your other devices. Its words say so: "Pull to refresh", "Refreshing…".
 
 ### Changed (third polish review)

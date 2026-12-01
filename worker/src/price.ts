@@ -27,7 +27,12 @@ const HOUR = 3600;
 const UPSTREAM_TIMEOUT_MS = 8000;
 /** The genesis block (2009-01-03). Nothing earlier has a price. */
 const GENESIS = 1_231_006_505;
-const LIVE_TTL = 60;
+/**
+ * How long a live price is shared before the next request asks the source again: a few seconds, so a tap on the
+ * price shows the latest trade, while all the app's devices together still ask the source at most every 5 seconds
+ * per data centre.
+ */
+const LIVE_TTL = 5;
 /** How long the last good live price is kept, to answer with (marked stale) while every source is down. */
 const LAST_GOOD_TTL = 6 * HOUR;
 /**

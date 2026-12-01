@@ -241,7 +241,7 @@ describe('GET /api/price', () => {
     expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
   });
 
-  it('Coinbase first: its last trade in integer cents and when it was fetched, cached for a minute; no other source is asked', async () => {
+  it('Coinbase first: its last trade in integer cents and when it was fetched, cached for 5 seconds; no other source is asked', async () => {
     reply = sources({ coinbase: tickerBody('60510.15'), kraken: krakenBody('1.00'), mempool: mempoolBody(1) });
     const c = new Client(server);
     const before = Date.now();
@@ -259,7 +259,7 @@ describe('GET /api/price', () => {
   });
 });
 
-/** The Cache API, stood in for in Node, so a test can let the one-minute answer run out. */
+/** The Cache API, stood in for in Node, so a test can let the 5-second answer run out. */
 describe('live price fallbacks (stand-in cache)', () => {
   const store = new Map<string, { body: string; cacheControl: string | null }>();
   let cacheBroken = false;
@@ -290,14 +290,14 @@ describe('live price fallbacks (stand-in cache)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the last good price for 6 hours and answers it, marked stale with its time, once the minute is over', async () => {
+  it('keeps the last good price for 6 hours and answers it, marked stale with its time, once the 5 seconds are over', async () => {
     reply = sources({ coinbase: tickerBody('90000.00') });
     const good = (await ask()) as { usdCents: number; asOf: number };
     expect(good).toEqual({ usdCents: 9_000_000, asOf: expect.any(Number), source: 'coinbase' });
-    expect(store.get(FRESH)?.cacheControl).toBe('public, max-age=60');
+    expect(store.get(FRESH)?.cacheControl).toBe('public, max-age=5');
     expect(store.get(LAST_GOOD)?.cacheControl).toBe('public, max-age=21600');
 
-    store.delete(FRESH); // the minute is over
+    store.delete(FRESH); // the 5 seconds are over
     reply = down;
     seen.length = 0;
     expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: good.asOf, source: 'coinbase', stale: true });
