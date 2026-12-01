@@ -42,23 +42,27 @@ export function walletShown(w: WalletCard): ShownWorth {
   return wholeShown({ costCents: w.shown?.costCents ?? w.costCents, valueCents: w.shown?.valueCents ?? null, gainCents: w.shown?.gainCents ?? null, percent: w.worth?.percent ?? null });
 }
 
-function WalletLine({ w }: { w: WalletCard }) {
-  const s = status(w);
+/**
+ * One wallet row, shared by Holdings and Records › Wallets: the name over its BTC and a note (Holdings: the balance
+ * check; Records: what kind of wallet), then paid → now over the change (`figures`: a `ShownWorth`, `frozen` for "Not
+ * counted", or null for nothing, as for an archived, empty wallet), then a chevron. Wide, the note gets its own column.
+ */
+export function WalletRow({ id, name, sats, figures, note: s }: { id: string; name: string; sats: number; figures: ShownWorth | 'frozen' | null; note: { text: string; amber: boolean } }) {
   return (
     <li className={cx(ROW, 'border-b border-line-soft last:border-b-0')}>
-      <Link to={`/wallet/${w.id}`} className={cx(ROW, 'group -mx-2 rounded-xl px-2 py-3 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2')}>
+      <Link to={`/wallet/${id}`} className={cx(ROW, 'group -mx-2 rounded-xl px-2 py-3 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2')}>
         <span className={C.left}>
-          <span className={C.name}>{w.name}</span>
+          <span className={C.name}>{name}</span>
           <span className={C.sub}>
             <span className="sr-only">, </span>
-            <Amount sats={w.sats} interactive={false} short alwaysBtc showUnit />
+            <Amount sats={sats} interactive={false} short alwaysBtc showUnit />
           </span>
           <span className={cx(C.statusNarrow, s.amber ? 'text-amber' : 'text-muted')}>
             <span className="sr-only">, </span>
             {s.text}
           </span>
         </span>
-        {w.frozen ? <span className={cx(C.figures, 'text-right text-muted')}>Not counted</span> : <WorthPair shown={walletShown(w)} precision="dollars" className={C.figures} changeClassName="text-xs" />}
+        {figures === 'frozen' ? <span className={cx(C.figures, 'text-right text-muted')}>Not counted</span> : figures === null ? <span className={C.figures} /> : <WorthPair shown={figures} precision="dollars" className={C.figures} changeClassName="text-xs" />}
         <span className={cx(C.statusWide, s.amber ? 'text-amber' : 'text-muted')}>
           <span className="sr-only">, </span>
           {s.text}
@@ -67,6 +71,14 @@ function WalletLine({ w }: { w: WalletCard }) {
       </Link>
     </li>
   );
+}
+
+/** The grid the rows line up in, and a list of rows inside it. */
+export const WALLET_TABLE = TABLE;
+export const WALLET_LIST = cx(ROW, 'm-0 list-none p-0');
+
+function WalletLine({ w }: { w: WalletCard }) {
+  return <WalletRow id={w.id} name={w.name} sats={w.sats} figures={w.frozen ? 'frozen' : walletShown(w)} note={status(w)} />;
 }
 
 /** Holdings: every wallet in one aligned table, the counted ones (they add up to the taxable figures above), then frozen ones. */

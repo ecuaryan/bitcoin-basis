@@ -199,3 +199,33 @@ test("Entries on a wallet's page: a move out shows what left (coins and fee); Hi
   expect(texts.length).toBeGreaterThan(20);
   for (const t of texts) expect(t.replace(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}|\b20\d\d\b/g, '')).not.toMatch(/\d/);
 });
+
+test('Records › Wallets shows each wallet the way Holdings does: paid → now over the change, and its kind', async ({ page }) => {
+  await openDemo(page);
+  const rowsOf = async () => {
+    const list = page.getByRole('list', { name: 'Wallets, biggest first' }).getByRole('link');
+    const out = new Map<string, string>();
+    for (const link of await list.all()) {
+      const text = (await link.innerText()).replace(/\s+/g, ' ');
+      const name = text.split(' ')[0] ?? '';
+      out.set(name, [...text.matchAll(/\$[\d,]+/g)].map((m) => m[0]).join(' '));
+    }
+    return out;
+  };
+  const holdings = await rowsOf();
+  expect(holdings.size).toBeGreaterThan(0);
+  await go(page, '/records?v=wallets');
+  const records = page.getByRole('list', { name: 'Wallets', exact: true });
+  for (const [name, figures] of holdings) {
+    expect(figures).not.toBe('');
+    // The same whole dollars as its Holdings row: paid, now and the change.
+    const text = (await records.getByRole('link', { name: new RegExp(`^${name}`) }).innerText()).replace(/\s+/g, ' ');
+    expect([...text.matchAll(/\$[\d,]+/g)].map((m) => m[0]).join(' ')).toBe(figures);
+  }
+  await expect(records).toContainText('Self-custody');
+  await expect(records).toContainText('Retirement');
+  // Hide amounts hides the dollars and BTC; the kinds stay.
+  await page.getByRole('button', { name: 'Hide amounts' }).first().click();
+  await expect(records).not.toContainText(/\$\d|\d\.\d{4}/);
+  await expect(records).toContainText('Self-custody');
+});

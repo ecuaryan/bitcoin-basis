@@ -1,16 +1,18 @@
 import { localDate } from '@bitcoin-basis/engine';
 import { Link } from 'react-router';
+import { cx } from '../../lib/cx.ts';
 import { walletKindLabel } from '../../lib/wallet-label.ts';
 import { useState } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { shortDate } from '../../lib/format.ts';
 import { buttonClasses, Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
-import { Amount } from '../../ui/Amount.tsx';
 import { UnlockYearSheet } from '../tax/Tax.tsx';
 import { AddWalletButton } from '../wallet/AddWallet.tsx';
 import { yearLockHistory } from '../tax/tax-logic.ts';
-import { ChevronRightIcon } from '../../ui/icons.tsx';
+import { wholeShown, type ShownWorth } from '../../ui/WorthLine.tsx';
+import { useHoldingsView } from '../use-holdings-view.ts';
+import { WALLET_LIST, WALLET_TABLE, WalletRow, walletShown } from '../WalletsTable.tsx';
 
 /** Years that were closed after filing (newest first), with their history. Unlocking needs a reason. */
 export function ClosedYearsView() {
@@ -54,40 +56,50 @@ export function ClosedYearsView() {
   );
 }
 
+/**
+ * Every wallet, in the rows Holdings uses: name over BTC and its kind (where Holdings has the balance check), paid →
+ * now over the change in the same whole dollars as Holdings and the wallet's own page (retirement wallets too: what
+ * was paid when their purchases are logged, else what they are worth). Frozen ones are not counted; an archived,
+ * empty one has no figures.
+ */
 export function WalletsView() {
   const { state, holdings } = useLedger();
+  const { view } = useHoldingsView();
   const sats = new Map([...holdings.wallets.map((w) => [w.wallet, w.sats] as const), ...holdings.retirement.map((r) => [r.wallet, r.sats] as const)]);
+  const cards = new Map([...view.wallets, ...view.frozen].map((c) => [c.id, c] as const));
+  const retirement = new Map(view.retirement.map((c) => [c.id, c] as const));
   const live = state.wallets.filter((w) => !w.frozen && !w.archived);
   const apart = state.wallets.filter((w) => w.frozen || w.archived);
   const row = (w: (typeof state.wallets)[number]) => {
-    const n = sats.get(w.id) ?? 0;
-    return (
-      <Link key={w.id} to={`/wallet/${w.id}`} className="press-soft flex min-h-14 items-center justify-between gap-3 rounded-xl pl-3 pr-2 text-text no-underline hover:bg-surface-2 hover:text-text active:bg-surface-2">
-        <span className="flex flex-col">
-          <span className="text-[15px] font-semibold">{w.name}</span>
-          <span className="text-xs text-muted">{walletKindLabel(w)}</span>
-        </span>
-        <span className="flex items-center gap-1.5 text-sm font-semibold">
-          <Amount sats={n} showUnit alwaysBtc interactive={false} />
-          <ChevronRightIcon size={16} className="flex-none text-muted" />
-        </span>
-      </Link>
-    );
+    const card = cards.get(w.id);
+    const r = retirement.get(w.id);
+    const figures: ShownWorth | 'frozen' | null =
+      card !== undefined ? (card.frozen ? 'frozen' : walletShown(card)) : r !== undefined ? (r.costKnown ? wholeShown(r.shown) : { paidCents: null, valueCents: r.shown.valueCents, gainCents: null, percent: null }) : null;
+    return <WalletRow key={w.id} id={w.id} name={w.name} sats={sats.get(w.id) ?? 0} figures={figures} note={{ text: walletKindLabel(w), amber: false }} />;
   };
   return (
     <div className="flex flex-col gap-3">
       <h2 className="m-0 hidden font-display text-2xl font-semibold lg:block">Wallets</h2>
-      {live.length > 0 ? (
-        <Card as="section" aria-label="Wallets" className="flex flex-col !p-2">
-          {live.map(row)}
-        </Card>
-      ) : apart.length === 0 ? (
+      {live.length + apart.length === 0 ? (
         <p className="m-0 text-sm text-muted">No wallets yet.</p>
-      ) : null}
-      {apart.length > 0 && (
-        <Card as="section" aria-label="Frozen and archived" className="flex flex-col !p-2">
-          <h2 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-muted">Frozen and archived</h2>
-          {apart.map(row)}
+      ) : (
+        // One grid for both lists, so their columns line up.
+        <Card as="section" aria-label="Wallets" className="@container">
+          <div className={WALLET_TABLE}>
+            {live.length > 0 ? (
+              <ul aria-label="Wallets" className={WALLET_LIST}>
+                {live.map(row)}
+              </ul>
+            ) : null}
+            {apart.length > 0 ? (
+              <>
+                <h2 className={cx('col-span-full m-0 pb-1 text-xs font-semibold text-muted', live.length > 0 && 'mt-3 border-t border-line pt-4')}>Frozen and archived</h2>
+                <ul aria-label="Frozen and archived wallets" className={WALLET_LIST}>
+                  {apart.map(row)}
+                </ul>
+              </>
+            ) : null}
+          </div>
         </Card>
       )}
       <AddWalletButton className="self-start" />
