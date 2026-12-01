@@ -6,6 +6,10 @@
 
 - **Lowest tax when you log a sale.** Log › Sold now offers Oldest first, Lowest tax and Pick lots. Lowest tax picks the same lots What if's Lowest tax plan would, using the lots the wallet held on the sale date and the dollars you actually got. On an exchange, a line reminds you it only applies if you told the exchange which lots to sell when you sold. Pick lots starts from the lots it chose.
 
+### Changed
+
+- **A more current live price.** The Worker now asks Coinbase Exchange for its last BTC-USD trade first, then Kraken's, then mempool.space. mempool works its price out only every few minutes, and its servers can answer different, older prices from one request to the next. `COINBASE_URL` now points at `https://api.exchange.coinbase.com` (its public ticker, not the spot price), and `KRAKEN_URL` (default `https://api.kraken.com`) is new; `off` skips either. Historical prices and the chart still come from mempool.space.
+
 ### Changed (second polish review)
 
 - **A loan's "Gain or loss after interest" now counts all the interest so far**, including interest owed but not paid yet (≈ $17.03 on the demo loan). Before, it counted only interest paid, while "If paid off today" counted both. The result, each purchase's "after interest", the break-even and What if › Buy's break-even all use it now, and the "?" lists "Interest not paid yet" on its own line.

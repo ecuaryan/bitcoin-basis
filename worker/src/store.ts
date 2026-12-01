@@ -17,6 +17,10 @@ export interface Env {
   PRICE_LIMITER?: RateLimit;
   /** Base URL of the mempool instance the price comes from. Default https://mempool.space. */
   MEMPOOL_URL?: string;
+  /** First live-price source, Coinbase Exchange. Default https://api.exchange.coinbase.com; `off` skips it. */
+  COINBASE_URL?: string;
+  /** Second live-price source, Kraken. Default https://api.kraken.com; `off` skips it. */
+  KRAKEN_URL?: string;
   /** Workers static assets (the built app). */
   ASSETS: Fetcher;
 }

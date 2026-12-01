@@ -48,10 +48,12 @@ describe('price service (through the Worker)', () => {
     expect(await createMempoolPriceService(old.fn, () => NOW).current()).toMatchObject({ fetchedAt: NOW, asOf: NOW, stale: false, provider: 'mempool.space' });
   });
 
-  it('names where the live price came from: Coinbase when the Worker says so, else mempool.space', async () => {
+  it('names where the live price came from: Coinbase or Kraken when the Worker says so, else mempool.space', async () => {
     const history = { [`${PRICE_API}/history`]: { status: 200, body: { ts: 0, usdCents: 1 } } };
     const cb = fakeFetch({ ...history, [PRICE_API]: { status: 200, body: { usdCents: 6_019_512, asOf: 1, source: 'coinbase' } } });
     expect((await createMempoolPriceService(cb.fn).current()).provider).toBe('Coinbase');
+    const kr = fakeFetch({ ...history, [PRICE_API]: { status: 200, body: { usdCents: 6_019_512, asOf: 1, source: 'kraken' } } });
+    expect((await createMempoolPriceService(kr.fn).current()).provider).toBe('Kraken');
     const mp = fakeFetch({ ...history, [PRICE_API]: { status: 200, body: { usdCents: 6_019_512, asOf: 1, source: 'mempool' } } });
     expect((await createMempoolPriceService(mp.fn).current()).provider).toBe('mempool.space');
   });

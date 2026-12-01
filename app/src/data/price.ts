@@ -1,7 +1,7 @@
 /**
  * Bitcoin price (USD only), in integer cents per BTC. The app asks its own Worker (`/api/price`,
- * `/api/price/history`, `/api/price/series`), which fetches mempool.space server-side (the live price from Coinbase when mempool
- * fails): the browser never contacts a third party, so they never see your IP address or when you open the
+ * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price from Coinbase Exchange,
+ * then Kraken, then mempool.space; history from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
  * app. The CSP allows only 'self'.
  */
 export const PRICE_API = '/api/price';
@@ -15,22 +15,23 @@ export interface PriceQuote {
   fetchedAt: number;
   /**
    * When the price is from (ms since epoch): when the Worker got it from its source. Older than `fetchedAt` when
-   * mempool and Coinbase were both down and the Worker answered the last good price it kept (`stale`).
+   * Coinbase, Kraken and mempool were all down and the Worker answered the last good price it kept (`stale`).
    */
   asOf: number;
   /** The Worker could not reach its sources and sent the last good price it had. */
   stale: boolean;
-  /** Where a live price came from: mempool.space (or the server's own mempool), or Coinbase when mempool failed. */
+  /** Where a live price came from: Coinbase, Kraken when Coinbase failed, or mempool.space (or the server's own mempool) when both did. */
   provider?: PriceProvider;
   /** `manual`: a price the person typed because the live one could not be loaded (this session only). */
   source: 'live' | 'fixed' | 'manual';
 }
 
-export type PriceProvider = 'mempool.space' | 'Coinbase';
+export type PriceProvider = 'Coinbase' | 'Kraken' | 'mempool.space';
 
 /** The Worker's `source` as a name to show; mempool when it sends none (an older Worker). */
 export function priceProvider(json: unknown): PriceProvider {
-  return isRecord(json) && json['source'] === 'coinbase' ? 'Coinbase' : 'mempool.space';
+  const from = isRecord(json) ? json['source'] : undefined;
+  return from === 'coinbase' ? 'Coinbase' : from === 'kraken' ? 'Kraken' : 'mempool.space';
 }
 
 export interface PriceService {

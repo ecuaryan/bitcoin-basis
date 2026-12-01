@@ -2,19 +2,22 @@
 // so the browser never contacts a third party: no IP, Origin, Referer or cookies leave for the source.
 // Answers are cents per BTC (integers). No session is needed (the data is public), but only the app's own
 // pages may ask, requests are rate limited, and answers are cached so the sources see few calls.
-// The live price: mempool, asked twice at most; if it still fails, Coinbase's public spot price (COINBASE_URL,
-// `off` to skip it); if that fails too, the last good price, kept for a few hours and marked stale with the
-// time it is from. Only with none of these is it an error. Historical prices come from mempool alone, one hour at
+// The live price: Coinbase Exchange's last BTC-USD trade (COINBASE_URL, `off` to skip it); if that fails, Kraken's
+// (KRAKEN_URL, `off` to skip it); then mempool, whose price is a median it works out only every few minutes; if all
+// fail, the last good price, kept for a few hours and marked stale with the time it is from. Only with none of these
+// is it an error. Historical prices come from mempool alone, one hour at
 // a time (`/api/price/history`) or as a daily series for the chart (`/api/price/series`, from one upstream call).
-import { coinbaseBase, mempoolBase } from './config.ts';
+import { coinbaseBase, krakenBase, mempoolBase } from './config.ts';
 import { fail, HttpError, json } from './http.ts';
 
 export interface PriceEnv {
   ORIGIN: string;
   /** Base URL of a mempool instance. Default https://mempool.space (see `mempoolBase`). */
   MEMPOOL_URL?: string;
-  /** Base URL of the second live-price source, Coinbase's API. Default https://api.coinbase.com; `off` skips it. */
+  /** Base URL of the first live-price source, Coinbase Exchange. Default https://api.exchange.coinbase.com; `off` skips it. */
   COINBASE_URL?: string;
+  /** Base URL of the second live-price source, Kraken. Default https://api.kraken.com; `off` skips it. */
+  KRAKEN_URL?: string;
   DEV_ALLOW_HTTP?: string;
   /** Cloudflare's rate-limit binding (`RateLimit`), described by the one method used so tests can load this file. */
   PRICE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -25,18 +28,15 @@ const UPSTREAM_TIMEOUT_MS = 8000;
 /** The genesis block (2009-01-03). Nothing earlier has a price. */
 const GENESIS = 1_231_006_505;
 const LIVE_TTL = 60;
-/** How long the last good live price is kept, to answer with (marked stale) while mempool is down. */
+/** How long the last good live price is kept, to answer with (marked stale) while every source is down. */
 const LAST_GOOD_TTL = 6 * HOUR;
-/** Pause before the one retry of mempool's live price. */
-const RETRY_PAUSE_MS = 250;
-/** The retry happens only if at least this much of mempool's time is left. */
-const MIN_RETRY_MS = 1000;
 /**
- * A live lookup takes at most UPSTREAM_TIMEOUT_MS in all, as a single upstream call always could: mempool (both
- * tries and the pause) gets LIVE_MEMPOOL_MS, Coinbase the rest.
+ * A live lookup takes at most UPSTREAM_TIMEOUT_MS in all, as a single upstream call always could: Coinbase gets
+ * LIVE_COINBASE_MS, Kraken LIVE_KRAKEN_MS, mempool the rest.
  */
-const LIVE_MEMPOOL_MS = 5000;
-const LIVE_COINBASE_MS = UPSTREAM_TIMEOUT_MS - LIVE_MEMPOOL_MS;
+const LIVE_COINBASE_MS = 3000;
+const LIVE_KRAKEN_MS = 2500;
+const LIVE_MEMPOOL_MS = UPSTREAM_TIMEOUT_MS - LIVE_COINBASE_MS - LIVE_KRAKEN_MS;
 /** Past hours never change; the latest two hours may still be filled in upstream. */
 const HISTORY_TTL = 30 * 24 * HOUR;
 const RECENT_TTL = 5 * 60;
@@ -55,7 +55,7 @@ export function dollarsToCents(v: unknown): number | null {
   return Math.round(v * 100);
 }
 
-/** A decimal dollar string (`"60195.12"`, as Coinbase sends) to integer cents, half up, without floats; null if not a sane price. */
+/** A decimal dollar string (`"60195.12"`, as Coinbase and Kraken send) to integer cents, half up, without floats; null if not a sane price. */
 export function decimalDollarsToCents(v: unknown): number | null {
   if (typeof v !== 'string') return null;
   const m = /^(\d{1,9})(?:\.(\d{1,12}))?$/.exec(v);
@@ -131,7 +131,7 @@ async function cached(key: string, ttl: number, produce: () => Promise<Record<st
   return json(body);
 }
 
-type LiveSource = 'mempool' | 'coinbase';
+type LiveSource = 'coinbase' | 'kraken' | 'mempool';
 
 interface LiveAnswer {
   usdCents: number;
@@ -147,54 +147,59 @@ function asLive(v: unknown): LiveAnswer | null {
   const { usdCents, asOf, source } = v;
   if (typeof usdCents !== 'number' || !Number.isSafeInteger(usdCents) || usdCents <= 0) return null;
   if (typeof asOf !== 'number' || !Number.isSafeInteger(asOf) || asOf <= 0) return null;
-  if (source !== 'mempool' && source !== 'coinbase') return null;
+  if (source !== 'coinbase' && source !== 'kraken' && source !== 'mempool') return null;
   return { usdCents, asOf, source };
 }
 
-async function mempoolOnce(base: string, timeoutMs: number): Promise<number> {
-  const data = await upstream(base, '/api/v1/prices', timeoutMs);
+/** mempool's live price: `{ "USD": 60195, ... }`, whole dollars. */
+async function mempoolLive(base: string): Promise<number> {
+  const data = await upstream(base, '/api/v1/prices', LIVE_MEMPOOL_MS);
   return (isRecord(data) ? dollarsToCents(data['USD']) : null) ?? fail(502);
 }
 
-/** mempool's live price, asked once more after a failure, both tries within LIVE_MEMPOOL_MS. */
-async function mempoolLive(base: string): Promise<number> {
-  const start = Date.now();
-  try {
-    return await mempoolOnce(base, LIVE_MEMPOOL_MS);
-  } catch {
-    await new Promise((done) => setTimeout(done, RETRY_PAUSE_MS));
-    const left = LIVE_MEMPOOL_MS - (Date.now() - start);
-    if (left < MIN_RETRY_MS) fail(502);
-    return mempoolOnce(base, left);
-  }
-}
-
-/** Coinbase's public spot price: `{ "data": { "amount": "60195.12", "base": "BTC", "currency": "USD" } }`, strictly. */
+/** Coinbase Exchange's last BTC-USD trade: `{ "price": "60195.12", "time": "...", ... }`, strictly. */
 async function coinbaseLive(base: string): Promise<number> {
-  const body = await upstream(base, '/v2/prices/BTC-USD/spot', LIVE_COINBASE_MS);
-  const data = isRecord(body) ? body['data'] : null;
-  if (!isRecord(data) || data['base'] !== 'BTC' || data['currency'] !== 'USD') return fail(502);
-  return decimalDollarsToCents(data['amount']) ?? fail(502);
+  const body = await upstream(base, '/products/BTC-USD/ticker', LIVE_COINBASE_MS);
+  return (isRecord(body) ? decimalDollarsToCents(body['price']) : null) ?? fail(502);
 }
 
-/** The live price from mempool, else from Coinbase (unless turned off). Any failure of both is a 502. */
-async function liveFromUpstream(mempool: string, coinbase: string | 'off'): Promise<{ usdCents: number; source: LiveSource }> {
-  try {
-    return { usdCents: await mempoolLive(mempool), source: 'mempool' };
-  } catch (e) {
-    if (coinbase === 'off') throw e;
-    return { usdCents: await coinbaseLive(coinbase), source: 'coinbase' };
+/** Kraken's last BTC-USD trade: `{ "error": [], "result": { "XXBTZUSD": { "c": ["60195.12000", "0.001"], ... } } }`, strictly. */
+async function krakenLive(base: string): Promise<number> {
+  const body = await upstream(base, '/0/public/Ticker?pair=XBTUSD', LIVE_KRAKEN_MS);
+  if (!isRecord(body) || !Array.isArray(body['error']) || body['error'].length > 0 || !isRecord(body['result'])) return fail(502);
+  const pair = body['result']['XXBTZUSD'];
+  const last = isRecord(pair) && Array.isArray(pair['c']) ? (pair['c'] as unknown[])[0] : null;
+  return decimalDollarsToCents(last) ?? fail(502);
+}
+
+/** The live price from the first source that answers: Coinbase, Kraken (each unless turned off), then mempool. All failing is a 502. */
+async function liveFromUpstream(coinbase: string | 'off', kraken: string | 'off', mempool: string): Promise<{ usdCents: number; source: LiveSource }> {
+  if (coinbase !== 'off') {
+    try {
+      return { usdCents: await coinbaseLive(coinbase), source: 'coinbase' };
+    } catch {
+      // next source
+    }
   }
+  if (kraken !== 'off') {
+    try {
+      return { usdCents: await krakenLive(kraken), source: 'kraken' };
+    } catch {
+      // next source
+    }
+  }
+  return { usdCents: await mempoolLive(mempool), source: 'mempool' };
 }
 
 /**
- * `{ usdCents, asOf, source }`, cached for a minute. If mempool (twice) and Coinbase fail, the last good price (kept
- * 6 hours) with `stale: true`; a 502 only when there is none.
+ * `{ usdCents, asOf, source }`, cached for a minute. If Coinbase, Kraken and mempool all fail, the last good price
+ * (kept 6 hours) with `stale: true`; a 502 only when there is none.
  */
 export async function livePrice(req: Request, env: PriceEnv): Promise<Response> {
   sameOriginOnly(req, env.ORIGIN);
   const mempool = mempoolBase(env) ?? fail(500);
   const coinbase = coinbaseBase(env) ?? fail(500);
+  const kraken = krakenBase(env) ?? fail(500);
   await limit(req, env);
   const freshKey = `${env.ORIGIN}/__price/live`;
   const lastGoodKey = `${env.ORIGIN}/__price/live-last-good`;
@@ -202,7 +207,7 @@ export async function livePrice(req: Request, env: PriceEnv): Promise<Response> 
   if (fresh !== null) return json(fresh);
   let answer: LiveAnswer;
   try {
-    answer = { ...(await liveFromUpstream(mempool, coinbase)), asOf: Date.now() };
+    answer = { ...(await liveFromUpstream(coinbase, kraken, mempool)), asOf: Date.now() };
   } catch (e) {
     const lastGood = e instanceof HttpError && e.status === 502 ? asLive(await cacheGet(lastGoodKey)) : null;
     if (lastGood === null) throw e;

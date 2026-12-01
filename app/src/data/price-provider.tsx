@@ -45,7 +45,7 @@ function readCached(): PriceQuote | null {
     if (typeof usdCents !== 'number' || !Number.isSafeInteger(usdCents) || usdCents <= 0 || !isTime(fetchedAt)) return null;
     const asOf = isTime(r['asOf']) ? Math.min(r['asOf'], fetchedAt) : fetchedAt;
     const from = r['provider'];
-    const provider: Pick<PriceQuote, 'provider'> = from === 'Coinbase' || from === 'mempool.space' ? { provider: from } : {};
+    const provider: Pick<PriceQuote, 'provider'> = from === 'Coinbase' || from === 'Kraken' || from === 'mempool.space' ? { provider: from } : {};
     return { usdCents, prevDayUsdCents: typeof prev === 'number' && Number.isSafeInteger(prev) ? prev : null, fetchedAt, asOf, stale: r['stale'] === true, ...provider, source: 'live' };
   } catch {
     return null;

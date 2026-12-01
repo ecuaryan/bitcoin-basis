@@ -1,11 +1,11 @@
-// The public price endpoints: the Worker fetches mempool server-side (a local fake here), so the browser
+// The public price endpoints: the Worker fetches prices server-side (a local fake here), so the browser
 // never contacts a third party. Input is validated, timestamps are rounded down to the hour, answers are
-// cached, and upstream trouble is a 502 JSON error, except for the live price: mempool is retried once, then
-// Coinbase's spot price is asked, then the last good price is answered, marked stale.
+// cached, and upstream trouble is a 502 JSON error, except for the live price: Coinbase Exchange is asked first,
+// then Kraken, then mempool, then the last good price is answered, marked stale.
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { coinbaseBase, mempoolBase } from '../src/config.ts';
+import { coinbaseBase, krakenBase, mempoolBase } from '../src/config.ts';
 import { dailySeries, decimalDollarsToCents, livePrice, MAX_SERIES_DAYS, priceSeries, seriesDays } from '../src/price.ts';
 import { Client, ORIGIN, startServer } from './harness.ts';
 
@@ -21,7 +21,7 @@ const fake = createServer((req, res) => {
 await new Promise<void>((done) => fake.listen(0, '127.0.0.1', done));
 const FAKE = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 
-const server = startServer({ MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, DEV_ALLOW_HTTP: '1' });
+const server = startServer({ MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, KRAKEN_URL: FAKE, DEV_ALLOW_HTTP: '1' });
 beforeAll(() => server.listen(), 60_000);
 afterAll(async () => {
   await server.close();
@@ -216,47 +216,51 @@ describe('daily series', () => {
   });
 });
 
-const liveOk = (usd: number) => (url: URL) => (url.pathname === '/api/v1/prices' ? { status: 200, body: JSON.stringify({ time: 1, USD: usd, EUR: 93_000 }) } : { status: 404, body: '' });
+const MEMPOOL = '/api/v1/prices';
+const TICKER = '/products/BTC-USD/ticker';
+const KRAKEN = '/0/public/Ticker';
 const down = () => ({ status: 503, body: 'down' });
-const liveCalls = () => seen.filter((s) => s.url === '/api/v1/prices').length;
-const SPOT = '/v2/prices/BTC-USD/spot';
-const coinbaseCalls = () => seen.filter((s) => s.url === SPOT).length;
-const spot = (data: unknown) => ({ status: 200, body: JSON.stringify({ data }) });
-/** mempool down, Coinbase answering `r`. */
-const onlyCoinbase = (r: Reply) => (url: URL) => (url.pathname === SPOT ? r : down());
+const calls = (path: string) => seen.filter((s) => new URL(s.url, 'http://fake').pathname === path).length;
+const mempoolCalls = () => calls(MEMPOOL);
+const coinbaseCalls = () => calls(TICKER);
+const krakenCalls = () => calls(KRAKEN);
+const mempoolBody = (usd: unknown) => ({ status: 200, body: JSON.stringify({ time: 1, USD: usd, EUR: 93_000 }) });
+const tickerBody = (price: unknown, extra: Record<string, unknown> = {}) => ({ status: 200, body: JSON.stringify({ ask: '1', bid: '1', price, size: '0.001', time: '2026-01-01T00:00:00Z', ...extra }) });
+const krakenBody = (last: unknown, error: unknown[] = []) => ({ status: 200, body: JSON.stringify({ error, result: { XXBTZUSD: { a: ['1', '1', '1.000'], b: ['1', '1', '1.000'], c: [last, '0.001'] } } }) });
+/** Each source answering its own reply (down unless given). */
+const sources = (r: { coinbase?: Reply; kraken?: Reply; mempool?: Reply }) => (url: URL) =>
+  (url.pathname === TICKER ? r.coinbase : url.pathname === KRAKEN ? r.kraken : url.pathname === MEMPOOL ? r.mempool : undefined) ?? down();
 
 // In order: the Worker's cache outlives a test, and the first good answer fills it.
 describe('GET /api/price', () => {
-  it('mempool failing twice and Coinbase failing, with no last good price, is a 502 JSON error', async () => {
+  it('every source failing, with no last good price, is a 502 JSON error; each is asked once', async () => {
     reply = down;
     const res = await new Client(server).get('/api/price');
     expect(res.status).toBe(502);
     expect(res.data).toEqual({ error: 'bad_gateway' });
-    expect(liveCalls()).toBe(2);
-    expect(coinbaseCalls()).toBe(1);
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
   });
 
-  it('one hiccup is retried once; the answer is integer cents and when it was fetched, cached for a minute', async () => {
-    let calls = 0;
-    reply = (url) => (url.pathname === '/api/v1/prices' && ++calls === 1 ? down() : liveOk(101_000)(url));
+  it('Coinbase first: its last trade in integer cents and when it was fetched, cached for a minute; no other source is asked', async () => {
+    reply = sources({ coinbase: tickerBody('60510.15'), kraken: krakenBody('1.00'), mempool: mempoolBody(1) });
     const c = new Client(server);
     const before = Date.now();
     const res = await c.get('/api/price');
     expect(res.status).toBe(200);
-    expect(res.data).toEqual({ usdCents: 10_100_000, asOf: expect.any(Number), source: 'mempool' });
+    expect(res.data).toEqual({ usdCents: 6_051_015, asOf: expect.any(Number), source: 'coinbase' });
     const { asOf } = res.data as { asOf: number };
     expect(asOf).toBeGreaterThanOrEqual(before - 5000);
     expect(asOf).toBeLessThanOrEqual(Date.now() + 5000);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(liveCalls()).toBe(2);
-    expect(coinbaseCalls()).toBe(0);
-    expect((await c.get('/api/price')).data).toEqual({ usdCents: 10_100_000, asOf, source: 'mempool' });
-    expect(liveCalls()).toBe(2);
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 0, 0]);
+    expect(seen.find((x) => x.url.startsWith(TICKER))?.url).toBe(TICKER);
+    expect((await c.get('/api/price')).data).toEqual({ usdCents: 6_051_015, asOf, source: 'coinbase' });
+    expect(coinbaseCalls()).toBe(1);
   });
 });
 
 /** The Cache API, stood in for in Node, so a test can let the one-minute answer run out. */
-describe('live price when mempool is down (stand-in cache)', () => {
+describe('live price fallbacks (stand-in cache)', () => {
   const store = new Map<string, { body: string; cacheControl: string | null }>();
   let cacheBroken = false;
   const standIn = {
@@ -272,9 +276,10 @@ describe('live price when mempool is down (stand-in cache)', () => {
   };
   const FRESH = `${ORIGIN}/__price/live`;
   const LAST_GOOD = `${ORIGIN}/__price/live-last-good`;
-  const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, DEV_ALLOW_HTTP: '1' };
+  const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, KRAKEN_URL: FAKE, DEV_ALLOW_HTTP: '1' };
   const browser = { 'Sec-Fetch-Site': 'same-origin', Origin: ORIGIN, Referer: `${ORIGIN}/`, Cookie: '__Secure-bb_session=secret', 'CF-Connecting-IP': '198.51.100.7' };
   const ask = async (e: Record<string, string> = env) => (await livePrice(new Request(`${ORIGIN}/api/price`, { headers: browser }), { ...e, ORIGIN })).json();
+  const keptGood = () => store.set(LAST_GOOD, { body: JSON.stringify({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'kraken' }), cacheControl: null });
 
   beforeEach(() => {
     store.clear();
@@ -286,77 +291,104 @@ describe('live price when mempool is down (stand-in cache)', () => {
   });
 
   it('keeps the last good price for 6 hours and answers it, marked stale with its time, once the minute is over', async () => {
-    reply = liveOk(90_000);
+    reply = sources({ coinbase: tickerBody('90000.00') });
     const good = (await ask()) as { usdCents: number; asOf: number };
-    expect(good).toEqual({ usdCents: 9_000_000, asOf: expect.any(Number), source: 'mempool' });
+    expect(good).toEqual({ usdCents: 9_000_000, asOf: expect.any(Number), source: 'coinbase' });
     expect(store.get(FRESH)?.cacheControl).toBe('public, max-age=60');
     expect(store.get(LAST_GOOD)?.cacheControl).toBe('public, max-age=21600');
 
     store.delete(FRESH); // the minute is over
     reply = down;
     seen.length = 0;
-    expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: good.asOf, source: 'mempool', stale: true });
-    expect(liveCalls()).toBe(2);
-    expect(coinbaseCalls()).toBe(1);
-    // A stale answer is not cached as fresh: the next request asks mempool again.
-    reply = liveOk(91_000);
-    expect(await ask()).toEqual({ usdCents: 9_100_000, asOf: expect.any(Number), source: 'mempool' });
+    expect(await ask()).toEqual({ usdCents: 9_000_000, asOf: good.asOf, source: 'coinbase', stale: true });
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
+    // A stale answer is not cached as fresh: the next request asks again.
+    reply = sources({ coinbase: tickerBody('91000.00') });
+    expect(await ask()).toEqual({ usdCents: 9_100_000, asOf: expect.any(Number), source: 'coinbase' });
   });
 
   it('a 502 only when there is no last good price', async () => {
     reply = down;
     await expect(ask()).rejects.toMatchObject({ status: 502 });
-    expect(liveCalls()).toBe(2);
-    expect(coinbaseCalls()).toBe(1);
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
   });
 
-  it('mempool down: Coinbase\'s spot price, in integer cents, cached like any good answer; it gets nothing from the browser', async () => {
-    reply = onlyCoinbase(spot({ amount: '60195.125', base: 'BTC', currency: 'USD' }));
-    expect(await ask()).toEqual({ usdCents: 6_019_513, asOf: expect.any(Number), source: 'coinbase' });
-    expect(liveCalls()).toBe(2);
-    expect(coinbaseCalls()).toBe(1);
+  it('Coinbase down: Kraken\'s last trade, in integer cents, cached like any good answer; mempool is not asked', async () => {
+    reply = sources({ kraken: krakenBody('60515.30000'), mempool: mempoolBody(1) });
+    expect(await ask()).toEqual({ usdCents: 6_051_530, asOf: expect.any(Number), source: 'kraken' });
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 0]);
+    expect(seen.find((x) => x.url.startsWith(KRAKEN))?.url).toBe(`${KRAKEN}?pair=XBTUSD`);
     expect(store.has(FRESH) && store.has(LAST_GOOD)).toBe(true);
-    const h = seen.find((x) => x.url === SPOT)?.headers ?? {};
-    expect(h.cookie).toBeUndefined();
-    expect(h.origin).toBeUndefined();
-    expect(h.referer).toBeUndefined();
-    expect(JSON.stringify(h)).not.toContain('198.51.100.7');
+  });
+
+  it('Coinbase and Kraken down: mempool\'s price, in integer cents', async () => {
+    reply = sources({ mempool: mempoolBody(60_634) });
+    expect(await ask()).toEqual({ usdCents: 6_063_400, asOf: expect.any(Number), source: 'mempool' });
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([1, 1, 1]);
+  });
+
+  it('no source gets anything from the browser', async () => {
+    reply = down;
+    await expect(ask()).rejects.toMatchObject({ status: 502 });
+    expect(seen).toHaveLength(3);
+    for (const { headers: h } of seen) {
+      expect(h.cookie).toBeUndefined();
+      expect(h.origin).toBeUndefined();
+      expect(h.referer).toBeUndefined();
+      expect(JSON.stringify(h)).not.toContain('198.51.100.7');
+    }
   });
 
   it.each([
     ['an error status', { status: 503, body: 'down' }],
     ['a redirect', { status: 302, body: '' }],
     ['not JSON', { status: 200, body: '<html>' }],
-    ['another coin', spot({ amount: '3000.00', base: 'ETH', currency: 'USD' })],
-    ['another currency', spot({ amount: '55000.00', base: 'BTC', currency: 'EUR' })],
-    ['a number, not a string', spot({ amount: 60195.12, base: 'BTC', currency: 'USD' })],
-    ['a nonsense amount', spot({ amount: '-1', base: 'BTC', currency: 'USD' })],
-    ['no data', { status: 200, body: '{"amount":"60195.12"}' }],
-    ['a huge body', spot({ amount: '60195.12', base: 'BTC', currency: 'USD', pad: 'x'.repeat(70_000) })],
-  ])('Coinbase failing too (%s): the last good price, or a 502 without one', async (_label, r) => {
-    reply = onlyCoinbase(r);
+    ['a number, not a string', tickerBody(60195.12)],
+    ['a nonsense price', tickerBody('-1')],
+    ['no price', tickerBody(undefined)],
+    ['an array', { status: 200, body: '["60195.12"]' }],
+    ['a huge body', tickerBody('60195.12', { pad: 'x'.repeat(70_000) })],
+  ])('Coinbase failing (%s) moves on to Kraken', async (_label, r) => {
+    reply = sources({ coinbase: r, kraken: krakenBody('60000.00') });
+    expect(await ask()).toEqual({ usdCents: 6_000_000, asOf: expect.any(Number), source: 'kraken' });
+  });
+
+  it.each([
+    ['an error status', { status: 503, body: 'down' }],
+    ['not JSON', { status: 200, body: '<html>' }],
+    ['an error from Kraken', krakenBody('60195.12', ['EService:Unavailable'])],
+    ['another pair', { status: 200, body: JSON.stringify({ error: [], result: { XETHZUSD: { c: ['3000.00', '1'] } } }) }],
+    ['a number, not a string', krakenBody(60195.12)],
+    ['a nonsense price', krakenBody('0')],
+    ['no result', { status: 200, body: '{"error":[]}' }],
+    ['no error list', { status: 200, body: JSON.stringify({ result: { XXBTZUSD: { c: ['60195.12', '1'] } } }) }],
+  ])('Kraken failing too (%s) moves on to mempool', async (_label, r) => {
+    reply = sources({ kraken: r, mempool: mempoolBody(61_000) });
+    expect(await ask()).toEqual({ usdCents: 6_100_000, asOf: expect.any(Number), source: 'mempool' });
+  });
+
+  it('nonsense from mempool too is the last good price, or a 502 without one', async () => {
+    reply = sources({ mempool: mempoolBody(-1) });
     await expect(ask()).rejects.toMatchObject({ status: 502 });
-    store.set(LAST_GOOD, { body: JSON.stringify({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'coinbase' }), cacheControl: null });
-    expect(await ask()).toEqual({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'coinbase', stale: true });
+    keptGood();
+    expect(await ask()).toEqual({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'kraken', stale: true });
   });
 
-  it('COINBASE_URL=off: mempool alone, then the last good price', async () => {
-    reply = onlyCoinbase(spot({ amount: '60195.12', base: 'BTC', currency: 'USD' }));
-    await expect(ask({ ...env, COINBASE_URL: 'off' })).rejects.toMatchObject({ status: 502 });
-    expect(coinbaseCalls()).toBe(0);
-    expect(liveCalls()).toBe(2);
+  it('COINBASE_URL=off skips Coinbase; KRAKEN_URL=off skips Kraken; both off is mempool alone', async () => {
+    reply = sources({ coinbase: tickerBody('70000.00'), kraken: krakenBody('71000.00'), mempool: mempoolBody(72_000) });
+    expect(await ask({ ...env, COINBASE_URL: 'off' })).toMatchObject({ usdCents: 7_100_000, source: 'kraken' });
+    store.clear();
+    expect(await ask({ ...env, KRAKEN_URL: 'off' })).toMatchObject({ usdCents: 7_000_000, source: 'coinbase' });
+    store.clear();
+    seen.length = 0;
+    expect(await ask({ ...env, COINBASE_URL: 'off', KRAKEN_URL: ' OFF ' })).toMatchObject({ usdCents: 7_200_000, source: 'mempool' });
+    expect([coinbaseCalls(), krakenCalls(), mempoolCalls()]).toEqual([0, 0, 1]);
   });
 
-  it('a COINBASE_URL that is not acceptable is a deploy error (500), like MEMPOOL_URL', async () => {
-    await expect(ask({ ...env, COINBASE_URL: 'http://api.coinbase.com', DEV_ALLOW_HTTP: '' })).rejects.toMatchObject({ status: 500 });
+  it('a COINBASE_URL or KRAKEN_URL that is not acceptable is a deploy error (500), like MEMPOOL_URL', async () => {
+    await expect(ask({ ...env, COINBASE_URL: 'http://api.exchange.coinbase.com', DEV_ALLOW_HTTP: '' })).rejects.toMatchObject({ status: 500 });
+    await expect(ask({ ...env, KRAKEN_URL: 'nope' })).rejects.toMatchObject({ status: 500 });
     expect(seen).toHaveLength(0);
-  });
-
-  it('nonsense from mempool is a failure too (retried, then Coinbase, then the last good price)', async () => {
-    store.set(LAST_GOOD, { body: JSON.stringify({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'coinbase' }), cacheControl: null });
-    reply = (url) => (url.pathname === SPOT ? down() : { status: 200, body: '{"USD":-1}' });
-    expect(await ask()).toEqual({ usdCents: 8_000_000, asOf: 1_700_000_000_000, source: 'coinbase', stale: true });
-    expect(liveCalls()).toBe(2);
   });
 
   it.each(['{"usdCents":1}', '{"usdCents":1,"asOf":5}', '{"usdCents":1,"asOf":5,"source":"elsewhere"}', 'junk'])('ignores a stored answer of the wrong shape (%s; an older Worker kept no time)', async (body) => {
@@ -364,14 +396,21 @@ describe('live price when mempool is down (stand-in cache)', () => {
     store.set(LAST_GOOD, { body, cacheControl: null });
     reply = down;
     await expect(ask()).rejects.toMatchObject({ status: 502 });
-    reply = liveOk(95_000);
-    expect(await ask()).toEqual({ usdCents: 9_500_000, asOf: expect.any(Number), source: 'mempool' });
+    reply = sources({ coinbase: tickerBody('95000.00') });
+    expect(await ask()).toEqual({ usdCents: 9_500_000, asOf: expect.any(Number), source: 'coinbase' });
+  });
+
+  it.each(['coinbase', 'kraken', 'mempool'])('a kept %s answer is still read (a Worker from before this change kept mempool or coinbase)', async (source) => {
+    store.set(FRESH, { body: JSON.stringify({ usdCents: 5_000_000, asOf: 1_700_000_000_000, source }), cacheControl: null });
+    reply = down;
+    expect(await ask()).toEqual({ usdCents: 5_000_000, asOf: 1_700_000_000_000, source });
+    expect(seen).toHaveLength(0);
   });
 
   it('a broken cache never fails the request', async () => {
     cacheBroken = true;
-    reply = liveOk(95_000);
-    expect(await ask()).toEqual({ usdCents: 9_500_000, asOf: expect.any(Number), source: 'mempool' });
+    reply = sources({ coinbase: tickerBody('95000.00') });
+    expect(await ask()).toEqual({ usdCents: 9_500_000, asOf: expect.any(Number), source: 'coinbase' });
   });
 });
 
@@ -445,7 +484,7 @@ describe('same origin only, no session needed', () => {
   });
 });
 
-describe('Coinbase amounts', () => {
+describe('Coinbase and Kraken amounts', () => {
   it('turns a decimal dollar string into integer cents, half up, without floats', () => {
     expect(decimalDollarsToCents('60195.12')).toBe(6_019_512);
     expect(decimalDollarsToCents('60195.125')).toBe(6_019_513);
@@ -460,13 +499,23 @@ describe('Coinbase amounts', () => {
 });
 
 describe('COINBASE_URL', () => {
-  it('defaults to api.coinbase.com, can be turned off, and follows the MEMPOOL_URL rules', () => {
-    expect(coinbaseBase({})).toBe('https://api.coinbase.com');
-    expect(coinbaseBase({ COINBASE_URL: '' })).toBe('https://api.coinbase.com');
+  it('defaults to api.exchange.coinbase.com, can be turned off, and follows the MEMPOOL_URL rules', () => {
+    expect(coinbaseBase({})).toBe('https://api.exchange.coinbase.com');
+    expect(coinbaseBase({ COINBASE_URL: '' })).toBe('https://api.exchange.coinbase.com');
     expect(coinbaseBase({ COINBASE_URL: 'off' })).toBe('off');
     expect(coinbaseBase({ COINBASE_URL: ' OFF ' })).toBe('off');
     expect(coinbaseBase({ COINBASE_URL: 'https://proxy.example.com/' })).toBe('https://proxy.example.com');
     for (const bad of ['http://api.coinbase.com', 'https://u:p@api.coinbase.com', 'https://api.coinbase.com/?x=1', 'nope']) expect(coinbaseBase({ COINBASE_URL: bad }), bad).toBeNull();
+  });
+});
+
+describe('KRAKEN_URL', () => {
+  it('defaults to api.kraken.com, can be turned off, and follows the MEMPOOL_URL rules', () => {
+    expect(krakenBase({})).toBe('https://api.kraken.com');
+    expect(krakenBase({ KRAKEN_URL: '' })).toBe('https://api.kraken.com');
+    expect(krakenBase({ KRAKEN_URL: 'off' })).toBe('off');
+    expect(krakenBase({ KRAKEN_URL: 'https://proxy.example.com/' })).toBe('https://proxy.example.com');
+    for (const bad of ['http://api.kraken.com', 'https://u:p@api.kraken.com', 'https://api.kraken.com/?x=1', 'nope']) expect(krakenBase({ KRAKEN_URL: bad }), bad).toBeNull();
   });
 });
 

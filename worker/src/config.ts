@@ -26,8 +26,10 @@ export function configOk(env: ConfigVars): boolean {
 }
 
 export const DEFAULT_MEMPOOL = 'https://mempool.space';
-/** The second source for the live price only (Coinbase's public spot price; no key, no account). */
-export const DEFAULT_COINBASE = 'https://api.coinbase.com';
+/** The first source for the live price only (Coinbase Exchange's public ticker; no key, no account). */
+export const DEFAULT_COINBASE = 'https://api.exchange.coinbase.com';
+/** The second source for the live price only (Kraken's public ticker; no key, no account). */
+export const DEFAULT_KRAKEN = 'https://api.kraken.com';
 
 /** A price source base URL: https (http only with DEV_ALLOW_HTTP=1), no credentials, query or fragment, no trailing slash. */
 function sourceBase(value: string | undefined, fallback: string, devAllowHttp: string | undefined): string | null {
@@ -49,10 +51,19 @@ export function mempoolBase(env: { MEMPOOL_URL?: string; DEV_ALLOW_HTTP?: string
 }
 
 /**
- * The second live-price source, asked only when mempool fails: `off` when COINBASE_URL is `off` (self-hosters who
- * want mempool alone), null if it is not acceptable, else its base URL (default api.coinbase.com).
+ * The first live-price source: `off` when COINBASE_URL is `off`, null if it is not acceptable, else its base URL
+ * (default api.exchange.coinbase.com).
  */
 export function coinbaseBase(env: { COINBASE_URL?: string; DEV_ALLOW_HTTP?: string }): string | 'off' | null {
   if (env.COINBASE_URL?.trim().toLowerCase() === 'off') return 'off';
   return sourceBase(env.COINBASE_URL, DEFAULT_COINBASE, env.DEV_ALLOW_HTTP);
+}
+
+/**
+ * The second live-price source, asked when Coinbase fails: `off` when KRAKEN_URL is `off`, null if it is not
+ * acceptable, else its base URL (default api.kraken.com). With both off, mempool alone (self-hosters who want that).
+ */
+export function krakenBase(env: { KRAKEN_URL?: string; DEV_ALLOW_HTTP?: string }): string | 'off' | null {
+  if (env.KRAKEN_URL?.trim().toLowerCase() === 'off') return 'off';
+  return sourceBase(env.KRAKEN_URL, DEFAULT_KRAKEN, env.DEV_ALLOW_HTTP);
 }

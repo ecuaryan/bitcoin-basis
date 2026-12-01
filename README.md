@@ -52,7 +52,7 @@ If you hold your own coins, nobody sends you a tax statement, yet the IRS still 
 - **Hide amounts** (your choice, off by default), installable on a phone, offline after the first load.
 - **Try the demo:** on the first screen, "Try the demo" loads synthetic data, or open `/demo` on your app's address (a link you can share). Once set up, the lock screen has "Show the demo" too, to show someone on your own phone. Made-up data, kept only in memory and gone when you close it. Import and restore are off.
 
-The browser talks only to your own Worker. The Worker fetches the public BTC price (history rounded to the hour) from mempool.space, or from your own `MEMPOOL_URL`, and forwards nothing about you. When mempool fails, the live price comes from Coinbase's public spot price instead (`COINBASE_URL`, `off` to skip it), again with nothing about you.
+The browser talks only to your own Worker. The Worker fetches the public BTC price (history rounded to the hour) from mempool.space, or from your own `MEMPOOL_URL`, and forwards nothing about you. The live price comes first from Coinbase Exchange's last trade, then Kraken's (`COINBASE_URL`, `KRAKEN_URL`, `off` to skip either), then mempool, again with nothing about you.
 
 ## How it works
 
