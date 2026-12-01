@@ -1,13 +1,13 @@
 /** Sell planner: oldest first vs lowest tax (and hand-picked) for one wallet. */
 import { ok, err } from '../result.ts';
-import { type Cents, type Sats } from '../money.ts';
+import { SATS_PER_BTC, type Cents, type Sats } from '../money.ts';
 import { isValidLocalDate, yearOf } from '../dates.ts';
 import { lowestTaxOrder, oldestFirstOrder, picksFor, takeInOrder, validatePicks } from '../picks.ts';
 import { canSellFrom, type SellRefusal } from '../sell-guard.ts';
 import { marginalRates } from '../tax/tax.ts';
-import type { LedgerState, LocalDate, LotPick, PickError, Result, Settings, WalletId } from '../types.ts';
+import type { LedgerState, LocalDate, Lot, LotPick, PickError, Result, Settings, WalletId } from '../types.ts';
 import { TIERS } from '../types.ts';
-import { taxContext, taxInput } from './context.ts';
+import { taxContext, taxInput, type TaxContext } from './context.ts';
 import { evaluatePicks, proceedsFor, type SaleEvaluation } from './evaluate.ts';
 
 /** More than this much added tax triggers the estimated-payment heads-up ($1,000). */
@@ -63,6 +63,50 @@ function requestProblem(req: SaleRequest): SalePlanError | null {
   return null;
 }
 
+/**
+ * The lowest-tax picks for `sats` from `lots` (enough of them must be in `wallet`). Candidate orderings, each keeping the
+ * documentation tiers in order: by marginal-rate tax per sat, by plain gain per sat (biggest losses first), and oldest
+ * first. The cheapest wins; at equal tax, the one that leaves the most loss carried forward, then the earlier candidate.
+ */
+function lowestTaxPicksFrom(lots: readonly Lot[], wallet: WalletId, sats: Sats, proceeds: Cents, priceCents: Cents, onDate: LocalDate, ctx: TaxContext): LotPick[] {
+  const rates = marginalRates(taxInput(ctx, 0, 0));
+  const opts = { priceCents, onDate };
+  const candidates = [
+    lowestTaxOrder(lots, wallet, { ...opts, stRate: rates.st, ltRate: rates.lt }),
+    lowestTaxOrder(lots, wallet, { ...opts, stRate: 1, ltRate: 1 }),
+    [...oldestFirstOrder(lots, wallet)].sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)),
+  ].map((order) => {
+    const picks = takeInOrder(order, sats);
+    return { picks, ev: evaluatePicks(lots, picks, proceeds, ctx) };
+  });
+  const better = (a: SaleEvaluation, b: SaleEvaluation): boolean => a.totalTaxCents < b.totalTaxCents || (a.totalTaxCents === b.totalTaxCents && a.carryforwardOut.st + a.carryforwardOut.lt > b.carryforwardOut.st + b.carryforwardOut.lt);
+  return candidates.reduce((best, c) => (better(c.ev, best.ev) ? c : best)).picks;
+}
+
+export interface LowestTaxPicksRequest {
+  readonly wallet: WalletId;
+  /** The wallet's lots at the time of the sale (as the Log sheet lists them). */
+  readonly lots: readonly Lot[];
+  readonly sats: Sats;
+  /** What the sale actually brought in. */
+  readonly proceedsCents: Cents;
+  /** Local date of the sale. */
+  readonly onDate: LocalDate;
+}
+
+/**
+ * Logging a sale: the same lowest-tax choice as What if's plan, from the lots held at the time of the sale and the
+ * sale's real proceeds. Null when the lots fall short or the input is not usable.
+ */
+export function lowestTaxPicks(state: LedgerState, req: LowestTaxPicksRequest): LotPick[] | null {
+  if (!Number.isSafeInteger(req.sats) || req.sats <= 0 || !Number.isSafeInteger(req.proceedsCents) || req.proceedsCents < 0 || !isValidLocalDate(req.onDate)) return null;
+  if (!picksFor(oldestFirstOrder(req.lots, req.wallet), req.sats).ok) return null;
+  // The price the sale got, for ranking lots by gain per sat (the evaluation uses the proceeds themselves).
+  const priceCents = Math.max(1, Math.round((req.proceedsCents * SATS_PER_BTC) / req.sats));
+  const ctx = taxContext(state, state.settings, yearOf(req.onDate), req.onDate);
+  return lowestTaxPicksFrom(req.lots, req.wallet, req.sats, req.proceedsCents, priceCents, req.onDate, ctx);
+}
+
 /** Plan a sale from one wallet, or refuse (retirement, frozen, self-custody) with guidance. */
 export function planSale(state: LedgerState, settings: Settings, req: SaleRequest): Result<SalePlans, SalePlanError> {
   const wallet = state.wallets.find((w) => w.id === req.wallet);
@@ -84,17 +128,7 @@ export function planSale(state: LedgerState, settings: Settings, req: SaleReques
   const oldest = picksFor(oldestFirstOrder(state.lots, wallet.id), req.sats);
   if (!oldest.ok) return oldest;
   const oldestFirst = build('oldest-first', oldest.value);
-  const rates = marginalRates(taxInput(ctx, 0, 0));
-  // Candidate orderings, each keeping the documentation tiers in order: by marginal-rate tax per sat,
-  // by plain gain per sat (biggest losses first), and oldest first. The cheapest wins; at equal tax,
-  // the one that leaves the most loss carried forward, then the earlier candidate.
-  const opts = { priceCents: req.priceCents, onDate: req.onDate };
-  const candidates = [
-    lowestTaxOrder(state.lots, wallet.id, { ...opts, stRate: rates.st, ltRate: rates.lt }),
-    lowestTaxOrder(state.lots, wallet.id, { ...opts, stRate: 1, ltRate: 1 }),
-    [...oldestFirstOrder(state.lots, wallet.id)].sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)),
-  ].map((order) => build('lowest-tax', takeInOrder(order, req.sats)));
-  const lowest = candidates.reduce((best, c) => (isBetterPlan(c, best) ? c : best));
+  const lowest = build('lowest-tax', lowestTaxPicksFrom(state.lots, wallet.id, req.sats, proceeds, req.priceCents, req.onDate, ctx));
   // Tiers outrank tax on purpose (estimated costs should not be leaned on to cut tax); say so when it matters.
   const lowestTax = oldestFirst.totalTaxCents < lowest.totalTaxCents ? { ...lowest, note: TIER_NOTE } : lowest;
   let handPicked: SalePlan | null = null;

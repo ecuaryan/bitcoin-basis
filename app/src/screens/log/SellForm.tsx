@@ -1,4 +1,4 @@
-import { canSellFrom, localDate, uuidv7, type SellEntry } from '@bitcoin-basis/engine';
+import { canSellFrom, localDate, lowestTaxPicks, uuidv7, type SellEntry } from '@bitcoin-basis/engine';
 import { useMemo, useState } from 'react';
 import { Button } from '../../ui/Button.tsx';
 import { ErrorLine, Callout, TextField } from '../../ui/form-fields.tsx';
@@ -35,8 +35,14 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
 
   const w = state.wallets.find((x) => x.id === wallet);
   const available = useMemo(() => (at === null ? [] : lotsAvailable(state, entries, wallet, at)), [state, entries, wallet, at]);
-  const picks = choosePicks(available, sats, mode, chosen);
   const onDate = at === null ? today : localDate(at, tz);
+  // Lowest tax: What if's choice, from the lots held then and the dollars the sale really brought in.
+  const proceeds = value.cents;
+  const lowest = useMemo(
+    () => (mode !== 'lowest-tax' || sats === null || proceeds === null ? null : lowestTaxPicks(state, { wallet, lots: available, sats, proceedsCents: proceeds, onDate })),
+    [mode, state, wallet, available, sats, proceeds, onDate],
+  );
+  const picks = mode === 'lowest-tax' ? lowest : choosePicks(available, sats, mode, chosen);
   const refusal = how === 'sold' && w !== undefined ? canSellFrom(w) : null;
   const mustPrepare = refusal !== null && !refusal.ok && refusal.error.code === 'prepare-sale';
 
@@ -46,7 +52,7 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
     amount: sats === null ? 'Enter how much you sold.' : null,
     value: value.cents === null ? (how === 'sold' ? 'Enter the dollars you received.' : 'Enter what it was worth.') : null,
     what: how === 'spent' && description.trim() === '' ? 'Say what it bought.' : null,
-    picks: sats !== null && picks === null ? 'Pick lots that add up to the amount.' : null,
+    picks: sats !== null && picks === null && !(mode === 'lowest-tax' && value.cents === null) ? 'Pick lots that add up to the amount.' : null,
   };
   const valid = Object.values(errors).every((e) => e === null);
 
@@ -109,7 +115,25 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
           </Button>
         </Callout>
       ) : null}
-      <CoinPicker lots={available} needed={sats} mode={mode} onMode={setMode} chosen={chosen} onChosen={setChosen} picks={picks} onDate={onDate} today={today} walletName={w?.name ?? 'this wallet'} />
+      <CoinPicker
+        lots={available}
+        needed={sats}
+        mode={mode}
+        onMode={setMode}
+        chosen={chosen}
+        onChosen={setChosen}
+        picks={picks}
+        onDate={onDate}
+        today={today}
+        walletName={w?.name ?? 'this wallet'}
+        lowestTax={{
+          waiting: value.cents === null,
+          // An exchange sells in its own order unless told otherwise at the time (Treas. Reg. 1.1012-1(j)(3)).
+          ...(how === 'sold' && w?.type === 'exchange'
+            ? { note: <p className="m-0 text-xs leading-snug text-amber">Only if you told {w.name} which lots to sell when you sold. If not, {w.name} used its own order, usually oldest first.</p> }
+            : {}),
+        }}
+      />
       <ErrorLine error={tried && errors.picks} className="block" />
       <MoreDetails open={more} onOpenChange={setMore}>
         <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" />

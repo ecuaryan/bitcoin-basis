@@ -1,7 +1,7 @@
 /** Sell planner and borrow edge cases (from an adversarial review). Synthetic data only. */
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_SETTINGS, replay } from '../src/replay.ts';
-import { isBetterPlan, planBorrow, planSale, taxContext, TIER_NOTE, type SalePlan } from '../src/planner/index.ts';
+import { isBetterPlan, lowestTaxPicks, planBorrow, planSale, taxContext, TIER_NOTE, type SalePlan } from '../src/planner/index.ts';
 import type { Entry, Settings } from '../src/types.ts';
 import { buy, cents, noon, pick, receive, sats, TZ, wallet } from './helpers.ts';
 
@@ -103,5 +103,41 @@ describe('sale request validation', () => {
     expect(isBetterPlan(p(-50, 5, 0), p(-50, 0, 10))).toBe(false);
     expect(isBetterPlan(p(-50, 5, 5), p(-50, 0, 10))).toBe(false);
     expect(isBetterPlan(p(-50, 0, 10), p(-50, 5, 5))).toBe(false);
+  });
+});
+
+describe('lowestTaxPicks: logging a sale with What if\'s lowest-tax choice', () => {
+  const book = (): Entry[] => [{ id: 'S', kind: 'settings', at: noon('2020-01-01'), tz: TZ, patch: { filingStatus: 'married-joint', wagesCents: cents('130000') } } as Entry, wallet('ex'), buy('A', 'ex', '2021-01-01', '1', '20000'), buy('B', 'ex', '2023-01-01', '1', '80000')];
+  test('the same picks as What if, from the sale\'s real proceeds', () => {
+    const state = replay(book());
+    const plan = planSale(state, state.settings, { wallet: 'ex', sats: sats('0.5'), priceCents: cents('75000'), onDate: DATE, year: 2026 });
+    if (!plan.ok) throw new Error(plan.error.message);
+    const picks = lowestTaxPicks(state, { wallet: 'ex', lots: state.lots, sats: sats('0.5'), proceedsCents: cents('37500'), onDate: DATE });
+    // B cost $80,000 a BTC: selling it at $75,000 is a loss, so it adds no tax; A would add a gain.
+    expect(picks).toEqual([pick('B', '0.5')]);
+    expect(picks).toEqual(plan.value.lowestTax.picks);
+  });
+  test('only from the lots it is given (those held at the time of the sale)', () => {
+    const state = replay(book());
+    expect(lowestTaxPicks(state, { wallet: 'ex', lots: state.lots.filter((l) => l.id === 'A'), sats: sats('0.5'), proceedsCents: cents('37500'), onDate: DATE })).toEqual([pick('A', '0.5')]);
+  });
+  test('documented lots first, as in What if', () => {
+    const state = replay([wallet('ex'), buy('E', 'ex', '2021-01-01', '1', '80000', 'estimated'), buy('D', 'ex', '2023-01-01', '1', '20000')]);
+    expect(lowestTaxPicks(state, { wallet: 'ex', lots: state.lots, sats: sats('0.5'), proceedsCents: cents('37500'), onDate: DATE })).toEqual([pick('D', '0.5')]);
+  });
+  test('a sale for nothing still ranks the lots (the price is never 0)', () => {
+    const state = replay(book());
+    expect(lowestTaxPicks(state, { wallet: 'ex', lots: state.lots, sats: sats('0.5'), proceedsCents: 0, onDate: DATE })).toEqual([pick('B', '0.5')]);
+  });
+  test('null when the lots fall short or the input is not usable', () => {
+    const state = replay(book());
+    const req = { wallet: 'ex', lots: state.lots, sats: sats('0.5'), proceedsCents: cents('37500'), onDate: DATE };
+    expect(lowestTaxPicks(state, { ...req, sats: sats('3') })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, sats: 0 })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, sats: 1.5 })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, proceedsCents: -1 })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, proceedsCents: 0.5 })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, onDate: '2026-13-01' })).toBeNull();
+    expect(lowestTaxPicks(state, { ...req, wallet: 'nowhere' })).toBeNull();
   });
 });

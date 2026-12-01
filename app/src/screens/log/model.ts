@@ -183,7 +183,8 @@ function arrivalTimes(state: LedgerState, entries: readonly Entry[]): Map<string
 
 /** The automatic orders: oldest first (sales, moves, losses) and lowest cost first (gifts). */
 export type AutoOrder = 'oldest' | 'lowest-cost';
-export type PickMode = AutoOrder | 'hand';
+/** How a form picks lots: an automatic order, lowest tax (sales only: the engine's `lowestTaxPicks`), or by hand. */
+export type PickMode = AutoOrder | 'lowest-tax' | 'hand';
 
 /**
  * Picks for `sats`: in the automatic order from everything, or in that same order from only the coins ticked

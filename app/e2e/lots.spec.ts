@@ -85,3 +85,31 @@ test('lots: picking lots for a sale (Sell planner and the Log form) says lots, w
   await expect(which.getByRole('list', { name: 'Lots in this wallet' })).toBeVisible();
   await expectNoViolations(page);
 });
+
+test('lots: Log › Sold offers Lowest tax, What if’s choice, from the dollars the sale brought in', async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole('button', { name: 'Log', exact: true }).first().click();
+  const log = page.getByRole('dialog', { name: 'Log' });
+  await log.getByRole('tab', { name: 'Sold' }).click();
+  await log.getByLabel('From wallet').selectOption({ label: 'Strike' });
+  await log.getByLabel('Amount', { exact: true }).fill('0.05');
+  const which = log.getByRole('group', { name: /Which lots/ });
+  await which.getByRole('radio', { name: 'Lowest tax' }).click();
+  // The choice depends on the dollars the sale really brought in (filled from the price until you type them).
+  await log.getByLabel('Dollars you received').fill('4700');
+  await expect(which).toContainText('Uses 3 lots, the ones that add the least tax.');
+  // An exchange sells in its own order unless it was told which lots to sell.
+  await expect(which).toContainText('Only if you told Strike which lots to sell when you sold.');
+  // At $94,000 a BTC the highest-cost lots add the least tax (all short-term, all Documented).
+  const lots = which.getByRole('list', { name: 'Lots in this wallet' }).getByRole('listitem');
+  await expect(lots).toHaveCount(3);
+  for (const [i, date] of ['May 5, 2026', 'Jul 30, 2026', 'Oct 1, 2026'].entries()) await expect(lots.nth(i)).toContainText(date);
+  await expectNoViolations(page);
+  // Pick lots starts from those three, to adjust by hand.
+  await which.getByRole('radio', { name: 'Pick lots' }).click();
+  await expect(which.getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await which.getByRole('radio', { name: 'Lowest tax' }).click();
+  await log.getByRole('button', { name: 'Review sale' }).click();
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Save sale' }).click();
+  await expect(page.getByText('Sale saved.')).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { oneYearAnniversary, termFor, type Lot, type LotPick } from '@bitcoin-basis/engine';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { cx } from '../../lib/cx.ts';
 import { countOf, shortDate } from '../../lib/format.ts';
 import { TIER_LABEL } from '../../lib/origin.ts';
@@ -15,6 +15,9 @@ import { LoanBadge } from '../loans/loan-parts.tsx';
 /** Why a gift starts from the lowest-cost lots: said once, plainly, beside the choice. */
 export const LOWEST_COST_WHY = 'Uses your lowest-cost lots first, so you keep your higher-cost Bitcoin (less tax when you sell later). The person you give to takes on your cost.';
 
+/** What "Lowest tax" does, said once beside the choice (the same choice as What if's Lowest tax plan). */
+export const LOWEST_TAX_WHY = 'The lots that add the least tax this year, well-documented ones first, as in What if. The lots you keep may carry more tax later.';
+
 /** Which lots a sale, move or gift will use. Oldest first (lowest cost first for a gift) by default; or tick the ones you want. */
 export function CoinPicker({
   lots,
@@ -28,6 +31,7 @@ export function CoinPicker({
   walletName,
   auto = 'oldest',
   belowCostSats = 0,
+  lowestTax,
 }: {
   /** The wallet's lots at that time, oldest first. */
   lots: readonly Lot[];
@@ -47,6 +51,8 @@ export function CoinPicker({
   auto?: AutoOrder;
   /** Gifts: sats coming from lots that cost more than the gift is worth (their loss is lost). */
   belowCostSats?: number;
+  /** Sales: offer "Lowest tax". `waiting` while the dollars are not entered yet (the choice depends on them). */
+  lowestTax?: { waiting: boolean; note?: ReactNode };
 }) {
   const id = useId();
   const { state } = useLedger();
@@ -57,7 +63,7 @@ export function CoinPicker({
   const byId = new Map(lots.map((l) => [l.id, l]));
   // The automatic choice lists the lots it uses, in the order it uses them.
   const shown = mode === 'hand' ? lots : (picks ?? []).flatMap((p) => byId.get(p.lotId) ?? []);
-  const autoWords = auto === 'oldest' ? 'oldest first' : 'lowest cost first';
+  const autoWords = mode === 'lowest-tax' ? 'the ones that add the least tax' : auto === 'oldest' ? 'oldest first' : 'lowest cost first';
 
   function switchMode(m: PickMode) {
     if (m === 'hand' && chosen.size === 0) onChosen(new Set(used.keys()));
@@ -83,12 +89,17 @@ export function CoinPicker({
         onChange={switchMode}
         options={[
           { value: auto, label: auto === 'oldest' ? 'Oldest first' : 'Lowest cost first' },
+          ...(lowestTax === undefined ? [] : [{ value: 'lowest-tax' as const, label: 'Lowest tax' }]),
           { value: 'hand', label: 'Pick lots' },
         ]}
       />
       {auto === 'lowest-cost' && mode !== 'hand' ? <p className="m-0 text-xs leading-snug text-muted">{LOWEST_COST_WHY}</p> : null}
+      {mode === 'lowest-tax' ? <p className="m-0 text-xs leading-snug text-muted">{LOWEST_TAX_WHY}</p> : null}
+      {mode === 'lowest-tax' && lowestTax?.note ? lowestTax.note : null}
       {needed === null ? (
         <p className="m-0 text-xs text-muted">Enter an amount to see which lots it would use.</p>
+      ) : mode === 'lowest-tax' && lowestTax?.waiting === true ? (
+        <p className="m-0 text-xs text-muted">Enter the dollars to see which lots add the least tax.</p>
       ) : mode !== 'hand' ? (
         picks === null ? (
           <p role="status" className="m-0 text-[13px] text-loss">

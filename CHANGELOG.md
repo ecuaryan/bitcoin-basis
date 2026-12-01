@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Lowest tax when you log a sale.** Log › Sold now offers Oldest first, Lowest tax and Pick lots. Lowest tax picks the same lots What if's Lowest tax plan would, using the lots the wallet held on the sale date and the dollars you actually got. On an exchange, a line reminds you it only applies if you told the exchange which lots to sell when you sold. Pick lots starts from the lots it chose.
+
 ### Changed (second polish review)
 
 - **A loan's "Gain or loss after interest" now counts all the interest so far**, including interest owed but not paid yet (≈ $17.03 on the demo loan). Before, it counted only interest paid, while "If paid off today" counted both. The result, each purchase's "after interest", the break-even and What if › Buy's break-even all use it now, and the "?" lists "Interest not paid yet" on its own line.
