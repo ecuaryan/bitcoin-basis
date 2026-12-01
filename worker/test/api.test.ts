@@ -471,12 +471,17 @@ describe('recovery and epochs', () => {
 
 describe('configuration checks', () => {
   it('rate-limits sign-in attempts per client IP', async () => {
+    // The local simulator counts in 60-second windows aligned to the wall clock (AUTH_LIMITER: 30 a minute). Start
+    // well inside one, so the 40 tries can't straddle a boundary and land partly in a fresh window.
+    const intoWindow = Date.now() % 60_000;
+    if (intoWindow > 45_000) await new Promise((done) => setTimeout(done, 60_000 - intoWindow + 250));
     await claimVault(server);
     const c = new Client(server);
     const statuses: number[] = [];
     for (let i = 0; i < 40; i++) statuses.push((await c.post('/api/recovery/login', { authToken: b64u(randomBytes(32)) })).status);
+    // Exactly 30 tries are let through and refused as wrong; every one after that is turned away.
     expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
-    expect(statuses.at(-1)).toBe(429);
+    expect(statuses.slice(30).every((s) => s === 429)).toBe(true);
     expect((await new Client(server).post('/api/recovery/login', { authToken: b64u(randomBytes(32)) })).status).toBe(401);
-  });
+  }, 30_000);
 });
