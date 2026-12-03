@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Change over time, on Holdings.** Under the hero's BTC, one line: "▲ $3,521 1.8% past 24 hours", how much what your Bitcoin is worth went up or down, with a switch for 24H · 1W · 1M · 1Y · 5Y ("Change over"; 24H to start, the choice kept while the app is open). It is worth now (the hero's number) − worth at the start (the coins you held then, at the price then), so buys and sales count: buying more raises it. The percent is of the worth at the start (none if you held nothing then). 24H starts from the price the header's 24-hour change uses; the others from the price history's hour, fetched only for the period you pick. Hide amounts masks the dollars and the percent. The engine's `worthAsOf` does the math (see docs/engine-spec.md › Outputs).
 - **Lowest tax when you log a sale.** Log › Sold now offers Oldest first, Lowest tax and Pick lots. Lowest tax picks the same lots What if's Lowest tax plan would, using the lots the wallet held on the sale date and the dollars you actually got. On an exchange, a line reminds you it only applies if you told the exchange which lots to sell when you sold. Pick lots starts from the lots it chose.
 
 ### Changed

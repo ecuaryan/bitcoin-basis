@@ -5,7 +5,7 @@ import { applyEntry, settleFrozenWallets } from './handlers.ts';
 import { applyLoanEntries } from './loan-book.ts';
 import { compareEntries } from './order.ts';
 import { LOAN_KINDS, type CoinEntry, type Entry, type EntryKind, type LedgerState, type LoanRecordEntry, type Settings } from './types.ts';
-import { resolveVersions } from './versions.ts';
+import { resolveVersions, type Resolution } from './versions.ts';
 
 /** Charity gifts above this total value in one year need a qualified appraisal ($5,000). */
 export const APPRAISAL_THRESHOLD_CENTS = 500_000;
@@ -30,18 +30,11 @@ function flagAppraisals(state: LedgerState): void {
   }
 }
 
-/**
- * Replay every entry ever written (any order) into ledger state.
- *
- * Applies edits and deletes (`replaces`), reports conflicts, enforces closed years, then applies
- * the remaining entries in order of `at`, then `id` (wallet creations first), using each
- * disposal's saved picks. Lots keep the id of the first version of the entry that created them, so
- * edits never orphan saved picks. Entries
- * that cannot be applied are listed in `errors` and skipped; everything else still replays.
- */
-export function replay(entries: readonly Entry[]): LedgerState {
-  const resolution = resolveVersions(entries);
-  const state: LedgerState = {
+const isLoanRecord = (e: Entry): e is LoanRecordEntry => (LOAN_KINDS as readonly EntryKind[]).includes(e.kind);
+
+/** Ledger state before any entry is applied, carrying what version resolution found. Internal (replay, `worthAsOf`). */
+export function emptyState(resolution: Resolution): LedgerState {
+  return {
     wallets: [],
     lots: [],
     disposals: [],
@@ -64,11 +57,30 @@ export function replay(entries: readonly Entry[]): LedgerState {
     applied: [],
     loans: [],
   };
+}
+
+/**
+ * The coin entries (not loan records) of `applied`, in the order replay applies them: wallet creations first (wallets
+ * exist for the whole timeline, so a wallet added today can hold coins bought years ago), then by time, then id.
+ */
+export function coinReplayOrder(applied: readonly Entry[]): CoinEntry[] {
+  return applied.filter((e): e is CoinEntry => !isLoanRecord(e)).sort((a, b) => Number(b.kind === 'wallet') - Number(a.kind === 'wallet') || compareEntries(a, b));
+}
+
+/**
+ * Replay every entry ever written (any order) into ledger state.
+ *
+ * Applies edits and deletes (`replaces`), reports conflicts, enforces closed years, then applies
+ * the remaining entries in order of `at`, then `id` (wallet creations first), using each
+ * disposal's saved picks. Lots keep the id of the first version of the entry that created them, so
+ * edits never orphan saved picks. Entries
+ * that cannot be applied are listed in `errors` and skipped; everything else still replays.
+ */
+export function replay(entries: readonly Entry[]): LedgerState {
+  const resolution = resolveVersions(entries);
+  const state = emptyState(resolution);
   const book = newBook(state, resolution.roots);
-  // Wallets exist for the whole timeline, so a wallet added today can hold coins bought years ago.
-  const isLoanRecord = (e: Entry): e is LoanRecordEntry => (LOAN_KINDS as readonly EntryKind[]).includes(e.kind);
-  const ordered = resolution.applied.filter((e): e is CoinEntry => !isLoanRecord(e)).sort((a, b) => Number(b.kind === 'wallet') - Number(a.kind === 'wallet') || compareEntries(a, b));
-  for (const e of ordered) {
+  for (const e of coinReplayOrder(resolution.applied)) {
     const problem = applyEntry(book, e, localDate(e.at, e.tz));
     if (problem === null) state.applied.push(e.id);
     else state.errors.push({ entryId: e.id, ...problem });

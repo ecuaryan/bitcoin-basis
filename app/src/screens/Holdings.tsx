@@ -26,6 +26,7 @@ import { SyncIndicator } from '../ui/SyncIndicator.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { PriceChart } from '../ui/PriceChart.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
+import { PeriodChangeLine } from './PeriodChange.tsx';
 import { HeroSummary, heroFigures, RETIRE_BG, RetirementFigures, StackCard, TAXABLE_ID, WalletLinkCard, YearSheet } from './holdings-parts.tsx';
 import { useTitle } from '../ui/use-title.ts';
 
@@ -381,6 +382,7 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
         <span className="mt-1 text-[17px] font-semibold">
           <Amount sats={hero.sats} showUnit countUp valueCents={hero.worthCents} className="-my-2.5 inline-flex min-h-11 items-center" />
         </span>
+        <PeriodChangeLine worthNowCents={hero.worthCents} wide={false} className="mt-2" />
         <HeroSummary view={view} className="mt-2.5" />
       </section>
 
@@ -428,6 +430,7 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
             </span>
             <HeroSummary view={view} className="mb-1" />
           </div>
+          <PeriodChangeLine worthNowCents={hero.worthCents} wide className="mt-2" />
         </section>
       </header>
 

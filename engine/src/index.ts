@@ -12,6 +12,7 @@ export { replay, DEFAULT_SETTINGS, APPRAISAL_THRESHOLD_CENTS } from './replay.ts
 export { lowestCostFirst, lowestCostOrder, lowestTaxOrder, oldestFirst, oldestFirstOrder, picksAfterMove, picksFor, satsGivenBelowCost, splitCost, splitMovePicks, takeInOrder, termFor, validatePicks, type LowestTaxOptions } from './picks.ts';
 export { averageCostPerBtc, giftsOverExclusion, giftTotalsByRecipient, holdings, yearSummary, type Holdings, type RecipientTotal, type RetirementHolding, type RetirementSnapshotCheck, type WalletHolding, type YearSummary } from './reports.ts';
 export { allBitcoin, retirementPurchases, retirementWorth, taxableLots, valueOfPieces, worthOf, worthOfPieces, type AllBitcoin, type RetirementPurchaseView, type Worth, type WorthWithUnknown } from './retirement.ts';
+export { worthAsOf, type WorthAsOf } from './period.ts';
 export { canSellFrom, type SellRefusal } from './sell-guard.ts';
 export { originLotId, traceCoins, type GoneKind, type GonePiece, type TracedCoins } from './trace.ts';
 export {
