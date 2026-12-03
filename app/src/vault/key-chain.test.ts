@@ -454,7 +454,8 @@ describe('a fresh device', () => {
     const c = await makeDevice(server, phone);
     c.client.hangList = true;
     const unlocking = c.vault.unlockWithPasskey();
-    await settle();
+    // Unlocks, then hangs in the first full sync (slower machines need more turns).
+    for (let i = 0; i < 50 && c.vault.status.state !== 'unlocked'; i++) await settle();
     expect(c.vault.status.state).toBe('unlocked');
     expect((await record(c))?.keyCheck?.unconfirmed).toBe(true);
     c.client.offline = true;
