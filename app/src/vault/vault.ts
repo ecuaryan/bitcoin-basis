@@ -19,10 +19,10 @@
 import { isAborted, linkedController, raceAbort, settleWithin } from './abort.ts';
 import { ApiError, createApiClient, isUnreachable, type ApiClient, type ChallengeOptions, type DeliveryJSON, type LoginResult, type RequestOptions, type StepUp } from './api.ts';
 import { concatBytes, fromBase64Url, randomBytes, toBase64Url, wipe, type Bytes } from './bytes.ts';
-import { EncryptedLedgerStore, type SyncResult, type SyncStatus } from './encrypted-store.ts';
+import { EncryptedLedgerStore, type Readability, type SyncResult, type SyncStatus } from './encrypted-store.ts';
 import { defaultChannel, realScheduler, type BroadcastLike, type Scheduler } from './env.ts';
 import { VaultError } from './errors.ts';
-import { openIndexedDb, type VaultDb } from './idb.ts';
+import { openIndexedDb, type DbOp, type VaultDb } from './idb.ts';
 import { flushPendingSaves } from '../lib/pending-saves.ts';
 import {
   authVerifier,
@@ -35,6 +35,7 @@ import {
   generateCredentialKey,
   importDataKey,
   KeyError,
+  makeKeyCheck,
   newDataKeyBytes,
   openDelivery,
   openHistory,
@@ -46,12 +47,13 @@ import {
   unwrapDataKey,
   unwrapDataKeyBytes,
   verifyCredentialBinding,
+  verifyKeyCheck,
   wrapAad,
   wrapCredentialKey,
   wrapDataKey,
 } from './keys.ts';
 import { browserCredentials, createPasskey, detectPrfSupport, evaluatePrf, getAssertion, PasskeyError, type CredentialsLike, type PrfSupport, type PublicKeyCredentialRequestOptionsJSON } from './passkey.ts';
-import { RECORD_FORMAT, RECORD_KEY, parseRecord, type StoredCredential, type StoredDelivery, type StoredRecovery, type VaultRecord } from './record.ts';
+import { RECORD_FORMAT, RECORD_KEY, parseRecord, type StoredCredential, type StoredDelivery, type StoredKeyCheck, type StoredRecovery, type VaultRecord } from './record.ts';
 import { generateRecoveryCode, parseRecoveryCode } from './recovery-code.ts';
 
 export type VaultState = 'empty' | 'locked' | 'unlocked';
@@ -174,6 +176,22 @@ interface Session {
   recoveryToken: Bytes | null;
 }
 
+type CredentialKeys = NonNullable<Session['credential']>;
+
+/** What the device stored before a fresh unlock (so a refused one removes only what it added). */
+interface Snapshot {
+  readonly vault: unknown;
+  readonly blobs: ReadonlySet<string>;
+  readonly outbox: ReadonlySet<string>;
+}
+
+/**
+ * Where a newer epoch's intermediate histories may come from when checking the chain: the record and
+ * the server (`GET /api/history`, needs a passkey session), the record only (offline), or nowhere,
+ * because the newest key is already proven by the recovery code that unwrapped it.
+ */
+type ChainSource = 'server' | 'local' | 'code';
+
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
 const b64 = toBase64Url;
 const unb64 = fromBase64Url;
@@ -199,6 +217,8 @@ export class Vault {
   /** Until when unlocks skip the server (it just timed out). */
   private serverSlowUntil = 0;
   private refreshing: Promise<void> | null = null;
+  /** A fresh device's records did not open with the key it trusted (set by `confirmKeys`). */
+  private keysRefused = false;
   private readonly listeners = new Set<(s: VaultStatus) => void>();
   private lockReason: LockReason | null = null;
   private readonly channel: BroadcastLike | null;
@@ -260,6 +280,7 @@ export class Vault {
       onStatus: () => this.emit(),
       beforeSync: () => this.refresh(),
       beforeSeal: () => this.ensureNewestKey(),
+      afterFullCompare: (read) => this.confirmKeys(read),
     });
     for (const t of ACTIVITY_EVENTS) this.env?.document?.addEventListener(t, this.onActivity, { passive: true });
     this.env?.document?.addEventListener('visibilitychange', this.onVisibility);
@@ -386,6 +407,7 @@ export class Vault {
           ...emptyRecord(vaultId, this.origin, this.scheduler.now()),
           recovery: { version: 1, salt: b64(salt), wrappedDk: b64(recWrapped) },
           credentials: [made.stored],
+          keyCheck: { epoch: 1, check: b64(await makeKeyCheck(dk, vaultId, 1)) },
         });
         // A lock while setting up leaves the new vault locked (the code is still returned, once).
         if (gen === this.lockGen) {
@@ -484,35 +506,72 @@ export class Vault {
         if (this.record !== null && login.vaultId !== this.record.vaultId) throw new VaultError('vault-mismatch');
         const local = this.record?.credentials.find((c) => c.id === assertion.credentialId);
         const server = login.credential;
-        const stored: StoredCredential = {
+        const fromServer: StoredDelivery = { epoch: login.keys.delivery.epoch, ephemeralPublicKey: login.keys.delivery.ephemeralPublicKey, wrappedDk: login.keys.delivery.wrappedDk };
+        let delivery = newestDelivery(local?.delivery, login.keys.delivery);
+        let history = delivery === local?.delivery ? (this.record?.histories[String(delivery.epoch)] ?? null) : login.keys.history;
+        if (prfOutput === null) {
+          // Rare: the sign-in prompt gave no PRF output, so one more prompt (abortable, with a backstop).
+          step('passkey');
+          prfOutput = (await evaluatePrf(creds, [assertion.credentialId], online.options.rpId, prompt).catch(rethrowPasskey)).prfOutput;
+        }
+        step('opening');
+        const out = prfOutput;
+        prfOutput = null;
+        const cred: Omit<StoredCredential, 'delivery'> = {
           id: assertion.credentialId,
           prfSalt: local?.prfSalt ?? server.prfSalt,
           wrappedPrivateKey: local?.wrappedPrivateKey ?? server.wrappedPrivateKey,
           publicKey: local?.publicKey ?? server.publicKey,
-          delivery: newestDelivery(local?.delivery, login.keys.delivery),
         };
-        const history = stored.delivery === local?.delivery ? (this.record?.histories[String(stored.delivery.epoch)] ?? null) : login.keys.history;
-        if (prfOutput === null) {
-          // Rare: the sign-in prompt gave no PRF output, so one more prompt (abortable, with a backstop).
-          step('passkey');
-          prfOutput = (await evaluatePrf(creds, [stored.id], online.options.rpId, prompt).catch(rethrowPasskey)).prfOutput;
+        const credential = await this.credentialKeys(login.vaultId, { ...cred, delivery }, out);
+        const record = this.record;
+        const net = { signal, timeoutMs: this.unlockNetworkMs };
+        const open = async (d: StoredDelivery, h: string | null) => {
+          const session = await this.openDelivery(login.vaultId, credential, d, h);
+          // What this device already trusts: the record's key check, or, in a record from before key
+          // checks, its own copy of this passkey's delivery (trusted on first use).
+          let held: ReadonlyMap<number, CryptoKey> = new Map();
+          if (record !== null && record.keyCheck === null && local !== undefined && d !== local.delivery) {
+            held = (await this.openDelivery(login.vaultId, credential, local.delivery, record.histories[String(local.delivery.epoch)] ?? null)).keys;
+          }
+          const walked = await this.checkChain(login.vaultId, session.keys, session.epoch, held, record?.keyCheck ?? null, record?.histories ?? {}, 'server', net);
+          return { session, walked, anchored: held.size > 0 };
+        };
+        let opened: Awaited<ReturnType<typeof open>>;
+        try {
+          opened = await open(delivery, history);
+        } catch (e) {
+          // This device's own copy of the delivery may be the bad one (another passkey's deliveries are
+          // stored as the server gave them): try the server's, which a cleaned-up server has fixed.
+          const retry = e instanceof VaultError && (e.code === 'untrusted-key' || e.code === 'passkey-rejected') && local !== undefined && delivery === local.delivery && !sameDelivery(local.delivery, fromServer);
+          if (!retry) throw e;
+          delivery = fromServer;
+          history = login.keys.history;
+          opened = await open(delivery, history);
         }
-        step('opening');
-        const session = await this.openWithPasskey(login.vaultId, stored, prfOutput, history);
-        prfOutput = null;
+        const { session, walked } = opened;
+        const stored: StoredCredential = { ...cred, delivery };
+        // Nothing to compare with (a fresh device, a damaged check, or an older record unlocked with a
+        // passkey it doesn't hold): trust the newest key only until the records open with it.
+        const unconfirmed = record === null || record.keyCheckLost === true || (record.keyCheck === null && !opened.anchored && delivery !== local?.delivery);
+        const keyCheck = await advanceCheck(login.vaultId, session, record?.keyCheck ?? null, unconfirmed);
         this.assertLive(gen, signal);
-        const fresh = this.record === null;
-        const base = this.record ?? emptyRecord(login.vaultId, this.origin, this.scheduler.now());
-        const next = withEpoch(
-          { ...base, credentials: upsert(base.credentials, stored), histories: history === null ? base.histories : { ...base.histories, [String(stored.delivery.epoch)]: history } },
-          login.keys.epoch,
-          this.scheduler.now(),
-        );
-        if (fresh) await this.putRecord(next);
-        else await this.updateRecord((r) => withEpoch({ ...r, credentials: upsert(r.credentials, stored), histories: next.histories }, login.keys.epoch, this.scheduler.now()));
+        const fresh = record === null;
+        const histories = (h: Readonly<Record<string, string>>) => ({ ...h, ...walked, ...(history === null ? {} : { [String(delivery.epoch)]: history }) });
+        if (fresh) {
+          const prior = await this.snapshot();
+          const base = emptyRecord(login.vaultId, this.origin, this.scheduler.now());
+          await this.putRecord(withEpoch({ ...base, credentials: [stored], histories: histories({}), keyCheck }, login.keys.epoch, this.scheduler.now()));
+          this.assertLive(gen, signal);
+          await this.begin(session, signal);
+          this.keysRefused = false;
+          const sync = await this.store.sync();
+          if (this.keysRefused) await this.refuseFreshKeys(prior);
+          return { via: 'passkey', sync };
+        }
+        await this.updateRecord((r) => withEpoch(setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: histories(r.histories) }, keyCheck), login.keys.epoch, this.scheduler.now()));
         this.assertLive(gen, signal);
         await this.begin(session, signal);
-        if (fresh) return { via: 'passkey', sync: await this.store.sync() };
         void this.store.sync();
         return { via: 'passkey', sync: null };
       } finally {
@@ -531,6 +590,11 @@ export class Vault {
     }
     const history = record.histories[String(stored.delivery.epoch)] ?? null;
     const session = await this.openWithPasskey(record.vaultId, stored, prfOutput, history);
+    // The stored delivery must chain back to the key this device accepted (its key check).
+    await this.checkChain(record.vaultId, session.keys, session.epoch, new Map(), record.keyCheck, record.histories, 'local');
+    this.assertLive(gen, signal);
+    // A record from before key checks gets one from its own stored delivery; a damaged one, an unconfirmed one.
+    await this.keepCheck(record.vaultId, session, record.keyCheckLost === true);
     this.assertLive(gen, signal);
     await this.begin(session, signal);
     // Signs in (or shows "offline") when it can; never awaited here.
@@ -593,6 +657,7 @@ export class Vault {
           if (dk !== null) {
             token = await deriveRecoveryAuthToken(code.secret, salt);
             const keys = await this.epochKeys(this.record.vaultId, local.version, dk, this.record.histories[String(local.version)] ?? null);
+            await this.checkChain(this.record.vaultId, keys, local.version, new Map(), confirmedOnly(this.record.keyCheck), this.record.histories, 'code');
             if (params !== null) {
               step('signing-in');
               const ok = await this.api.recoveryLogin(b64(token), net).then(
@@ -608,7 +673,12 @@ export class Vault {
             }
             this.assertLive(gen, signal);
             if (this.record.recoveryChanged) await this.updateRecord((r) => ({ ...r, recoveryChanged: false }));
-            await this.begin({ vaultId: this.record.vaultId, via: 'recovery', epoch: local.version, keys, current: { kek, wrapped, aad }, history: historyBytes(this.record.histories[String(local.version)]), credential: null, recoveryToken: token }, signal);
+            const session: Session = { vaultId: this.record.vaultId, via: 'recovery', epoch: local.version, keys, current: { kek, wrapped, aad }, history: historyBytes(this.record.histories[String(local.version)]), credential: null, recoveryToken: token };
+            // The code proves this key: the check it leaves is a confirmed one.
+            const keyCheck = await codeCheck(session.vaultId, session, this.record.keyCheck);
+            await this.updateRecord((r) => setCheck(r, keyCheck));
+            this.assertLive(gen, signal);
+            await this.begin(session, signal);
             token = null; // owned by the session now
             void this.store.sync();
             return { via: 'recovery', sync: null };
@@ -632,11 +702,14 @@ export class Vault {
           throw new VaultError('wrong-recovery-code', undefined, { cause: e });
         });
         const keys = await this.epochKeys(params.vaultId, login.version, dk, login.history);
+        // The code proves the newest key; it must still be the chain this device already holds.
+        await this.checkChain(params.vaultId, keys, login.version, new Map(), confirmedOnly(this.record?.keyCheck ?? null), {}, 'code');
+        const keyCheck = await codeCheck(params.vaultId, { epoch: login.version, keys }, this.record?.keyCheck ?? null);
         this.assertLive(gen, signal);
         const recovery: StoredRecovery = { version: login.version, salt: params.salt, wrappedDk: login.wrappedDk };
         const histories = login.history === null ? {} : { [String(login.version)]: login.history };
-        if (this.record === null) await this.putRecord({ ...emptyRecord(params.vaultId, this.origin, this.scheduler.now(), login.version), recovery, histories });
-        else await this.updateRecord((r) => withEpoch({ ...r, recovery, recoveryChanged: false, histories: { ...r.histories, ...histories } }, login.version, this.scheduler.now()));
+        if (this.record === null) await this.putRecord({ ...emptyRecord(params.vaultId, this.origin, this.scheduler.now(), login.version), recovery, histories, keyCheck });
+        else await this.updateRecord((r) => withEpoch(setCheck({ ...r, recovery, recoveryChanged: false, histories: { ...r.histories, ...histories } }, keyCheck), login.version, this.scheduler.now()));
         this.assertLive(gen, signal);
         await this.begin({ vaultId: params.vaultId, via: 'recovery', epoch: login.version, keys, current: { kek, wrapped, aad }, history: historyBytes(login.history), credential: null, recoveryToken: token }, signal);
         token = null;
@@ -744,21 +817,23 @@ export class Vault {
       const out = prfOutput;
       prfOutput = null;
       const opened = await this.openWithPasskey(login.vaultId, stored, out, history);
-      // The key it opens must be this vault's key as this session already holds it.
-      const e = Math.min(opened.epoch, session.epoch);
-      const theirs = opened.keys.get(e);
-      const ours = session.keys.get(e);
-      if (theirs === undefined || ours === undefined || !(await sameDataKey(theirs, ours))) throw new VaultError('passkey-rejected', 'this passkey opens a different key than this session holds');
+      // The key it opens must be this vault's key as this session already holds it, or a newer one
+      // that chains back to it.
+      if (opened.epoch <= session.epoch) {
+        const theirs = opened.keys.get(opened.epoch);
+        const ours = session.keys.get(opened.epoch);
+        if (theirs === undefined || ours === undefined || !(await sameDataKey(theirs, ours))) throw new VaultError('passkey-rejected', 'this passkey opens a different key than this session holds');
+      }
+      const walked = await this.checkChain(login.vaultId, opened.keys, opened.epoch, session.keys, this.record?.keyCheck ?? null, this.record?.histories ?? {}, 'server');
       if (this.session !== session) throw new VaultError('locked', 'the vault was locked while adding the passkey');
       session.credential ??= opened.credential;
-      for (const [n, k] of opened.keys) if (!session.keys.has(n)) session.keys.set(n, k);
-      if (opened.epoch > session.epoch) {
-        session.epoch = opened.epoch;
-        session.current = opened.current;
-        session.history = opened.history;
-      }
+      const keyCheck = await this.adopt(session, opened);
       await this.updateRecord((r) =>
-        withEpoch({ ...r, credentials: upsert(r.credentials, stored), histories: history === null ? r.histories : { ...r.histories, [String(stored.delivery.epoch)]: history } }, login.keys.epoch, this.scheduler.now()),
+        withEpoch(
+          setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
+          login.keys.epoch,
+          this.scheduler.now(),
+        ),
       );
       this.store.setKeys(storeKeys(session));
       return { credentialId: a.credentialId, adopted: true };
@@ -778,6 +853,8 @@ export class Vault {
       const session = this.requireSession();
       this.requireCredentials();
       if (this.knownCredentials().length === 0) throw new VaultError('no-passkey', 'add a passkey on this device before making a new recovery code');
+      // A new device must first show that its key opens the records: a rotation re-seals every older key.
+      await this.requireConfirmedKeys();
       await this.flushLogout();
       // Rotation needs a passkey session; a recovery-code session can't rotate.
       if (this.serverSession !== 'passkey') await this.passkeyLogin();
@@ -837,8 +914,9 @@ export class Vault {
         if (res.version !== version) throw new VaultError('server', `server stored recovery version ${res.version}, expected ${version}`);
 
         const historyText = b64(history);
+        const keyCheck: StoredKeyCheck = { epoch: version, check: b64(await makeKeyCheck(newDk, session.vaultId, version)) };
         await this.updateRecord((r) => ({
-          ...withEpoch(r, version, this.scheduler.now()),
+          ...withEpoch(setCheck(r, keyCheck), version, this.scheduler.now()),
           recovery: { version, salt: b64(salt), wrappedDk: b64(wrapped) },
           recoveryChanged: false,
           histories: { ...r.histories, [String(version)]: historyText },
@@ -940,21 +1018,27 @@ export class Vault {
 
   /** Unwrap a passkey's ECDH key with its PRF output, open its newest delivery and that epoch's history. Wipes `prfOutput`. */
   private async openWithPasskey(vaultId: string, cred: StoredCredential, prfOutput: Bytes, history: string | null): Promise<Session> {
+    return this.openDelivery(vaultId, await this.credentialKeys(vaultId, cred, prfOutput), cred.delivery, history);
+  }
+
+  /** Unwrap a passkey's ECDH private key with its PRF output. Wipes `prfOutput`. */
+  private async credentialKeys(vaultId: string, cred: StoredCredential, prfOutput: Bytes): Promise<CredentialKeys> {
     let kek: CryptoKey;
     try {
       kek = await derivePasskeyKek(prfOutput, unb64(cred.prfSalt));
     } finally {
       wipe(prfOutput);
     }
-    const rejected = (e: unknown) => {
-      throw e instanceof KeyError ? new VaultError('passkey-rejected', 'this passkey does not open this vault', { cause: e }) : e;
-    };
-    const publicKey = unb64(cred.publicKey);
-    const privateKey = await unwrapCredentialKey(unb64(cred.wrappedPrivateKey), kek, credentialKeyAad(vaultId, cred.id)).catch(rejected);
-    const { epoch } = cred.delivery;
-    const delivery = { ephemeralPublicKey: unb64(cred.delivery.ephemeralPublicKey), wrappedDk: unb64(cred.delivery.wrappedDk) };
-    const opened = await openDelivery(privateKey, publicKey, delivery, vaultId, epoch, cred.id).catch(rejected);
-    const dk = await unwrapDataKey(delivery.wrappedDk, opened.kek, opened.aad).catch(rejected);
+    const privateKey = await unwrapCredentialKey(unb64(cred.wrappedPrivateKey), kek, credentialKeyAad(vaultId, cred.id)).catch(rejectedPasskey);
+    return { id: cred.id, privateKey, publicKey: unb64(cred.publicKey) };
+  }
+
+  /** Open one delivery to a passkey (with its ECDH private key) and that epoch's history. */
+  private async openDelivery(vaultId: string, credential: CredentialKeys, stored: StoredDelivery, history: string | null): Promise<Session> {
+    const { epoch } = stored;
+    const delivery = { ephemeralPublicKey: unb64(stored.ephemeralPublicKey), wrappedDk: unb64(stored.wrappedDk) };
+    const opened = await openDelivery(credential.privateKey, credential.publicKey, delivery, vaultId, epoch, credential.id).catch(rejectedPasskey);
+    const dk = await unwrapDataKey(delivery.wrappedDk, opened.kek, opened.aad).catch(rejectedPasskey);
     const keys = await this.epochKeys(vaultId, epoch, dk, history);
     return {
       vaultId,
@@ -963,9 +1047,141 @@ export class Vault {
       keys,
       current: { kek: opened.kek, wrapped: delivery.wrappedDk, aad: opened.aad },
       history: historyBytes(history),
-      credential: { id: cred.id, privateKey, publicKey },
+      credential,
       recoveryToken: null,
     };
+  }
+
+  /**
+   * Accept `keys` (DK_top and the older keys from its history) only if they chain back to what this
+   * device already trusts (docs/sync-protocol.md, "Accepting a newer epoch"):
+   *
+   * - `held`, the keys this session holds: the key `keys` offers for the newest held epoch (or for
+   *   `top`, if that is older) must be the very key held;
+   * - `check`, the record's key check: if its epoch is at or below `top`, the key offered for it must
+   *   pass the check.
+   *
+   * From the newest epoch proven that way, every later step is walked: for each epoch e up to `top`,
+   * the history of e (from the record, else the server) must open under the key offered for e and
+   * hold, in slot e−1, the key accepted for e−1. Nothing to compare with (a fresh device) is trusted
+   * as is; keys older than both (`top` below the check) are only read. Throws `untrusted-key`, and
+   * changes nothing, on any mismatch or gap. Returns the histories read on the way, to keep.
+   */
+  private async checkChain(
+    vaultId: string,
+    keys: ReadonlyMap<number, CryptoKey>,
+    top: number,
+    held: ReadonlyMap<number, CryptoKey>,
+    check: StoredKeyCheck | null,
+    histories: Readonly<Record<string, string>>,
+    source: ChainSource,
+    net: RequestOptions = {},
+  ): Promise<Record<string, string>> {
+    const refuse = (why: string) => new VaultError('untrusted-key', `the data key offered for epoch ${top} ${why}; this device kept its own keys`);
+    let from = 0;
+    const heldTop = Math.max(0, ...held.keys());
+    if (heldTop > 0) {
+      const at = Math.min(heldTop, top);
+      const mine = held.get(at);
+      const theirs = keys.get(at);
+      if (mine === undefined || theirs === undefined || !(await sameDataKey(mine, theirs))) throw refuse(`does not lead back to the key this device holds for epoch ${at}`);
+      from = at;
+    }
+    if (check !== null && check.epoch <= top) {
+      const theirs = keys.get(check.epoch);
+      if (theirs === undefined || !(await verifyKeyCheck(theirs, vaultId, check.epoch, unb64(check.check)))) throw refuse(`does not lead back to the key this device accepted for epoch ${check.epoch}`);
+      from = Math.max(from, check.epoch);
+    }
+    const walked: Record<string, string> = {};
+    // The recovery code itself proves its key; the history of `top` came with that key.
+    if (from === 0 || source === 'code') return walked;
+    for (let e = from + 1; e < top; e++) {
+      const dk = keys.get(e);
+      const below = keys.get(e - 1);
+      if (dk === undefined || below === undefined) throw refuse(`skips epoch ${e}`);
+      let text = histories[String(e)] ?? null;
+      if (text === null && source === 'server') {
+        text = await this.api.history(e, net).catch((err: unknown) => {
+          throw mapApi(err);
+        });
+      }
+      if (text === null) throw refuse(`can't be checked: the history of epoch ${e} is missing`);
+      const older = await openHistory(unb64(text), dk, vaultId, e).catch(() => null);
+      const slot = older?.get(e - 1);
+      if (slot === undefined || !(await sameDataKey(slot, below))) throw refuse(`does not chain back through epoch ${e}`);
+      walked[String(e)] = text;
+    }
+    return walked;
+  }
+
+  /** Bring the record's key check up to the session's epoch (made now if the record has none). */
+  private async keepCheck(vaultId: string, session: Pick<Session, 'epoch' | 'keys'>, unconfirmed: boolean): Promise<void> {
+    const old = this.record?.keyCheck ?? null;
+    if (old !== null && old.epoch >= session.epoch) return;
+    const next = await advanceCheck(vaultId, session, old, unconfirmed);
+    await this.updateRecord((r) => setCheck(r, next));
+  }
+
+  /**
+   * Take newer keys (already checked with `checkChain`) into the session. A key the session already
+   * holds is never replaced. Returns the key check for the record.
+   */
+  private async adopt(session: Session, opened: Session): Promise<StoredKeyCheck | null> {
+    for (const [e, k] of opened.keys) if (!session.keys.has(e)) session.keys.set(e, k);
+    if (opened.epoch > session.epoch) {
+      session.epoch = opened.epoch;
+      session.current = opened.current;
+      session.history = opened.history;
+    }
+    return advanceCheck(session.vaultId, session, this.record?.keyCheck ?? null, this.record?.keyCheckLost === true);
+  }
+
+  /**
+   * After every full compare: a fresh device trusted the server's newest key with nothing to compare
+   * it with, so its records must open with it. Confirmed when no blob counted fails to open, or fewer
+   * than one in ten do; otherwise refused (`untrusted-key`), and the device saves nothing.
+   */
+  private async confirmKeys(read: Readability): Promise<void> {
+    if (this.record?.keyCheck?.unconfirmed !== true) return;
+    if (!keysReadable(read)) {
+      this.keysRefused = true;
+      throw new VaultError('untrusted-key', `${read.unreadable} of ${read.readable + read.unreadable} records on the server do not open with the key this device was given`);
+    }
+    this.keysRefused = false;
+    await this.updateRecord((r) => (r.keyCheck?.unconfirmed === true ? { ...r, keyCheck: { epoch: r.keyCheck.epoch, check: r.keyCheck.check } } : r));
+  }
+
+  /** What the device stores before a fresh unlock writes anything (an older record that didn't parse may have left some). */
+  private async snapshot(): Promise<Snapshot> {
+    const [vault, blobs, outbox] = await Promise.all([this.db.get('vault', RECORD_KEY), this.db.keys('blobs'), this.db.keys('outbox')]);
+    return { vault, blobs: new Set(blobs), outbox: new Set(outbox) };
+  }
+
+  /** A fresh device's records don't open with the key it was given: remove what this unlock stored, say so. */
+  private async refuseFreshKeys(prior: Snapshot): Promise<never> {
+    this.lock();
+    this.lockGen++;
+    const [blobs, outbox] = await Promise.all([this.db.keys('blobs'), this.db.keys('outbox')]);
+    await this.db.write([
+      prior.vault === undefined ? { type: 'delete', store: 'vault', key: RECORD_KEY } : { type: 'put', store: 'vault', key: RECORD_KEY, value: prior.vault },
+      ...blobs.filter((k) => !prior.blobs.has(k)).map((key): DbOp => ({ type: 'delete', store: 'blobs', key })),
+      ...outbox.filter((k) => !prior.outbox.has(k)).map((key): DbOp => ({ type: 'delete', store: 'outbox', key })),
+    ]);
+    this.record = parseRecord(prior.vault);
+    this.lockReason = null;
+    this.emit();
+    throw new VaultError('untrusted-key', 'the records on the server do not open with the key this device was given; nothing was kept on this device');
+  }
+
+  /** While a fresh device's key is unconfirmed, nothing is sealed under it: confirm it now (one sync), or refuse. */
+  private async requireConfirmedKeys(): Promise<void> {
+    if (this.record?.keyCheck?.unconfirmed !== true) return;
+    if (this.isOnline() && !this.keysRefused) await this.store.sync();
+    if (this.record?.keyCheck?.unconfirmed !== true) return;
+    throw new VaultError(
+      this.keysRefused ? 'untrusted-key' : this.isOnline() ? 'needs-session' : 'offline',
+      'this new device saves nothing until it has read its records from the server with the key it was given',
+    );
   }
 
   /** DK_epoch plus the older keys from its history. */
@@ -1001,46 +1217,72 @@ export class Vault {
     const params = await this.api.recoveryParams();
     if (this.session !== session) return;
     if (params.vaultId !== session.vaultId) throw new VaultError('vault-mismatch');
-    const rec = this.record?.recovery ?? null;
-    if (rec !== null && params.version > rec.version) await this.dropRecovery(params.version);
-    else if ((this.record?.epoch ?? 0) < params.version) await this.updateRecord((r) => withEpoch(r, params.version, this.scheduler.now()));
-    if (params.version <= session.epoch || session.credential === null || this.serverSession === 'recovery') return;
+    // A newer version is only the server's word. A session that can fetch and check the newer key
+    // learns of it (raising the epoch, dropping an outdated recovery wrapping) only once that key has
+    // passed the chain check; a refused epoch (a key that doesn't chain back, or none at all for this
+    // passkey) leaves nothing behind. A session that can't check (unlocked with the recovery code, no
+    // passkey) learns of it at once, as before: it can't write anyway. An epoch once noted is never
+    // lowered (a server that drops back may have had a genuine newer epoch deleted); while the session
+    // lacks its key the device is read-only and tries the newer key again on every sync.
+    const learn = () => this.learnVersion(params.version);
+    if (params.version <= session.epoch || session.credential === null || this.serverSession === 'recovery') return learn();
+    try {
+      await this.takeNewerKey(session, session.credential);
+    } catch (e) {
+      // Refused: nothing learned. Any other failure (the network): the newer epoch is noted, for
+      // good, so nothing is sealed under the old key meanwhile.
+      if (!(e instanceof VaultError && e.code === 'untrusted-key')) await learn();
+      throw e;
+    }
+    if (this.session === session) await learn();
+  }
 
-    const cred = session.credential;
+  /** Note a newer recovery version: drop an outdated local wrapping (with the notice), raise the known epoch. */
+  private async learnVersion(version: number): Promise<void> {
+    const rec = this.record?.recovery ?? null;
+    if (rec !== null && version > rec.version) await this.dropRecovery(version);
+    else if ((this.record?.epoch ?? 0) < version) await this.updateRecord((r) => withEpoch(r, version, this.scheduler.now()));
+  }
+
+  /** Fetch this passkey's newer delivery and take it if it chains back to the keys held. */
+  private async takeNewerKey(session: Session, cred: CredentialKeys): Promise<void> {
     const k = await this.api.keys(cred.id);
-    if (this.session !== session || k.delivery === null || k.delivery.epoch <= session.epoch) return;
-    const d = { ephemeralPublicKey: unb64(k.delivery.ephemeralPublicKey), wrappedDk: unb64(k.delivery.wrappedDk) };
-    const opened = await openDelivery(cred.privateKey, cred.publicKey, d, session.vaultId, k.delivery.epoch, cred.id);
-    const dk = await unwrapDataKey(d.wrappedDk, opened.kek, opened.aad);
-    const keys = await this.epochKeys(session.vaultId, k.delivery.epoch, dk, k.history);
-    // Other passkeys on this device: keep their newest deliveries, so they too unlock offline.
+    if (this.session !== session) return;
+    // A genuine rotation writes every passkey's delivery before the version that makes it current, so
+    // a newer version with no newer key for this passkey is refused like a key that doesn't chain.
+    if (k.delivery === null || k.delivery.epoch <= session.epoch) throw new VaultError('untrusted-key', 'the server names a newer epoch but has no newer data key for this passkey; this device kept its own keys');
+    const fresh = { ...k.delivery };
+    // A delivery or history that doesn't open is refused the same way (nothing learned).
+    const opened = await this.openDelivery(session.vaultId, cred, fresh, k.history).catch((e: unknown) => {
+      throw new VaultError('untrusted-key', 'the newer data key or its history does not open with this passkey', { cause: e });
+    });
+    // Only a key that chains back, epoch by epoch, to the keys this session holds.
+    const walked = await this.checkChain(session.vaultId, opened.keys, fresh.epoch, session.keys, this.record?.keyCheck ?? null, this.record?.histories ?? {}, 'server');
+    // Other passkeys on this device: keep their newest deliveries (up to the accepted epoch), so they too unlock offline.
     const others: Record<string, DeliveryJSON> = {};
     for (const c of this.record?.credentials ?? []) {
       if (c.id === cred.id) continue;
       const o = await this.api.keys(c.id).catch(() => null);
-      if (o?.delivery) others[c.id] = o.delivery;
+      if (o?.delivery && o.delivery.epoch <= fresh.epoch) others[c.id] = o.delivery;
     }
     if (this.session !== session) return;
-    const fresh = { ...k.delivery };
+    const keyCheck = await advanceCheck(session.vaultId, opened, this.record?.keyCheck ?? null, this.record?.keyCheckLost === true);
     await this.updateRecord((r) =>
       withEpoch(
-        {
+        setCheck({
           ...r,
-          histories: k.history === null ? r.histories : { ...r.histories, [String(fresh.epoch)]: k.history },
+          histories: { ...r.histories, ...walked, ...(k.history === null ? {} : { [String(fresh.epoch)]: k.history }) },
           credentials: r.credentials.map((c) => {
             const nd = c.id === cred.id ? fresh : others[c.id];
             return nd === undefined || nd.epoch <= c.delivery.epoch ? c : { ...c, delivery: nd };
           }),
-        },
+        }, keyCheck),
         k.epoch,
         this.scheduler.now(),
       ),
     );
     if (this.session !== session) return;
-    for (const [e, key] of keys) session.keys.set(e, key);
-    session.epoch = fresh.epoch;
-    session.current = { kek: opened.kek, wrapped: d.wrappedDk, aad: opened.aad };
-    session.history = historyBytes(k.history);
+    await this.adopt(session, opened);
     this.store.setKeys(storeKeys(session));
   }
 
@@ -1079,14 +1321,18 @@ export class Vault {
         const opened = await this.openWithPasskey(login.vaultId, stored, prfOutput, history).catch(() => null);
         prfOutput = null;
         if (opened !== null && this.session === session) {
+          // Its key must chain back to the keys this session holds; a mismatch is refused, not skipped.
+          const walked = await this.checkChain(login.vaultId, opened.keys, opened.epoch, session.keys, this.record.keyCheck, this.record.histories, 'server');
+          if (this.session !== session) return;
           session.credential = opened.credential;
-          for (const [e, k] of opened.keys) if (!session.keys.has(e)) session.keys.set(e, k);
-          if (opened.epoch > session.epoch) {
-            session.epoch = opened.epoch;
-            session.current = opened.current;
-            session.history = opened.history;
-          }
-          await this.updateRecord((r) => withEpoch({ ...r, credentials: upsert(r.credentials, stored), histories: history === null ? r.histories : { ...r.histories, [String(stored.delivery.epoch)]: history } }, login.keys.epoch, this.scheduler.now()));
+          const keyCheck = await this.adopt(session, opened);
+          await this.updateRecord((r) =>
+            withEpoch(
+              setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
+              login.keys.epoch,
+              this.scheduler.now(),
+            ),
+          );
           this.store.setKeys(storeKeys(session));
         }
       }
@@ -1190,9 +1436,15 @@ export class Vault {
    * be one a leaked old code opens). Fetch the newer key first, or refuse the write.
    */
   private async ensureNewestKey(): Promise<void> {
+    await this.requireConfirmedKeys();
     const session = this.session;
     if (session === null || session.epoch >= (this.record?.epoch ?? 0)) return;
-    if (this.isOnline()) await this.refresh().catch(() => undefined);
+    if (this.isOnline()) {
+      await this.refresh().catch((e: unknown) => {
+        // A planted newer key is refused, and says so; other failures fall through to "sign in".
+        if (e instanceof VaultError && e.code === 'untrusted-key') throw e;
+      });
+    }
     if (this.session !== session || session.epoch >= (this.record?.epoch ?? 0)) return;
     throw new VaultError(
       session.credential !== null || this.knownCredentials().length > 0 ? 'needs-session' : 'recovery-code-changed',
@@ -1411,7 +1663,7 @@ async function makeCredentialKeys(vaultId: string, credentialId: string, kek: Cr
 
 /** @internal Exported for tests. */
 export function emptyRecord(vaultId: string, origin: string, now: number, epoch = 1): VaultRecord {
-  return { format: RECORD_FORMAT, vaultId, recovery: null, credentials: [], epoch, histories: {}, learned: { [String(epoch)]: now }, recoveryChanged: false, logoutPending: false, cursor: null, origin };
+  return { format: RECORD_FORMAT, vaultId, recovery: null, credentials: [], epoch, keyCheck: null, histories: {}, learned: { [String(epoch)]: now }, recoveryChanged: false, logoutPending: false, cursor: null, origin };
 }
 
 /**
@@ -1429,6 +1681,66 @@ export function withEpoch(r: VaultRecord, epoch: number, now: number): VaultReco
   const out = { ...r, epoch: e, learned };
   if (r.recovery !== null && r.recovery.version < e) return { ...out, recovery: null, recoveryChanged: true };
   return out;
+}
+
+/**
+ * The key check after accepting keys up to `session.epoch`: moved up to that epoch, never down. A
+ * check made on a fresh device (nothing to compare with) is `unconfirmed` until its records open.
+ */
+async function advanceCheck(vaultId: string, session: Pick<Session, 'epoch' | 'keys'>, old: StoredKeyCheck | null, unconfirmed: boolean): Promise<StoredKeyCheck | null> {
+  if (old !== null && old.epoch >= session.epoch) return old;
+  const dk = session.keys.get(session.epoch);
+  if (dk === undefined) return old;
+  const check = b64(await makeKeyCheck(dk, vaultId, session.epoch));
+  return unconfirmed || old?.unconfirmed === true ? { epoch: session.epoch, check, unconfirmed: true } : { epoch: session.epoch, check };
+}
+
+/** Of two key checks: a confirmed one over an unconfirmed one, else the newer epoch (the record may have moved on meanwhile). */
+function pickCheck(a: StoredKeyCheck | null, b: StoredKeyCheck | null): StoredKeyCheck | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  if ((a.unconfirmed === true) !== (b.unconfirmed === true)) return a.unconfirmed === true ? b : a;
+  return b.epoch > a.epoch ? b : a;
+}
+
+/** The record with `next` as its key check (see `pickCheck`); a check written replaces a damaged one. */
+function setCheck(r: VaultRecord, next: StoredKeyCheck | null): VaultRecord {
+  const keyCheck = pickCheck(r.keyCheck, next);
+  if (keyCheck === null) return r;
+  const out: { -readonly [K in keyof VaultRecord]: VaultRecord[K] } = { ...r, keyCheck };
+  delete out.keyCheckLost;
+  return out;
+}
+
+/** An unconfirmed check proves nothing to compare a recovery-code key with. */
+function confirmedOnly(check: StoredKeyCheck | null): StoredKeyCheck | null {
+  return check?.unconfirmed === true ? null : check;
+}
+
+/**
+ * The check after a recovery-code unlock: the code proves its key, so the result is confirmed. A
+ * confirmed check for a newer epoch is kept; anything else is replaced by one for `session.epoch`.
+ */
+async function codeCheck(vaultId: string, session: Pick<Session, 'epoch' | 'keys'>, old: StoredKeyCheck | null): Promise<StoredKeyCheck | null> {
+  if (old !== null && old.unconfirmed !== true && old.epoch >= session.epoch) return old;
+  const dk = session.keys.get(session.epoch);
+  return dk === undefined ? old : { epoch: session.epoch, check: b64(await makeKeyCheck(dk, vaultId, session.epoch)) };
+}
+
+function sameDelivery(a: StoredDelivery, b: StoredDelivery): boolean {
+  return a.epoch === b.epoch && a.ephemeralPublicKey === b.ephemeralPublicKey && a.wrappedDk === b.wrappedDk;
+}
+
+/**
+ * The fresh-device rule (docs/sync-protocol.md): of the blobs a full compare counted, none fails to
+ * open, or fewer than one in ten do. @internal Exported for tests.
+ */
+export function keysReadable({ readable, unreadable }: Readability): boolean {
+  return unreadable === 0 || unreadable * 10 < readable + unreadable;
+}
+
+function rejectedPasskey(e: unknown): never {
+  throw e instanceof KeyError ? new VaultError('passkey-rejected', 'this passkey does not open this vault', { cause: e }) : e;
 }
 
 function upsert(list: readonly StoredCredential[], cred: StoredCredential): StoredCredential[] {

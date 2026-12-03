@@ -310,6 +310,12 @@ export class FakeServer {
         const delivery = this.newestDelivery(url.searchParams.get('credential') ?? '');
         return { status: 200, json: { epoch: this.epoch(), delivery, history: delivery === null ? null : (this.histories.get(delivery.epoch) ?? null) } };
       }
+      case 'GET /api/history': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const e = Number(url.searchParams.get('epoch'));
+        if (!Number.isSafeInteger(e) || e < 1) return { status: 400 };
+        return { status: 200, json: { epoch: e, history: e > 1 && e <= this.epoch() ? (this.histories.get(e) ?? null) : null } };
+      }
       case 'GET /api/recovery/params': {
         const v = this.epoch();
         if (this.claimed === null || v === 0) return { status: 404 };

@@ -115,6 +115,7 @@ It does not undo the past:
 - An offline device that still holds the old wrapping accepts the old code until it next reaches the server. The same holds when the server does not answer an unlock within 8 seconds: the device opens its local copy without checking the recovery version (as in airplane mode), and for the next 60 seconds unlocks skip the server altogether.
 - Rotation does not remove passkeys (nothing is ever deleted). A passkey added while the leaked code was current gets the new key too. Letting you choose which passkeys receive it is planned.
 - Someone holding an old key and direct write access to storage can plant a blob under the old key. Devices refuse it when it is stamped more than ten minutes after they first heard of the newer epoch. A writer who back-dates it is not caught.
+- Someone with direct write access to storage can plant a newer epoch under a key of their own. Devices accept a newer key only if it chains back, epoch by epoch, to the key they already hold, so this fails unless the planter holds a device's newest key (for example, the old code before any newer rotation happened). A new device has nothing to compare with: it saves nothing until its records open with the key it got, and stops if they don't.
 
 So if a recovery code leaks, rotate, and treat what was written before as exposed to whoever also gets a server or backup copy. Full list: [docs/sync-protocol.md](docs/sync-protocol.md).
 

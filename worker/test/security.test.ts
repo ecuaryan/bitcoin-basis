@@ -245,6 +245,7 @@ describe('revoked and outdated sessions die on every route', () => {
       await t.post('/api/stepup/options', { purpose: 'rotate' }),
       await t.get('/api/credentials'),
       await t.get(`/api/keys?credential=${auth.id}`),
+      await t.get('/api/history?epoch=1'),
       await t.post('/api/recovery/rotate', { ...fakeRotation(2, [auth.id]).body, stepUp }),
       await t.get('/api/blobs'),
       await t.post('/api/blobs', fakeBlob()),
@@ -260,6 +261,7 @@ describe('revoked and outdated sessions die on every route', () => {
       await rec.post('/api/stepup/options', { purpose: 'register' }),
       await rec.get('/api/credentials'),
       await rec.get(`/api/keys?credential=${auth.id}`),
+      await rec.get('/api/history?epoch=1'),
       await rec.post('/api/recovery/rotate', { ...fakeRotation(2, [auth.id]).body, stepUp: { authToken: vault.authToken } }),
     ]) expect(r.status).toBe(401);
     // Owner rotates.

@@ -22,7 +22,7 @@ describe('passkey failures say why', () => {
     expect(noPrf).toContain('iCloud Keychain (Apple)');
   });
 
-  test.each(['synced-passkey-no-prf', 'no-passkey', 'passkey-rejected', 'prf-unavailable', 'passkeys-unsupported', 'passkey-timeout', 'recovery-code-changed'] satisfies VaultErrorCode[])(
+  test.each(['synced-passkey-no-prf', 'no-passkey', 'passkey-rejected', 'prf-unavailable', 'passkeys-unsupported', 'passkey-timeout', 'recovery-code-changed', 'untrusted-key'] satisfies VaultErrorCode[])(
     'vault code %s is not the server catch-all',
     (code) => {
       expect(explainError(new VaultError(code))).not.toBe(SERVER_DEFAULT);

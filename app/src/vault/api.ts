@@ -169,6 +169,8 @@ export interface ApiClient {
   credentials(): Promise<ServerCredential[]>;
   /** The current epoch and a credential's newest delivery (passkey session). */
   keys(credentialId: string): Promise<EpochKeys>;
+  /** Epoch `epoch`'s history (older keys sealed under DK_epoch), `null` if there is none (passkey session). */
+  history(epoch: number, opts?: RequestOptions): Promise<string | null>;
   uploadBlob(blob: Bytes): Promise<{ key: string }>;
   /** `after` is a key or any `e/<13 digits>` prefix; `null` lists from the start. */
   listBlobs(after: string | null, limit?: number): Promise<BlobPage>;
@@ -289,6 +291,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async keys(credentialId) {
       return epochKeys(await request('GET', `/api/keys?${new URLSearchParams({ credential: credentialId }).toString()}`));
+    },
+    async history(epoch, opts) {
+      const r = obj(await request('GET', `/api/history?${new URLSearchParams({ epoch: String(epoch) }).toString()}`, undefined, undefined, opts));
+      return optStr(r.history);
     },
     async uploadBlob(blob) {
       const r = obj(await request('POST', '/api/blobs', undefined, blob));

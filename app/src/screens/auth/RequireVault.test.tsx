@@ -8,6 +8,7 @@ import { makeDevice, settle } from '../../vault/test/harness.ts';
 import { SETUP_CODE, deviceWithVault, renderWithVault, restoredLockedDevice } from '../../test/vault-fixture.tsx';
 import { click, type Rendered } from '../../test/render.tsx';
 import { PasskeyError } from '../../vault/passkey.ts';
+import { VaultError } from '../../vault/errors.ts';
 import { currentPlatform } from '../../data/platform.ts';
 import { RequireVault } from './RequireVault.tsx';
 import { SLOW_AFTER_MS, Unlock, resetAutoPrompt, shouldAutoPrompt } from './Unlock.tsx';
@@ -288,6 +289,26 @@ describe('Unlock', () => {
     expect(shouldAutoPrompt({ ...o, lockReason: 'hidden' })).toBe(false);
     expect(shouldAutoPrompt({ ...o, used: true })).toBe(false);
     expect(shouldAutoPrompt({ ...o, passkeyOk: false })).toBe(false);
+  });
+
+  it('refused as untrusted-key: says what happened, and offers to forget this device behind one confirmation', async () => {
+    const { device } = await deviceWithVault('locked');
+    device.vault.unlockWithPasskey = () => Promise.reject(new VaultError('untrusted-key'));
+    app = await renderWithVault(<Unlock platform="android" />, device);
+    const find = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement;
+    expect(find('Forget this device…')).toBeUndefined();
+    await click(find('Unlock'));
+    await act(settle);
+    expect(app.container.textContent).toContain('does not match the one this device trusts');
+    await click(find('Forget this device…'));
+    expect(app.container.textContent).toContain("Changes on this device that haven't synced yet will be lost");
+    expect(app.container.textContent).toContain('Clean up your server first');
+    await click(find('Keep it'));
+    expect(device.vault.status.state).toBe('locked');
+    await click(find('Forget this device…'));
+    await click(find('Forget this device'));
+    await act(settle);
+    expect(device.vault.status.state).toBe('empty');
   });
 
   it('currentPlatform reads this browser', () => {

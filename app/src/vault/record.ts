@@ -1,7 +1,10 @@
 /** The `vault` record kept in IndexedDB: public metadata and wrapped keys only. Binary fields are base64url. */
 
 export const RECORD_KEY = 'vault';
-/** Bumped when the record's shape changes; an older record is treated as no vault on this device. */
+/**
+ * Bumped when the record's shape changes; an older record is treated as no vault on this device (and
+ * its outbox is lost). New fields are therefore added as optional instead, as `keyCheck` was.
+ */
 export const RECORD_FORMAT = 2;
 
 /** A data key delivered to a passkey for one epoch (ephemeral ECDH public key + wrapped DK). */
@@ -29,6 +32,23 @@ export interface StoredRecovery {
   readonly wrappedDk: string;
 }
 
+/**
+ * A check of the data key of the newest epoch this device accepted (`keys.ts` `makeKeyCheck`): an
+ * AES-GCM tag under that key, so a key offered later for that epoch can be compared with it. Every
+ * path that adopts keys must chain back to it. Optional: records written before it existed have none,
+ * and get one from the keys the device holds the next time it unlocks.
+ */
+export interface StoredKeyCheck {
+  readonly epoch: number;
+  /** `iv (12) || tag (16)`, base64url. */
+  readonly check: string;
+  /**
+   * Set on a fresh device that trusted the server's newest key with nothing to compare it with. Until
+   * a full sync shows the server's records open with the keys it got, it saves nothing.
+   */
+  readonly unconfirmed?: true;
+}
+
 export interface VaultRecord {
   readonly format: typeof RECORD_FORMAT;
   readonly vaultId: string;
@@ -38,6 +58,13 @@ export interface VaultRecord {
   readonly credentials: readonly StoredCredential[];
   /** The newest data-key epoch this device has heard of. */
   readonly epoch: number;
+  /** The key check of the newest epoch whose key this device accepted (`null`: none yet). */
+  readonly keyCheck: StoredKeyCheck | null;
+  /**
+   * The stored key check was damaged (not a valid check), so it was dropped: the next key this device
+   * takes is `unconfirmed` (as on a fresh device) unless the recovery code proves it.
+   */
+  readonly keyCheckLost?: true;
   /** Epoch → that epoch's history (older data keys sealed under its key), as on the server. */
   readonly histories: Readonly<Record<string, string>>;
   /**
@@ -64,6 +91,17 @@ function parseDelivery(v: unknown): StoredDelivery | null {
   return o && pos(o.epoch) && str(o.ephemeralPublicKey) && str(o.wrappedDk) ? { epoch: o.epoch, ephemeralPublicKey: o.ephemeralPublicKey, wrappedDk: o.wrappedDk } : null;
 }
 
+/** `iv (12) || tag (16)` in unpadded base64url: exactly 38 characters. */
+const KEY_CHECK = /^[A-Za-z0-9_-]{37}[AQgw]$/;
+
+/** `undefined`: no check stored (an older record); `null`: one was stored but is damaged. */
+function parseKeyCheck(v: unknown): StoredKeyCheck | null | undefined {
+  if (v === undefined || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  if (typeof o !== 'object' || !pos(o.epoch) || !str(o.check) || !KEY_CHECK.test(o.check)) return null;
+  return o.unconfirmed === true ? { epoch: o.epoch, check: o.check, unconfirmed: true } : { epoch: o.epoch, check: o.check };
+}
+
 /** Validate a stored record (it may come from an older build or be damaged). */
 export function parseRecord(v: unknown): VaultRecord | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -82,6 +120,8 @@ export function parseRecord(v: unknown): VaultRecord | null {
   if (typeof r.learned === 'object' && r.learned !== null) {
     for (const [k, t] of Object.entries(r.learned as Record<string, unknown>)) if (/^[1-9]\d*$/.test(k) && typeof t === 'number' && Number.isFinite(t)) learned[k] = t;
   }
+  const keyCheck = parseKeyCheck(r.keyCheck);
+  const keyCheckLost = keyCheck === null || (keyCheck === undefined && r.keyCheckLost === true);
   const histories: Record<string, string> = {};
   if (typeof r.histories === 'object' && r.histories !== null) {
     for (const [k, h] of Object.entries(r.histories as Record<string, unknown>)) if (/^[1-9]\d*$/.test(k) && str(h)) histories[k] = h;
@@ -92,6 +132,8 @@ export function parseRecord(v: unknown): VaultRecord | null {
     recovery,
     credentials,
     epoch: r.epoch,
+    keyCheck: keyCheck ?? null,
+    ...(keyCheckLost ? { keyCheckLost: true as const } : {}),
     histories,
     learned,
     recoveryChanged: r.recoveryChanged === true,

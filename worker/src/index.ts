@@ -194,6 +194,19 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     return json({ epoch, delivery, history: found ? await history(c.env.DATA, found.epoch) : null });
   },
 
+  // Any epoch's history (read only), so a device several rotations behind can check every step of
+  // the chain from the newest key it holds to the newest epoch (docs/sync-protocol.md).
+  'GET /api/history': async (c) => {
+    await requireSession(c.req, c.env, 'passkey');
+    const text = c.url.searchParams.get('epoch') ?? '';
+    // Epochs are stored as 6 digits.
+    if (!/^[1-9]\d{0,5}$/.test(text)) fail(400);
+    const epoch = Number(text);
+    // Not past the current epoch: a rotation that is still being written is not one yet.
+    const current = await currentEpoch(c.env.DATA);
+    return json({ epoch, history: epoch <= current ? await history(c.env.DATA, epoch) : null });
+  },
+
   'GET /api/recovery/params': async ({ env }) => {
     const meta = (await getJson<Claimed>(env.DATA, 'meta/claimed')) ?? fail(404);
     const current = (await currentRecovery(env.DATA)) ?? fail(404);

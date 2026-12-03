@@ -27,6 +27,7 @@ export const WRAP_AAD_PREFIX = 'bitcoin-basis/wrap/v2';
 export const CREDKEY_AAD_PREFIX = 'bitcoin-basis/credkey/v2';
 export const HISTORY_AAD_PREFIX = 'bitcoin-basis/history/v2';
 export const BINDING_AAD_PREFIX = 'bitcoin-basis/credbind/v2';
+export const KEYCHECK_AAD_PREFIX = 'bitcoin-basis/keycheck/device/v1';
 
 export const DK_BYTES = 32;
 export const SALT_BYTES = 32;
@@ -266,6 +267,34 @@ export async function verifyCredentialBinding(dk: CryptoKey, vaultId: string, cr
   if (binding.length !== BINDING_BYTES || publicKey.length !== EC_PUBLIC_KEY_BYTES) return false;
   try {
     await crypto.subtle.decrypt({ name: 'AES-GCM', iv: binding.slice(0, IV_BYTES), additionalData: bindingAad(vaultId, credentialId, epoch, publicKey) }, dk, binding.slice(IV_BYTES));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// --- Device key check ----------------------------------------------------------------------------
+
+function keyCheckAad(vaultId: string, epoch: number): Bytes {
+  assertField(vaultId, 'vault id');
+  return utf8(`${KEYCHECK_AAD_PREFIX}|${vaultId}|${epochText(epoch)}`);
+}
+
+/**
+ * `iv || tag`: an AES-GCM tag over an empty message under DK_epoch, AAD
+ * `bitcoin-basis/keycheck/device/v1|<vaultId>|<epoch>`. Kept in the device record, so the device can
+ * later tell whether a key offered for that epoch is the one it accepted. Like a credential binding,
+ * it reveals nothing about the key.
+ */
+export async function makeKeyCheck(dk: CryptoKey, vaultId: string, epoch: number, iv: Bytes = randomBytes(IV_BYTES)): Promise<Bytes> {
+  const tag = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: keyCheckAad(vaultId, epoch) }, dk, new Uint8Array(0));
+  return concatBytes(iv, new Uint8Array(tag));
+}
+
+export async function verifyKeyCheck(dk: CryptoKey, vaultId: string, epoch: number, check: Bytes): Promise<boolean> {
+  if (check.length !== BINDING_BYTES) return false;
+  try {
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv: check.slice(0, IV_BYTES), additionalData: keyCheckAad(vaultId, epoch) }, dk, check.slice(IV_BYTES));
     return true;
   } catch {
     return false;

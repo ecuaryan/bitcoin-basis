@@ -75,6 +75,18 @@ export interface EncryptedStoreDeps {
    * knows. The vault fetches the newer key (calling `setKeys`) or throws.
    */
   readonly beforeSeal?: () => Promise<void>;
+  /**
+   * Runs after every full compare with how many of the server's blobs open with the keys held
+   * (only well-formed blobs of an epoch the device holds a key for, and not refused as stale). The
+   * vault uses it to confirm the key a fresh device trusted; a throw ends the sync with an error.
+   */
+  readonly afterFullCompare?: (read: Readability) => Promise<void>;
+}
+
+/** Of the blobs one full compare saw: how many open with the keys held, and how many don't. */
+export interface Readability {
+  readonly readable: number;
+  readonly unreadable: number;
 }
 
 const EMPTY: readonly Entry[] = Object.freeze([]);
@@ -385,6 +397,8 @@ export class EncryptedLedgerStore implements LedgerStore {
     let after = full ? null : listAfter(stored);
     const listed = new Set<string>();
     let pulled = 0;
+    let readable = 0;
+    let unreadable = 0;
     for (;;) {
       const page = await this.deps.api.listBlobs(after, MAX_PAGE);
       if (gen !== this.gen) return pulled;
@@ -393,13 +407,23 @@ export class EncryptedLedgerStore implements LedgerStore {
       let rejected = 0;
       for (const b of page.blobs) {
         listed.add(b.key);
-        if (this.blobEntries.has(b.key) || this.rejectedKeys.has(b.key)) continue;
-        if (isValidBlobSize(b.data.length) && staleEpoch(record, blobEpoch(b.data), b.key)) {
+        // Counted for `afterFullCompare`: only blobs that say something about the keys held.
+        const epoch = blobEpoch(b.data);
+        const counts = epoch !== null && epoch <= (this.keys?.epoch ?? 0) && !this.staleKeys.has(b.key);
+        if (this.blobEntries.has(b.key) || this.rejectedKeys.has(b.key)) {
+          // A local blob that didn't open with the keys held is in `blobEntries` too (empty), and in `unreadable`.
+          if (counts && this.blobEntries.has(b.key) && !this.unreadable.has(b.key)) readable++;
+          else if (counts) unreadable++;
+          continue;
+        }
+        if (isValidBlobSize(b.data.length) && staleEpoch(record, epoch, b.key)) {
           this.rejectedKeys.add(b.key);
           this.staleKeys.add(b.key);
           continue;
         }
         const entries = isValidBlobSize(b.data.length) ? await this.tryOpen(b.data) : null;
+        if (counts && entries === null) unreadable++;
+        else if (counts) readable++;
         if (entries === null) {
           this.rejectedKeys.add(b.key);
           rejected++;
@@ -434,10 +458,12 @@ export class EncryptedLedgerStore implements LedgerStore {
       if (!page.more || page.blobs.length === 0) break;
     }
     if (full) {
-      this.lastFullCompare = now;
       let missing = 0;
       for (const k of this.blobEntries.keys()) if (!listed.has(k)) missing++;
       this.setStatus({ ...this.current, missingOnServer: missing });
+      // Before marking the compare done: if the vault refuses the keys, the next sync compares (and refuses) again.
+      await this.deps.afterFullCompare?.({ readable, unreadable });
+      this.lastFullCompare = now;
     }
     return pulled;
   }

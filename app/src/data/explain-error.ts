@@ -41,6 +41,8 @@ export function explainError(e: unknown): string {
         return 'Unlock first.';
       case 'vault-exists':
         return 'This device already has records. Unlock them instead.';
+      case 'untrusted-key':
+        return 'Your server offered a key that does not match the one this device trusts, so this device did not use it. Your records here are safe. Someone may have changed the files on your server: check it, then try again. Once your server is cleaned up, try again; if this device still refuses, forget it and restore it with your recovery code.';
       case 'recovery-code-changed':
         return 'Your recovery code was changed on another device. Unlock with the new code or a passkey to save changes.';
       default:

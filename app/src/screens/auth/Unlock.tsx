@@ -93,6 +93,35 @@ function quietAutoFailure(e: unknown): boolean {
   return wasCancelled(e) || wasAbandoned(e) || (e instanceof PasskeyError && e.code === 'unsupported') || (e instanceof VaultError && (e.code === 'passkeys-unsupported' || e.code === 'passkey-timeout'));
 }
 
+/**
+ * After `untrusted-key` (the server offered a key that doesn't chain back to this device's): the way
+ * out, behind one confirmation, is to forget this device and restore it later with the recovery code.
+ */
+function ForgetOffer({ onForget }: { onForget: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!confirming) return <TextButton onClick={() => setConfirming(true)}>Forget this device…</TextButton>;
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-loss/40 bg-loss/10 px-3.5 py-3" role="group" aria-label="Forget this device?">
+      <p className="m-0 text-[13px] leading-[1.45] text-soft">
+        Changes on this device that haven&apos;t synced yet will be lost, and restoring with your recovery code won&apos;t work while the wrong key is still on your server. Clean up your server
+        first, then forget this device and restore it. Until then, keep this device as it is: your records here stay safe.
+      </p>
+      <BigButton
+        variant="secondary"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onForget().finally(() => setBusy(false));
+        }}
+      >
+        Forget this device
+      </BigButton>
+      <TextButton onClick={() => setConfirming(false)}>Keep it</TextButton>
+    </div>
+  );
+}
+
 /** Shown in place of the app while the vault is locked. */
 export function Unlock({ platform }: { platform?: Platform } = {}) {
   const vault = useVault();
@@ -108,6 +137,8 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
   /** The step that has been showing for `SLOW_AFTER_MS` (then "Taking too long?" appears). */
   const [slowStep, setSlowStep] = useState<UnlockStep | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The last unlock was refused as `untrusted-key`: offer to forget this device. */
+  const [untrusted, setUntrusted] = useState(false);
   const attempt = useRef<AbortController | null>(null);
   const reason = lockReasonText(status.lockReason, status.autoLockMinutes);
   useTitle('Unlock');
@@ -118,6 +149,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
     attempt.current = ctrl;
     const current = () => attempt.current === ctrl && !ctrl.signal.aborted;
     setError(null);
+    setUntrusted(false);
     setStep(first);
     try {
       await fn({ signal: ctrl.signal, onStep: (s) => current() && setStep(s) });
@@ -125,6 +157,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
       if (!current() || wasAbandoned(e)) return;
       if (auto && quietAutoFailure(e)) return;
       setError(wasCancelled(e) ? 'Cancelled. Tap to try again.' : explainError(e));
+      setUntrusted(e instanceof VaultError && e.code === 'untrusted-key');
     } finally {
       if (attempt.current === ctrl) {
         attempt.current = null;
@@ -133,12 +166,22 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
     }
   };
 
+  const forget = async () => {
+    try {
+      await vault.forgetDevice();
+    } catch (e) {
+      setError(explainError(e));
+    }
+  };
+  const forgetOffer = untrusted && <ForgetOffer onForget={forget} />;
+
   const tryAgain = () => {
     attempt.current?.abort();
     attempt.current = null;
     vault.cancelUnlock();
     setStep(null);
     setError(null);
+    setUntrusted(false);
   };
 
   const unlockWithPasskey = (auto = false) => run('connecting', (o) => vault.unlockWithPasskey(o), auto);
@@ -197,6 +240,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
             <RecoveryInput value={value} onChange={setValue} onValid={setValid} autoFocus />
             <NotSeedPhrase />
             <ErrorLine>{error}</ErrorLine>
+            {forgetOffer}
             <BigButton type="submit" disabled={!valid || step !== null}>
               {step !== null ? stepText(step, detected) : 'Unlock'}
             </BigButton>
@@ -215,6 +259,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
         ) : (
           <>
             <ErrorLine>{error}</ErrorLine>
+            {forgetOffer}
             <BigButton onClick={() => void unlockWithPasskey()} disabled={!canRestart} aria-live="polite">
               <UnlockIcon platform={detected} />
               {step !== null ? stepText(step, detected) : 'Unlock'}

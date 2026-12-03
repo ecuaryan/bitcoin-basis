@@ -43,6 +43,12 @@ export type VaultErrorCode =
    * it can still read, but can't write until unlocked with the new code or a passkey.
    */
   | 'recovery-code-changed'
+  /**
+   * The server offered a data key that does not chain back to the keys this device already holds
+   * (or, on a new device, its records don't open with the key it got). The device kept its old keys
+   * and saves nothing under the offered one: someone may have tampered with the server's storage.
+   */
+  | 'untrusted-key'
   /** Stored entries can't be removed: the ledger is append-only. */
   | 'append-only'
   /** The server answered with something the protocol doesn't allow. */

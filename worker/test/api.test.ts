@@ -467,6 +467,29 @@ describe('recovery and epochs', () => {
     expect((await client.get(`/api/keys?credential=${b64u(randomBytes(32))}`)).data).toEqual({ epoch: 1, delivery: null, history: null });
     expect((await client.get('/api/keys?credential=x')).status).toBe(400);
   });
+
+  it('serves any current-or-older epoch\'s history to passkey sessions, read only', async () => {
+    const { client, auth } = await claimVault(server);
+    expect((await client.get('/api/history?epoch=1')).data).toEqual({ epoch: 1, history: null });
+    const r2 = fakeRotation(2, [auth.id]);
+    expect((await client.post('/api/recovery/rotate', { ...r2.body, stepUp: await client.stepUp(auth, 'rotate') })).status).toBe(201);
+    const r3 = fakeRotation(3, [auth.id]);
+    expect((await client.post('/api/recovery/rotate', { ...r3.body, stepUp: await client.stepUp(auth, 'rotate') })).status).toBe(201);
+    // A device two rotations behind reads epoch 2's history too (GET /api/keys only gives the newest).
+    expect((await client.get('/api/history?epoch=2')).data).toEqual({ epoch: 2, history: r2.body.history });
+    expect((await client.get('/api/history?epoch=3')).data).toEqual({ epoch: 3, history: r3.body.history });
+    // Not past the current epoch (a rotation still being written is not one yet).
+    await (await env()).DATA.put('epoch/000004/history', 'half-written');
+    expect((await client.get('/api/history?epoch=4')).data).toEqual({ epoch: 4, history: null });
+    for (const bad of ['0', '-1', 'x', '1.5', '1234567', '']) expect((await client.get(`/api/history?epoch=${bad}`)).status).toBe(400);
+    expect((await client.get('/api/history')).status).toBe(400);
+    // Passkey sessions only.
+    expect((await new Client(server).get('/api/history?epoch=2')).status).toBe(401);
+    const recovery = new Client(server);
+    expect((await recovery.post('/api/recovery/login', { authToken: r3.next.authToken })).status).toBe(200);
+    expect((await recovery.get('/api/history?epoch=2')).status).toBe(401);
+    expect((await client.post('/api/history?epoch=2', {})).status).toBe(405);
+  });
 });
 
 describe('configuration checks', () => {
