@@ -48,6 +48,7 @@
   --animate-sheet-out: sheet-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
   --animate-sheet-pop: sheet-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-fade-out: fade-out 180ms ease-in both;
+  --animate-coin-spin: coin-spin 900ms linear infinite;
 
   @keyframes sheet-in {
     from {
@@ -127,6 +128,14 @@
     }
     to {
       opacity: 0;
+    }
+  }
+  @keyframes coin-spin {
+    from {
+      transform: rotateY(0deg);
+    }
+    to {
+      transform: rotateY(360deg);
     }
   }
   @keyframes grow {

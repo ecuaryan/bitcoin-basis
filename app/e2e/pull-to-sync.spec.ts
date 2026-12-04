@@ -29,7 +29,7 @@ test('pulling down from the top checks for changes and never reloads the page', 
   });
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe('contain');
   await drag(page, { x: 200, y: 120 }, 300);
-  await expect(page.getByTestId('pull-to-sync')).toBeVisible();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
   await expect(page.getByText('Up to date')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __syncs: number }).__syncs)).toBeGreaterThan(0);
   expect(await page.evaluate(() => (window as unknown as { __marker: string }).__marker)).toBe('alive');
@@ -55,9 +55,68 @@ test('pulling down also refreshes the Bitcoin price', async ({ page }) => {
   await expect(price).toContainText('$123,456');
 });
 
+test('the coin drops in under the header: the price stays in view and nothing on the screen moves', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Add a wallet' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
+  await sheet.getByLabel('Name', { exact: true }).fill('Strike');
+  await sheet.getByRole('button', { name: 'Add wallet' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const price = page.getByRole('button', { name: /^Bitcoin price/ });
+  const main = page.locator('main');
+  const before = await main.boundingBox();
+  // Pull past the line and hold.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 120 }] });
+  for (let i = 1; i <= 12; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 120 + 25 * i }] });
+  await expect(page.getByTestId('pull-to-sync')).toContainText('Let go to refresh');
+  const [p, c, during] = await Promise.all([price.boundingBox(), page.getByTestId('pull-coin').boundingBox(), main.boundingBox()]);
+  expect(p !== null && c !== null && during !== null && before !== null).toBe(true);
+  if (p === null || c === null || during === null || before === null) return;
+  expect(c.y).toBeGreaterThanOrEqual(p.y + p.height);
+  expect(during.y).toBe(before.y);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+});
+
 test('a short pull does nothing', async ({ page }) => {
   await setUp(page);
   await page.evaluate(() => ((window as unknown as { __syncs: number }).__syncs = 0));
   await drag(page, { x: 200, y: 120 }, 40);
   await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+});
+
+test.describe('with motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('the coin comes in from the top and leaves off the top as soon as the refresh is done', async ({ page }) => {
+    await setUp(page);
+    // Every frame from the pull to the end: where the coin was last seen, and how long it stayed after "Up to date".
+    const watch = page.evaluate(
+      () =>
+        new Promise<{ lastBottom: number; doneFor: number }>((resolve) => {
+          let lastBottom = 0;
+          let doneAt = 0;
+          let seen = false;
+          const frame = () => {
+            const layer = document.querySelector('[data-testid="pull-to-sync"]');
+            const coin = document.querySelector('[data-testid="pull-coin"]');
+            if (layer !== null && coin !== null) {
+              seen = true;
+              if (doneAt === 0 && layer.textContent?.includes('Up to date') === true) doneAt = performance.now();
+              if (getComputedStyle(coin).visibility !== 'hidden') lastBottom = coin.getBoundingClientRect().bottom;
+            } else if (seen) {
+              resolve({ lastBottom, doneFor: performance.now() - doneAt });
+              return;
+            }
+            requestAnimationFrame(frame);
+          };
+          frame();
+        }),
+    );
+    await drag(page, { x: 200, y: 120 }, 300);
+    const { lastBottom, doneFor } = await watch;
+    expect(lastBottom).toBeLessThanOrEqual(0);
+    expect(doneFor).toBeLessThan(1000);
+  });
 });

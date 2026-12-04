@@ -68,11 +68,11 @@ export function PriceChip() {
   const { quote, status, refresh } = usePrice();
   const frame = 'press flex h-11 min-w-0 items-center gap-2 rounded-[14px] border border-line bg-surface pl-3 pr-2.5 text-text';
   if (quote === null) {
-    return <span className={cx(frame, 'whitespace-nowrap text-[13px] font-medium text-muted')}>{status === 'error' ? 'No price' : 'Price…'}</span>;
+    return <span data-price-chip className={cx(frame, 'whitespace-nowrap text-[13px] font-medium text-muted')}>{status === 'error' ? 'No price' : 'Price…'}</span>;
   }
   const tenths = quote.source === 'manual' ? null : dayChangeTenthsPercent(quote);
   return (
-    <button type="button" onClick={refresh} title="Refresh the price" className={frame}>
+    <button type="button" data-price-chip onClick={refresh} title="Refresh the price" className={frame}>
       <span className="flex min-w-0 flex-col items-start leading-tight">
         <span className="whitespace-nowrap text-[15px] font-bold max-[379px]:text-sm">
           <span className="sr-only">Bitcoin price </span>
