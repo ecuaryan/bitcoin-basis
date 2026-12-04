@@ -77,6 +77,12 @@ export const fakeCredentialKeys = (epoch = 1) => ({
   delivery: { epoch, ephemeralPublicKey: fakeEcKey(), wrappedDk: rand(60) },
 });
 
+/** Protocol v3: a passkey's ML-KEM key record in the shapes the protocol requires. */
+export const fakeKem = () => ({ publicKey: rand(1568), wrappedSeed: rand(92), binding: rand(28) });
+
+/** Protocol v3: a hybrid delivery (`v: 3`, with the ML-KEM ciphertext). */
+export const fakeV3Delivery = () => ({ v: 3, ephemeralPublicKey: fakeEcKey(), kemCiphertext: rand(1568), wrappedDk: rand(60) });
+
 /** A sealed blob of a valid size: version byte 2, the epoch (4 bytes, big-endian), then random bytes. */
 export function fakeBlob(bucketKiB = 1, epoch = 1): Uint8Array {
   const b = new Uint8Array(randomBytes(bucketKiB * 1024 + 33));
@@ -85,16 +91,17 @@ export function fakeBlob(bucketKiB = 1, epoch = 1): Uint8Array {
   return b;
 }
 
-/** Fake rotation body for `version` (epoch) with deliveries for the given credential ids. */
-export function fakeRotation(version: number, credIds: string[]) {
+/** Fake rotation body for `version` (epoch) with deliveries for the given credential ids (v3 with `pq`). */
+export function fakeRotation(version: number, credIds: string[], pq = false) {
   const next = fakeVault();
   return {
     next,
     body: {
       version,
       ...next.recovery,
+      ...(pq ? { pq: true } : {}),
       history: rand(12 + 32 * (version - 1) + 16),
-      deliveries: Object.fromEntries(credIds.map((id) => [id, { ephemeralPublicKey: fakeEcKey(), wrappedDk: rand(60), binding: rand(28) }])),
+      deliveries: Object.fromEntries(credIds.map((id) => [id, { ...(pq ? fakeV3Delivery() : { ephemeralPublicKey: fakeEcKey(), wrappedDk: rand(60) }), binding: rand(28) }])),
     },
   };
 }

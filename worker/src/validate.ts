@@ -56,15 +56,33 @@ export function credentialKeyInput(v: unknown): { publicKey: string; wrappedPriv
   return { publicKey: ecPublicKey(r.publicKey), wrappedPrivateKey: b64u(r.wrappedPrivateKey, [IV + 64 + TAG, IV + 256 + TAG]), epoch: posInt(r.epoch), binding: b64u(r.binding, IV + TAG) };
 }
 
-/** A data key delivered to one credential: ephemeral ECDH public key and the wrapped DK. */
-export function deliveryInput(v: unknown): { ephemeralPublicKey: string; wrappedDk: string } {
+/** ML-KEM-1024 sizes (protocol v3): encapsulation key and ciphertext 1,568 bytes each; seed 64 bytes. */
+const KEM_PUBLIC = 1568;
+const KEM_CIPHERTEXT = 1568;
+const KEM_SEED = 64;
+
+/** A data key delivered to one credential: v2 (ECDH) or v3 (`v: 3`, hybrid ECDH + ML-KEM, with the ML-KEM ciphertext). */
+export type DeliveryInput = { ephemeralPublicKey: string; wrappedDk: string } | { v: 3; ephemeralPublicKey: string; kemCiphertext: string; wrappedDk: string };
+
+export function deliveryInput(v: unknown): DeliveryInput {
   const r = obj(v);
-  return { ephemeralPublicKey: ecPublicKey(r.ephemeralPublicKey), wrappedDk: wrappedDk(r.wrappedDk) };
+  const base = { ephemeralPublicKey: ecPublicKey(r.ephemeralPublicKey), wrappedDk: wrappedDk(r.wrappedDk) };
+  if (r.v === undefined) return base;
+  if (r.v !== 3) fail(400);
+  return { v: 3, ephemeralPublicKey: base.ephemeralPublicKey, kemCiphertext: b64u(r.kemCiphertext, KEM_CIPHERTEXT), wrappedDk: base.wrappedDk };
 }
 
+export const isV3 = (d: DeliveryInput | { v?: number }): boolean => 'v' in d && d.v === 3;
+
 /** A rotation's delivery to one credential, plus that credential's binding re-made under the new data key. */
-export function rotationDeliveryInput(v: unknown): { ephemeralPublicKey: string; wrappedDk: string; binding: string } {
+export function rotationDeliveryInput(v: unknown): DeliveryInput & { binding: string } {
   return { ...deliveryInput(v), binding: b64u(obj(v).binding, IV + TAG) };
+}
+
+/** A passkey's ML-KEM key record: public key in clear, the seed wrapped under the passkey KEK (IV || seed || tag), and its v3 binding. */
+export function kemInput(v: unknown): { publicKey: string; wrappedSeed: string; binding: string } {
+  const r = obj(v);
+  return { publicKey: b64u(r.publicKey, KEM_PUBLIC), wrappedSeed: b64u(r.wrappedSeed, IV + KEM_SEED + TAG), binding: b64u(r.binding, IV + TAG) };
 }
 
 export const CREDENTIAL_ID_BYTES: [number, number] = [16, 512];

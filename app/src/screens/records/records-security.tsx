@@ -7,9 +7,10 @@ import { explainError, wasCancelled } from '../../data/explain-error.ts';
 import { installPrompt, isStandalone } from '../../data/install.ts';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { currentPlatform, isIos } from '../../data/platform.ts';
+import { describePq, type PqTone } from '../../data/pq-view.ts';
 import { kitHandoff, recoveryLinkNotice } from '../../data/recovery-handoff.ts';
 import { describeSync, syncRowText, type SyncTone } from '../../data/sync-view.ts';
-import { useVault, useVaultStatus } from '../../data/vault-provider.tsx';
+import { usePostQuantumStatus, useVault, useVaultStatus } from '../../data/vault-provider.tsx';
 import { ExitDemoButton } from '../../ui/AppShell.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { KeyIcon } from '../../ui/auth-icons.tsx';
@@ -246,6 +247,8 @@ function RealSecurity() {
         )}
       </Group>
 
+      <PostQuantumGroup />
+
       <AddDeviceGroup />
 
       <Group title="Recovery code">
@@ -292,6 +295,83 @@ function RealSecurity() {
         </div>
       </Sheet>
     </div>
+  );
+}
+
+const PQ_DOT: Record<PqTone, string> = { off: 'bg-muted', ready: 'bg-accent', on: 'bg-gain' };
+
+/**
+ * Post-quantum protection (protocol v3): its status, what to do while not every passkey is ready, and
+ * "Turn on" once they are. Nothing until the vault has answered.
+ */
+function PostQuantumGroup() {
+  const pq = usePostQuantumStatus();
+  const [open, setOpen] = useState(false);
+  if (pq === null) return null;
+  const view = describePq(pq);
+  return (
+    <Group title="Post-quantum protection">
+      <p className={cx(P, 'flex items-center gap-2')} role="status">
+        <span aria-hidden="true" className={cx('size-2 flex-none rounded-full', PQ_DOT[view.tone])} />
+        {view.status}
+      </p>
+      {view.note !== null && <p className={P}>{view.note}</p>}
+      {view.canTurnOn && (
+        <div>
+          <Button variant="primary" onClick={() => setOpen(true)}>
+            Turn on
+          </Button>
+        </div>
+      )}
+      <TurnOnSheet open={open} onClose={() => setOpen(false)} />
+    </Group>
+  );
+}
+
+/** The switch-over: a recovery-code rotation that delivers post-quantum; the new code is shown like any rotation's. */
+function TurnOnSheet({ open, onClose }: { open: boolean; onClose(): void }) {
+  const vault = useVault();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setError(null);
+    onClose();
+  };
+  const turnOn = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await vault.turnOnPostQuantum();
+      kitHandoff.set(r.recoveryCode, 'rotate');
+      close();
+      navigate('/kit');
+    } catch (e) {
+      setError(wasCancelled(e) ? 'Cancelled. Tap to try again.' : explainError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open={open} onClose={close} title="Turn on post-quantum protection?">
+      <div className="flex flex-col gap-3 p-1">
+        <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-[13px] leading-[1.45] text-soft">
+          <li>You get a new recovery code. Save it like last time; the old one stops working for anything new.</li>
+          <li>Safari, iPhone and Firefox can then open your records only with the recovery code.</li>
+        </ul>
+        {error !== null && (
+          <p role="alert" className="m-0 rounded-xl border border-loss/40 bg-loss/10 px-3.5 py-2.5 text-[13px] leading-[1.45] text-loss">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2.5">
+          <Button onClick={close}>Cancel</Button>
+          <Button variant="primary" disabled={busy} onClick={() => void turnOn()}>
+            {busy ? 'Working…' : 'Turn on and show my new code'}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

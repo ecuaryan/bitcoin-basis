@@ -49,6 +49,18 @@ export type VaultErrorCode =
    * and saves nothing under the offered one: someone may have tampered with the server's storage.
    */
   | 'untrusted-key'
+  /**
+   * Post-quantum protection (protocol v3) needs ML-KEM, which this browser's Web Crypto lacks (today:
+   * Safari, every iPhone and iPad browser, Firefox). Unlock with the recovery code, or use Chrome.
+   */
+  | 'pq-unsupported'
+  /**
+   * A newer data key was delivered post-quantum, and this session was unlocked before its passkey had
+   * an ML-KEM key here: unlocking again (one passkey prompt) loads it.
+   */
+  | 'unlock-again'
+  /** Turning on post-quantum protection needs every passkey's ML-KEM key in place: unlock once with each passkey in Chrome. */
+  | 'pq-not-ready'
   /** Stored entries can't be removed: the ledger is append-only. */
   | 'append-only'
   /** The server answered with something the protocol doesn't allow. */

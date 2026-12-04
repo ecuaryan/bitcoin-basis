@@ -2,7 +2,8 @@
  * An in-memory server that follows docs/sync-protocol.md closely enough to test the client:
  * setup-code claim, challenge tokens (single use, purpose-bound), revocable passkey and recovery
  * sessions (cookies per client), step-up for registration and rotation, data-key epochs (deliveries,
- * histories, epoch-checked uploads), only-if-new storage, bucket-size checks and paged listing.
+ * histories, epoch-checked uploads), only-if-new storage, bucket-size checks and paged listing, and
+ * protocol v3 (ML-KEM key records, v3 deliveries, the `pq` flag in the recovery record and its rules).
  * It does not verify WebAuthn signatures (the real Worker does, with @simplewebauthn/server).
  */
 import { fromBase64Url, fromUtf8, randomBytes, toBase64Url, toBytes, toHex, type Bytes } from '../bytes.ts';
@@ -17,12 +18,26 @@ export interface StoredRecovery {
   salt: string;
   authVerifier: string;
   wrappedDk: string;
+  /** Written by the switch-over rotation and every one after it. */
+  pq?: true;
+  /** The switch-over's version and time, carried forward (as the Worker does). */
+  pqSince?: { version: number; createdAt: string };
+  createdAt?: string;
 }
 export interface StoredDelivery {
+  /** 3: a hybrid (ECDH + ML-KEM) delivery, with `kemCiphertext`. */
+  v?: 3;
   ephemeralPublicKey: string;
+  kemCiphertext?: string;
   wrappedDk: string;
-  /** Rotations only: the credential re-bound under that epoch's key. */
+  /** Rotations only: the credential re-bound under that epoch's key (v3: over both public keys). */
   binding?: string;
+}
+/** A passkey's ML-KEM key record for one epoch. */
+export interface StoredKem {
+  publicKey: string;
+  wrappedSeed: string;
+  binding: string;
 }
 
 export interface FakeClient {
@@ -33,6 +48,8 @@ export interface FakeClient {
   hangList: boolean;
   /** Requests whose path matches never answer, and ignore their abort signal (a server that went quiet). */
   hang: ((path: string) => boolean) | null;
+  /** Requests whose path matches reach the server, but the answer is lost (the network fails on the way back). */
+  loseAnswer: ((path: string) => boolean) | null;
   /** Drop this client's session cookie (expired). */
   expireSession(): void;
   /** The raw cookie value (a stolen copy, for tests). */
@@ -55,6 +72,8 @@ export class FakeServer {
   readonly recovery = new Map<number, StoredRecovery>();
   /** `<epoch>/<credentialId>` → delivery. */
   readonly deliveries = new Map<string, StoredDelivery>();
+  /** `<epoch>/<credentialId>` → ML-KEM key record. */
+  readonly kems = new Map<string, StoredKem>();
   /** epoch → history (base64url). */
   readonly histories = new Map<number, string>();
   readonly blobs = new Map<string, Bytes>();
@@ -64,6 +83,8 @@ export class FakeServer {
   readonly requests: { path: string; body: string | Bytes }[] = [];
   /** Page size cap (the real server allows up to 200). */
   maxPage = 200;
+  /** Runs before each request is handled (e.g. to let another device act first, modelling a race). */
+  beforeRequest: ((method: string, path: string) => Promise<void>) | null = null;
   /** Answer requests to these paths with this status (e.g. 503) until removed. */
   readonly failing = new Map<string, number>();
   /** Server clock for blob keys (ms). Tests may move it to model a slow upload. */
@@ -98,6 +119,7 @@ export class FakeServer {
       offline: false,
       hangList: false,
       hang: null,
+      loseAnswer: null,
       expireSession: () => {
         cookie = null;
       },
@@ -118,6 +140,7 @@ export class FakeServer {
           cookie = toHex(randomBytes(16));
           this.sessions.set(cookie, res.session);
         }
+        if (c.loseAnswer?.(input) === true) throw new TypeError('fetch failed');
         return new Response(res.json === undefined ? null : JSON.stringify(res.json), { status: res.status, headers: { 'Content-Type': 'application/json' } });
       },
     };
@@ -143,12 +166,33 @@ export class FakeServer {
     return s;
   }
 
-  private newestDelivery(credId: string): { epoch: number; ephemeralPublicKey: string; wrappedDk: string } | null {
+  private newestDelivery(credId: string): { epoch: number; v?: 3; ephemeralPublicKey: string; kemCiphertext?: string; wrappedDk: string } | null {
     for (let e = this.epoch(); e >= 1; e--) {
       const d = this.deliveries.get(`${e}/${credId}`);
-      if (d !== undefined) return { epoch: e, ...d };
+      if (d !== undefined) {
+        return d.v === 3 ? { epoch: e, v: 3, ephemeralPublicKey: d.ephemeralPublicKey, kemCiphertext: d.kemCiphertext as string, wrappedDk: d.wrappedDk } : { epoch: e, ephemeralPublicKey: d.ephemeralPublicKey, wrappedDk: d.wrappedDk };
+      }
     }
     return null;
+  }
+
+  /** A credential's newest ML-KEM key record, with its epoch. */
+  newestKem(credId: string): (StoredKem & { epoch: number }) | null {
+    for (let e = this.epoch(); e >= 1; e--) {
+      const k = this.kems.get(`${e}/${credId}`);
+      if (k !== undefined) return { epoch: e, ...k };
+    }
+    return null;
+  }
+
+  /** The current recovery record has `pq: true` (protocol v3 is on). */
+  pqOn(): boolean {
+    return this.recovery.get(this.epoch())?.pq === true;
+  }
+
+  /** The switch-over as the current recovery record carries it (`null` when off). */
+  pqSince(): { version: number; createdAt: string } | null {
+    return this.pqOn() ? (this.recovery.get(this.epoch())?.pqSince ?? null) : null;
   }
 
   private async recoveryTokenOk(authToken: unknown): Promise<boolean> {
@@ -161,6 +205,7 @@ export class FakeServer {
     const url = new URL(input, 'https://basis.example');
     const method = init.method ?? 'GET';
     const headers = (init.headers ?? {}) as Record<string, string>;
+    await this.beforeRequest?.(method, url.pathname);
     const failure = this.failing.get(url.pathname);
     if (failure !== undefined) return { status: failure, json: { error: 'injected' } };
     const session = this.live(cookie);
@@ -235,6 +280,9 @@ export class FakeServer {
         const delivery = b.delivery as (StoredDelivery & { epoch: number }) | undefined;
         if (!isB64u(b.prfSalt, 32) || !key || !isB64u(key.publicKey, 65) || !isB64u(key.binding, 28) || typeof key.wrappedPrivateKey !== 'string') return { status: 400 };
         if (!delivery || !isB64u(delivery.ephemeralPublicKey, 65) || !isB64u(delivery.wrappedDk, 60)) return { status: 400 };
+        const kem = b.kem as StoredKem | undefined;
+        if (kem !== undefined && !isKem(kem)) return { status: 400 };
+        if (delivery.v !== undefined && (delivery.v !== 3 || !isB64u(delivery.kemCiphertext, 1568) || kem === undefined)) return { status: 400 };
         if (claim !== undefined && (!isB64u(claim.vaultId, 16) || !isB64u(claim.recovery.salt, 32) || !isB64u(claim.recovery.authVerifier, 32) || !isB64u(claim.recovery.wrappedDk, 60))) return { status: 400 };
         let stepUpToken: string | null = null;
         if (claim === undefined) {
@@ -251,6 +299,7 @@ export class FakeServer {
         }
         const epoch = claim === undefined ? this.epoch() : 1;
         if (key.epoch !== epoch || delivery.epoch !== epoch) return { status: 409 };
+        if (claim === undefined && this.pqOn() && (kem === undefined || delivery.v !== 3)) return { status: 409 };
         if (response.id !== response.rawId || response.type !== 'public-key') return { status: 400 };
         if (this.creds.has(response.id)) return { status: 409 };
         if (!this.peekChallenge(b.challengeToken, response.response.clientDataJSON, 'create')) return { status: 400 };
@@ -260,7 +309,11 @@ export class FakeServer {
           this.claimed = { vaultId: claim.vaultId };
           this.recovery.set(1, claim.recovery);
         }
-        this.deliveries.set(`${epoch}/${response.id}`, { ephemeralPublicKey: delivery.ephemeralPublicKey, wrappedDk: delivery.wrappedDk });
+        this.deliveries.set(
+          `${epoch}/${response.id}`,
+          delivery.v === 3 ? { v: 3, ephemeralPublicKey: delivery.ephemeralPublicKey, kemCiphertext: delivery.kemCiphertext as string, wrappedDk: delivery.wrappedDk } : { ephemeralPublicKey: delivery.ephemeralPublicKey, wrappedDk: delivery.wrappedDk },
+        );
+        if (kem !== undefined) this.kems.set(`${epoch}/${response.id}`, { publicKey: kem.publicKey, wrappedSeed: kem.wrappedSeed, binding: kem.binding });
         this.creds.set(response.id, { publicKey: response.response.publicKey ?? '', prfSalt: b.prfSalt as string, credentialKey: key });
         return { status: 201, json: { credentialId: response.id }, session: { kind: 'passkey', cid: response.id } };
       }
@@ -286,7 +339,7 @@ export class FakeServer {
           status: 200,
           json: {
             vaultId: this.claimed.vaultId,
-            credential: { prfSalt: cred.prfSalt, ...cred.credentialKey },
+            credential: { prfSalt: cred.prfSalt, ...cred.credentialKey, kem: this.newestKem(response.id) },
             keys: { epoch: this.epoch(), delivery, history: this.histories.get(delivery.epoch) ?? null },
           },
           session: { kind: 'passkey', cid: response.id },
@@ -299,16 +352,34 @@ export class FakeServer {
           status: 200,
           json: {
             credentials: [...this.creds].map(([id, c]) => {
-              const rebound = c.credentialKey.epoch === current ? undefined : this.deliveries.get(`${current}/${id}`)?.binding;
-              return rebound === undefined ? { id, publicKey: c.credentialKey.publicKey, epoch: c.credentialKey.epoch, binding: c.credentialKey.binding } : { id, publicKey: c.credentialKey.publicKey, epoch: current, binding: rebound };
+              const d = c.credentialKey.epoch === current ? undefined : this.deliveries.get(`${current}/${id}`);
+              const kem = this.newestKem(id);
+              return d?.binding === undefined
+                ? { id, publicKey: c.credentialKey.publicKey, epoch: c.credentialKey.epoch, binding: c.credentialKey.binding, bindingV: 2, kem }
+                : { id, publicKey: c.credentialKey.publicKey, epoch: current, binding: d.binding, bindingV: d.v === 3 ? 3 : 2, kem };
             }),
           },
         };
       }
       case 'GET /api/keys': {
         if (session?.kind !== 'passkey') return { status: 401 };
-        const delivery = this.newestDelivery(url.searchParams.get('credential') ?? '');
-        return { status: 200, json: { epoch: this.epoch(), delivery, history: delivery === null ? null : (this.histories.get(delivery.epoch) ?? null) } };
+        const id = url.searchParams.get('credential') ?? '';
+        const delivery = this.newestDelivery(id);
+        return { status: 200, json: { epoch: this.epoch(), delivery, history: delivery === null ? null : (this.histories.get(delivery.epoch) ?? null), kem: this.newestKem(id) } };
+      }
+      case 'POST /api/credentials/kem': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const id = b.credentialId as string;
+        if (!isKem(b)) return { status: 400 };
+        if (session.cid !== id) return { status: 403 };
+        if (!this.creds.has(id)) return { status: 404 };
+        const current = this.epoch();
+        if (b.epoch !== current) return { status: 409 };
+        const before = this.newestKem(id);
+        if (before !== null && before.publicKey !== b.publicKey) return { status: 409 };
+        if (this.kems.has(`${current}/${id}`)) return { status: 409 };
+        this.kems.set(`${current}/${id}`, { publicKey: b.publicKey as string, wrappedSeed: b.wrappedSeed as string, binding: b.binding as string });
+        return { status: 201, json: { epoch: current } };
       }
       case 'GET /api/history': {
         if (session?.kind !== 'passkey') return { status: 401 };
@@ -319,7 +390,7 @@ export class FakeServer {
       case 'GET /api/recovery/params': {
         const v = this.epoch();
         if (this.claimed === null || v === 0) return { status: 404 };
-        return { status: 200, json: { vaultId: this.claimed.vaultId, version: v, salt: (this.recovery.get(v) as StoredRecovery).salt } };
+        return { status: 200, json: { vaultId: this.claimed.vaultId, version: v, salt: (this.recovery.get(v) as StoredRecovery).salt, pq: this.pqOn(), pqSince: this.pqSince() } };
       }
       case 'POST /api/recovery/login': {
         const v = this.epoch();
@@ -336,13 +407,23 @@ export class FakeServer {
         const ids = [...this.creds.keys()];
         if (Object.keys(deliveries).length !== ids.length || !ids.every((id) => Object.hasOwn(deliveries, id))) return { status: 409 };
         if (!ids.every((id) => isB64u(deliveries[id]?.binding, 28))) return { status: 400 };
+        if (b.pq !== undefined && b.pq !== true) return { status: 400 };
+        const pq = b.pq === true;
+        if (ids.some((id) => deliveries[id]?.v === 3 && !isB64u(deliveries[id].kemCiphertext, 1568))) return { status: 400 };
+        if (this.pqOn() && !pq) return { status: 409 };
+        if (ids.some((id) => (deliveries[id]?.v === 3) !== pq)) return { status: 409 };
+        const cur = this.epoch();
+        if (pq && !ids.every((id) => this.kems.has(`${cur}/${id}`) || (this.deliveries.get(`${cur}/${id}`)?.v === 3 && this.deliveries.get(`${cur}/${id}`)?.binding !== undefined))) return { status: 409 };
         const stepUp = b.stepUp as { challengeToken?: string; response?: { id: string; response: { clientDataJSON: string } } } | undefined;
         if (!stepUp || !this.peekChallenge(stepUp.challengeToken, stepUp.response?.response.clientDataJSON ?? '', 'get', 'rotate', cookie)) return { status: 401 };
         if (!this.creds.has(stepUp.response?.id ?? '')) return { status: 401 };
         this.challenges.delete(stepUp.challengeToken as string);
         this.histories.set(v, b.history as string);
         for (const id of ids) this.deliveries.set(`${v}/${id}`, deliveries[id] as StoredDelivery);
-        this.recovery.set(v, { salt: b.salt as string, authVerifier: b.authVerifier as string, wrappedDk: b.wrappedDk as string });
+        const createdAt = new Date(this.clock).toISOString();
+        const before = this.recovery.get(v - 1);
+        const since = pq ? (before?.pq === true && before.pqSince !== undefined ? before.pqSince : { version: v, createdAt }) : null;
+        this.recovery.set(v, { salt: b.salt as string, authVerifier: b.authVerifier as string, wrappedDk: b.wrappedDk as string, ...(since === null ? {} : { pq: true as const, pqSince: since }), createdAt });
         return { status: 201, json: { version: v } };
       }
       case 'POST /api/blobs': {
@@ -380,6 +461,11 @@ export class FakeServer {
     const data = JSON.parse(fromUtf8(fromBase64Url(clientDataJSON))) as { type: string; challenge: string };
     return data.type === `webauthn.${type}` && data.challenge === c.challenge;
   }
+}
+
+function isKem(v: unknown): boolean {
+  const k = v as Record<string, unknown> | null;
+  return k !== null && typeof k === 'object' && isB64u(k.publicKey, 1568) && isB64u(k.wrappedSeed, 92) && isB64u(k.binding, 28);
 }
 
 function isB64u(v: unknown, bytes: number): boolean {

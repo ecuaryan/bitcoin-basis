@@ -22,6 +22,8 @@ export interface FakeHandles {
   vault: Vault;
   setupCode: string;
   marker: string;
+  /** Another device on the same fake server and authenticator (a synced passkey), e.g. a browser without ML-KEM. */
+  otherDevice(opts: { mlKem: boolean }): Promise<Vault>;
 }
 
 declare global {
@@ -58,7 +60,19 @@ export async function openFakeVault(): Promise<Vault> {
     isOnline: () => !client.offline,
     pollIntervalMs: 0,
   });
-  window.__bbFake = { server, auth, client, vault, setupCode: FAKE_SETUP_CODE, marker: FAKE_MARKER };
+  const otherDevice = ({ mlKem }: { mlKem: boolean }) =>
+    Vault.open({
+      db: createMemoryDb(),
+      api: createApiClient({ fetch: server.client().fetch }),
+      credentials: auth,
+      prfSupport: () => Promise.resolve('supported'),
+      origin: window.location.origin,
+      environment: null,
+      channel: null,
+      pollIntervalMs: 0,
+      mlKem: () => Promise.resolve(mlKem),
+    });
+  window.__bbFake = { server, auth, client, vault, setupCode: FAKE_SETUP_CODE, marker: FAKE_MARKER, otherDevice };
   return vault;
 }
 

@@ -53,15 +53,27 @@ export interface Claimed { vaultId: string; claimedAt: string }
 /** The ECDH key a passkey receives data keys with. `wrappedPrivateKey` is sealed under that passkey's PRF KEK. */
 export interface CredentialKey { publicKey: string; wrappedPrivateKey: string; epoch: number; binding: string }
 export interface Credential { publicKey: string; transports: string[]; createdAt: string; prfSalt: string; credentialKey: CredentialKey }
-export interface Recovery { salt: string; authVerifier: string; wrappedDk: string; createdAt: string }
-/** `binding` (rotations only): the credential re-bound under this epoch's data key by the rotating device. */
-export interface Delivery { ephemeralPublicKey: string; wrappedDk: string; binding?: string; createdAt: string }
+/** `pq: true`: written by the switch-over rotation and every one after it (protocol v3 only from this epoch on). */
+/**
+ * `pq` (protocol v3): from the switch-over on. `pqSince`: the switch-over's version and time, written by
+ * the server itself into the switch-over record and carried forward into every later one, so "On since"
+ * costs one read.
+ */
+export interface Recovery { salt: string; authVerifier: string; wrappedDk: string; pq?: true; pqSince?: { version: number; createdAt: string }; createdAt: string }
+/**
+ * `binding` (rotations only): the credential re-bound under this epoch's data key by the rotating
+ * device (v3: over both public keys). `v: 3`: a hybrid delivery, with the ML-KEM ciphertext.
+ */
+export interface Delivery { v?: 3; ephemeralPublicKey: string; kemCiphertext?: string; wrappedDk: string; binding?: string; createdAt: string }
+/** A passkey's ML-KEM key (one per passkey, ever), vouched for in its epoch by a v3 binding under that epoch's key. */
+export interface KemRecord { publicKey: string; wrappedSeed: string; binding: string; createdAt: string }
 
 const six = (n: number) => String(n).padStart(6, '0');
 export const recoveryKey = (version: number): string => `recovery/${six(version)}`;
 export const historyKey = (epoch: number): string => `epoch/${six(epoch)}/history`;
 export const deliveryKey = (epoch: number, credId: string): string => `epoch/${six(epoch)}/cred/${credId}`;
 export const revokedKey = (sid: string): string => `revoked/${sid}`;
+export const kemKey = (epoch: number, credId: string): string => `epoch/${six(epoch)}/kem/${credId}`;
 
 /** The highest recovery version (= the current data-key epoch), or null before the vault is claimed. */
 export async function currentRecovery(bucket: R2Bucket): Promise<{ version: number; record: Recovery } | null> {
@@ -93,6 +105,27 @@ export async function newestDelivery(bucket: R2Bucket, credId: string, from: num
 }
 
 // ---- backup -------------------------------------------------------------------------------------
+
+/** A credential's newest ML-KEM key record, searching down from `from`. */
+export async function newestKem(bucket: R2Bucket, credId: string, from: number): Promise<{ epoch: number; kem: KemRecord } | null> {
+  for (let e = from; e >= 1; e--) {
+    const k = await getJson<KemRecord>(bucket, kemKey(e, credId));
+    if (k) return { epoch: e, kem: k };
+  }
+  return null;
+}
+
+/** A delivery as the API returns it: v3 fields only where present. */
+export function deliveryOut(found: { epoch: number; delivery: Delivery }) {
+  const { epoch, delivery: d } = found;
+  return d.v === 3 && d.kemCiphertext !== undefined
+    ? { epoch, v: 3 as const, ephemeralPublicKey: d.ephemeralPublicKey, kemCiphertext: d.kemCiphertext, wrappedDk: d.wrappedDk }
+    : { epoch, ephemeralPublicKey: d.ephemeralPublicKey, wrappedDk: d.wrappedDk };
+}
+
+/** A KEM record as the API returns it (with the epoch it was vouched for in), or null. */
+export const kemOut = (found: { epoch: number; kem: KemRecord } | null) =>
+  found === null ? null : { epoch: found.epoch, publicKey: found.kem.publicKey, wrappedSeed: found.kem.wrappedSeed, binding: found.kem.binding };
 
 /** Small prefixes, compared in full on every run. */
 const SMALL_PREFIXES = ['meta/', 'cred/', 'recovery/', 'epoch/'];

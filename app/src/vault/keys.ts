@@ -13,8 +13,12 @@
  *   registered in) lets an unlocked device check that a passkey's public key was registered by a
  *   key holder, not planted in storage, before delivering a new DK to it.
  *
+ * - Protocol v3 (post-quantum, docs/sync-protocol.md): each passkey also has one ML-KEM-1024 key
+ *   pair; its 64-byte seed is wrapped with the same PRF KEK. A v3 delivery needs both secrets: the
+ *   ECDH one and the ML-KEM one, combined in one HKDF (a hybrid). A v3 binding covers both public keys.
+ *
  * Extractability: every DK used for sealing is a non-extractable `CryptoKey`, and so is every
- * unwrapped ECDH private key. Raw DK bytes exist only briefly while wrapping a new copy, and are
+ * unwrapped ECDH or ML-KEM private key. Raw DK bytes exist only briefly while wrapping a new copy, and are
  * wiped by the caller; raw ECDH private keys never reach JavaScript (`wrapKey`/`unwrapKey`).
  */
 import { concatBytes, randomBytes, utf8, wipe, type Bytes } from './bytes.ts';
@@ -28,6 +32,12 @@ export const CREDKEY_AAD_PREFIX = 'bitcoin-basis/credkey/v2';
 export const HISTORY_AAD_PREFIX = 'bitcoin-basis/history/v2';
 export const BINDING_AAD_PREFIX = 'bitcoin-basis/credbind/v2';
 export const KEYCHECK_AAD_PREFIX = 'bitcoin-basis/keycheck/device/v1';
+export const INFO_DELIVERY_KEK_V3 = 'bitcoin-basis/kek/delivery/v3';
+export const WRAP_AAD_PREFIX_V3 = 'bitcoin-basis/wrap/v3';
+export const CREDKEM_AAD_PREFIX = 'bitcoin-basis/credkem/v3';
+/** From the post-quantum switch-over on, each epoch's history is sealed with this AAD: opening one proves the epoch is post-quantum. */
+export const HISTORY_AAD_PREFIX_V3 = 'bitcoin-basis/history/v3';
+export const BINDING_AAD_PREFIX_V3 = 'bitcoin-basis/credbind/v3';
 
 export const DK_BYTES = 32;
 export const SALT_BYTES = 32;
@@ -40,10 +50,19 @@ export const AUTH_TOKEN_BYTES = 32;
 export const EC_PUBLIC_KEY_BYTES = 65;
 /** `iv (12) || tag (16)`. */
 export const BINDING_BYTES = IV_BYTES + TAG_BYTES;
+/** ML-KEM-1024 encapsulation (public) key. */
+export const KEM_PUBLIC_KEY_BYTES = 1568;
+/** ML-KEM-1024 ciphertext. */
+export const KEM_CIPHERTEXT_BYTES = 1568;
+/** ML-KEM private key in its `raw-seed` form (d || z). */
+export const KEM_SEED_BYTES = 64;
+/** `iv (12) || AES-GCM(seed) (64) || tag (16)`. */
+export const WRAPPED_KEM_SEED_BYTES = IV_BYTES + KEM_SEED_BYTES + TAG_BYTES;
 
 /** What a wrapped DK copy is bound to. */
 export type WrapKind =
-  | { readonly type: 'recovery'; readonly version: number }
+  /** `v3`: a recovery wrapping from the post-quantum switch-over on (`bitcoin-basis/wrap/v3|…|recovery:<v>`). */
+  | { readonly type: 'recovery'; readonly version: number; readonly v3?: boolean }
   | { readonly type: 'delivery'; readonly epoch: number; readonly credentialId: string };
 
 export type KeyErrorCode = 'unwrap-failed' | 'malformed';
@@ -59,10 +78,13 @@ export class KeyError extends Error {
 const AES = { name: 'AES-GCM', length: 256 } as const;
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const;
 
-/** AAD for a wrapped DK: `bitcoin-basis/wrap/v2|<vaultId>|recovery:<v>` or `…|epoch:<e>|passkey:<credentialId>`. */
+/**
+ * AAD for a wrapped DK: `bitcoin-basis/wrap/v2|<vaultId>|recovery:<v>` (`wrap/v3` from the post-quantum
+ * switch-over on) or `…|epoch:<e>|passkey:<credentialId>`.
+ */
 export function wrapAad(vaultId: string, kind: WrapKind): Bytes {
   assertField(vaultId, 'vault id');
-  if (kind.type === 'recovery') return utf8(`${WRAP_AAD_PREFIX}|${vaultId}|recovery:${epochText(kind.version)}`);
+  if (kind.type === 'recovery') return utf8(`${kind.v3 === true ? WRAP_AAD_PREFIX_V3 : WRAP_AAD_PREFIX}|${vaultId}|recovery:${epochText(kind.version)}`);
   assertField(kind.credentialId, 'credential id');
   return utf8(`${WRAP_AAD_PREFIX}|${vaultId}|epoch:${epochText(kind.epoch)}|passkey:${kind.credentialId}`);
 }
@@ -206,33 +228,244 @@ export async function openDelivery(
   }
 }
 
-// --- History ------------------------------------------------------------------------------------
+// --- Post-quantum (protocol v3): ML-KEM-1024 keys and hybrid deliveries ---------------------------
 
-function historyAad(vaultId: string, epoch: number): Bytes {
+const ML_KEM = { name: 'ML-KEM-1024' } as const;
+
+/** The parts of Web Crypto's ML-KEM support that TypeScript's DOM types don't describe yet. */
+interface KemSubtle {
+  encapsulateBits(algorithm: typeof ML_KEM, key: CryptoKey): Promise<{ sharedKey: ArrayBuffer; ciphertext: ArrayBuffer }>;
+  decapsulateBits(algorithm: typeof ML_KEM, key: CryptoKey, ciphertext: BufferSource): Promise<ArrayBuffer>;
+}
+const kemSubtle = (): KemSubtle => crypto.subtle as unknown as KemSubtle;
+type AnyFormat = Parameters<SubtleCrypto['exportKey']>[0];
+/** `raw-seed` and `raw-public` are ML-KEM key formats (WICG "modern algorithms"). */
+const RAW_SEED = 'raw-seed' as AnyFormat;
+const RAW_PUBLIC = 'raw-public' as AnyFormat;
+
+let mlKemSupport: Promise<boolean> | null = null;
+
+/**
+ * Whether this browser's Web Crypto has ML-KEM-1024 (native only; no JavaScript fallback). Checked
+ * once: a key pair is made, and a seed round trip and an encapsulation are tried.
+ */
+export function supportsMlKem(): Promise<boolean> {
+  mlKemSupport ??= (async () => {
+    try {
+      const pair = (await crypto.subtle.generateKey(ML_KEM as unknown as AlgorithmIdentifier, true, ['encapsulateBits', 'decapsulateBits'] as unknown as KeyUsage[])) as CryptoKeyPair;
+      const { sharedKey, ciphertext } = await kemSubtle().encapsulateBits(ML_KEM, pair.publicKey);
+      const back = await kemSubtle().decapsulateBits(ML_KEM, pair.privateKey, ciphertext);
+      return sharedKey.byteLength === 32 && back.byteLength === 32;
+    } catch {
+      return false;
+    }
+  })();
+  return mlKemSupport;
+}
+
+/** AAD for a passkey's wrapped ML-KEM seed: `bitcoin-basis/credkem/v3|<vaultId>|<credentialId>`. */
+export function kemSeedAad(vaultId: string, credentialId: string): Bytes {
   assertField(vaultId, 'vault id');
-  return utf8(`${HISTORY_AAD_PREFIX}|${vaultId}|${epochText(epoch)}`);
+  assertField(credentialId, 'credential id');
+  return utf8(`${CREDKEM_AAD_PREFIX}|${vaultId}|${credentialId}`);
 }
 
-/** Seal the raw DKs of epochs 1..e-1 (concatenated, in order) under DK_e. Returns `iv || ciphertext+tag`. */
-export async function sealHistory(older: Bytes, dk: CryptoKey, vaultId: string, epoch: number, iv: Bytes = randomBytes(IV_BYTES)): Promise<Bytes> {
-  if (older.length !== DK_BYTES * (epoch - 1)) throw new KeyError('malformed', 'history must hold one key per older epoch');
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: historyAad(vaultId, epoch) }, dk, older);
-  return concatBytes(iv, new Uint8Array(ct));
+/** A new ML-KEM-1024 key pair for a passkey. The private key is extractable only so its seed can be wrapped once. */
+export async function generateKemKey(): Promise<{ privateKey: CryptoKey; publicKey: Bytes }> {
+  const pair = (await crypto.subtle.generateKey(ML_KEM as unknown as AlgorithmIdentifier, true, ['encapsulateBits', 'decapsulateBits'] as unknown as KeyUsage[])) as CryptoKeyPair;
+  return { privateKey: pair.privateKey, publicKey: new Uint8Array(await crypto.subtle.exportKey(RAW_PUBLIC, pair.publicKey) as ArrayBuffer) };
 }
 
-/** Raw DKs of epochs 1..e-1, concatenated. Only to re-seal them; the caller must `wipe` the result. */
-export async function openHistoryBytes(history: Bytes, dk: CryptoKey, vaultId: string, epoch: number): Promise<Bytes> {
-  if (history.length !== IV_BYTES + DK_BYTES * (epoch - 1) + TAG_BYTES) throw new KeyError('malformed', 'history has the wrong size');
+/** `iv || AES-GCM(64-byte seed)` (92 bytes) under the passkey KEK. The seed never reaches JavaScript (`wrapKey('raw-seed')`). */
+export async function wrapKemSeed(privateKey: CryptoKey, kek: CryptoKey, aad: Bytes, iv: Bytes = randomBytes(IV_BYTES)): Promise<Bytes> {
+  if (iv.length !== IV_BYTES) throw new KeyError('malformed', 'IV must be 12 bytes');
+  return concatBytes(iv, new Uint8Array(await crypto.subtle.wrapKey(RAW_SEED, privateKey, kek, { name: 'AES-GCM', iv, additionalData: aad })));
+}
+
+/** Unwrap a passkey's ML-KEM seed as a non-extractable private key that can only decapsulate. Throws `KeyError`. */
+export async function unwrapKemSeed(wrapped: Bytes, kek: CryptoKey, aad: Bytes): Promise<CryptoKey> {
+  if (wrapped.length !== WRAPPED_KEM_SEED_BYTES) throw new KeyError('malformed', 'wrapped ML-KEM seed must be 92 bytes');
   try {
-    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: history.slice(0, IV_BYTES), additionalData: historyAad(vaultId, epoch) }, dk, history.slice(IV_BYTES)));
+    return await crypto.subtle.unwrapKey(RAW_SEED, wrapped.slice(IV_BYTES), kek, { name: 'AES-GCM', iv: wrapped.slice(0, IV_BYTES), additionalData: aad }, ML_KEM as unknown as AlgorithmIdentifier, false, ['decapsulateBits'] as unknown as KeyUsage[]);
   } catch {
-    throw new KeyError('unwrap-failed', 'could not open the key history');
+    throw new KeyError('unwrap-failed', 'could not unwrap the ML-KEM key');
   }
 }
 
-/** The data keys of epochs 1..e-1, as non-extractable keys (epoch → key). */
+/**
+ * True when `publicKey` is the encapsulation key of `privateKey`: a fresh encapsulation to it
+ * decapsulates to the same secret. Used before trusting a stored public key next to a seed.
+ */
+export async function kemKeyMatches(privateKey: CryptoKey, publicKey: Bytes): Promise<boolean> {
+  let mine: Bytes | null = null;
+  let theirs: Bytes | null = null;
+  try {
+    const pub = await importKemPublicKey(publicKey);
+    const e = await kemSubtle().encapsulateBits(ML_KEM, pub);
+    theirs = new Uint8Array(e.sharedKey);
+    mine = new Uint8Array(await kemSubtle().decapsulateBits(ML_KEM, privateKey, e.ciphertext));
+    return bytesEqualConstant(mine, theirs);
+  } catch {
+    return false;
+  } finally {
+    wipe(mine);
+    wipe(theirs);
+  }
+}
+
+/** AAD for a v3 delivery: `bitcoin-basis/wrap/v3|<vaultId>|epoch:<e>|passkey:<credentialId>`. */
+export function wrapAadV3(vaultId: string, epoch: number, credentialId: string): Bytes {
+  assertField(vaultId, 'vault id');
+  assertField(credentialId, 'credential id');
+  return utf8(`${WRAP_AAD_PREFIX_V3}|${vaultId}|epoch:${epochText(epoch)}|passkey:${credentialId}`);
+}
+
+/** The public parts of a v3 delivery that the KEK is bound to. */
+export interface HybridTranscript {
+  readonly ephemeralPublic: Bytes;
+  readonly credentialEcPublic: Bytes;
+  readonly kemCiphertext: Bytes;
+  readonly kemPublic: Bytes;
+}
+
+/**
+ * HKDF inputs of a v3 delivery KEK: ikm = ss_ec || ss_kem; salt = 32 zero bytes; info =
+ * `bitcoin-basis/kek/delivery/v3` || SHA-256(ephemeral public || credential EC public || ML-KEM
+ * ciphertext || ML-KEM public). The shared secrets in Z, the transcript in FixedInfo: the
+ * concatenation combiner of NIST SP 800-227 §4.6.2, with the ciphertexts included (§4.6.3).
+ */
+async function hybridInputs(ssEc: Bytes, ssKem: Bytes, t: HybridTranscript): Promise<{ ikm: Bytes; info: Bytes }> {
+  if (ssEc.length !== 32 || ssKem.length !== 32) throw new KeyError('malformed', 'shared secrets must be 32 bytes');
+  checkTranscript(t);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', concatBytes(t.ephemeralPublic, t.credentialEcPublic, t.kemCiphertext, t.kemPublic)));
+  return { ikm: concatBytes(ssEc, ssKem), info: concatBytes(utf8(INFO_DELIVERY_KEK_V3), digest) };
+}
+
+const ZERO_SALT = new Uint8Array(SALT_BYTES);
+
+/** The v3 delivery KEK as a non-extractable AES-256-GCM key. */
+export async function hybridKek(ssEc: Bytes, ssKem: Bytes, t: HybridTranscript): Promise<CryptoKey> {
+  const { ikm, info } = await hybridInputs(ssEc, ssKem, t);
+  try {
+    return await deriveKekInfo(ikm, ZERO_SALT, info);
+  } finally {
+    wipe(ikm);
+  }
+}
+
+/** @internal The same KEK as raw bytes, only for the fixed test vectors. */
+export async function hybridKekBits(ssEc: Bytes, ssKem: Bytes, t: HybridTranscript): Promise<Bytes> {
+  const { ikm, info } = await hybridInputs(ssEc, ssKem, t);
+  try {
+    const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: ZERO_SALT, info }, base, 256));
+  } finally {
+    wipe(ikm);
+  }
+}
+
+export interface DeliveryV3 extends Delivery {
+  readonly kemCiphertext: Bytes;
+}
+
+/** Deliver raw DK bytes of `epoch` to a passkey's ECDH and ML-KEM public keys (v3, hybrid). */
+export async function deliverDataKeyV3(rawDk: Bytes, credentialEcPublic: Bytes, kemPublic: Bytes, vaultId: string, epoch: number, credentialId: string): Promise<DeliveryV3> {
+  const peer = await importEcPublicKey(credentialEcPublic);
+  const kemKey = await importKemPublicKey(kemPublic);
+  const eph = await crypto.subtle.generateKey(ECDH, true, ['deriveBits']);
+  const ephemeralPublicKey = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const ssEc = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, eph.privateKey, 256));
+  const enc = await kemSubtle().encapsulateBits(ML_KEM, kemKey);
+  const ssKem = new Uint8Array(enc.sharedKey);
+  const kemCiphertext = new Uint8Array(enc.ciphertext);
+  try {
+    const kek = await hybridKek(ssEc, ssKem, { ephemeralPublic: ephemeralPublicKey, credentialEcPublic, kemCiphertext, kemPublic });
+    return { ephemeralPublicKey, kemCiphertext, wrappedDk: await wrapDataKey(rawDk, kek, wrapAadV3(vaultId, epoch, credentialId)) };
+  } finally {
+    wipe(ssEc);
+    wipe(ssKem);
+  }
+}
+
+/** The KEK and AAD that open a v3 delivery with the passkey's ECDH and ML-KEM private keys (pass to `unwrapDataKey`). */
+export async function openDeliveryV3(
+  ecPrivate: CryptoKey,
+  credentialEcPublic: Bytes,
+  kemPrivate: CryptoKey,
+  kemPublic: Bytes,
+  delivery: DeliveryV3,
+  vaultId: string,
+  epoch: number,
+  credentialId: string,
+): Promise<{ kek: CryptoKey; aad: Bytes }> {
+  const aad = wrapAadV3(vaultId, epoch, credentialId);
+  checkTranscript({ ephemeralPublic: delivery.ephemeralPublicKey, credentialEcPublic, kemCiphertext: delivery.kemCiphertext, kemPublic });
+  let ssEc: Bytes | null = null;
+  let ssKem: Bytes | null = null;
+  try {
+    const peer = await importEcPublicKey(delivery.ephemeralPublicKey);
+    ssEc = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, ecPrivate, 256));
+    ssKem = new Uint8Array(await kemSubtle().decapsulateBits(ML_KEM, kemPrivate, delivery.kemCiphertext));
+    return { kek: await hybridKek(ssEc, ssKem, { ephemeralPublic: delivery.ephemeralPublicKey, credentialEcPublic, kemCiphertext: delivery.kemCiphertext, kemPublic }), aad };
+  } catch (e) {
+    if (e instanceof KeyError) throw e;
+    throw new KeyError('unwrap-failed', 'could not open the data-key delivery');
+  } finally {
+    wipe(ssEc);
+    wipe(ssKem);
+  }
+}
+
+// --- History ------------------------------------------------------------------------------------
+
+function historyAad(vaultId: string, epoch: number, v3: boolean): Bytes {
+  assertField(vaultId, 'vault id');
+  return utf8(`${v3 ? HISTORY_AAD_PREFIX_V3 : HISTORY_AAD_PREFIX}|${vaultId}|${epochText(epoch)}`);
+}
+
+/**
+ * Seal the raw DKs of epochs 1..e-1 (concatenated, in order) under DK_e. Returns `iv || ciphertext+tag`.
+ * `v3`: a post-quantum epoch (the switch-over and every one after it), sealed with the v3 AAD.
+ */
+export async function sealHistory(older: Bytes, dk: CryptoKey, vaultId: string, epoch: number, iv: Bytes = randomBytes(IV_BYTES), v3 = false): Promise<Bytes> {
+  if (older.length !== DK_BYTES * (epoch - 1)) throw new KeyError('malformed', 'history must hold one key per older epoch');
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: historyAad(vaultId, epoch, v3) }, dk, older);
+  return concatBytes(iv, new Uint8Array(ct));
+}
+
+/**
+ * Raw DKs of epochs 1..e-1, concatenated, and whether the history was sealed as post-quantum (v3 AAD;
+ * only a holder of DK_e can make one). Only to re-seal them; the caller must `wipe` `raw`.
+ */
+export async function openHistoryBytesV(history: Bytes, dk: CryptoKey, vaultId: string, epoch: number): Promise<{ raw: Bytes; v3: boolean }> {
+  if (history.length !== IV_BYTES + DK_BYTES * (epoch - 1) + TAG_BYTES) throw new KeyError('malformed', 'history has the wrong size');
+  for (const v3 of [false, true]) {
+    try {
+      return { raw: new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: history.slice(0, IV_BYTES), additionalData: historyAad(vaultId, epoch, v3) }, dk, history.slice(IV_BYTES))), v3 };
+    } catch {
+      // the other AAD, then give up
+    }
+  }
+  throw new KeyError('unwrap-failed', 'could not open the key history');
+}
+
+/** Raw DKs of epochs 1..e-1, concatenated (v2 or v3). Only to re-seal them; the caller must `wipe` the result. */
+export async function openHistoryBytes(history: Bytes, dk: CryptoKey, vaultId: string, epoch: number): Promise<Bytes> {
+  return (await openHistoryBytesV(history, dk, vaultId, epoch)).raw;
+}
+
+/** The data keys of epochs 1..e-1, as non-extractable keys (epoch → key), v2 or v3. */
 export async function openHistory(history: Bytes, dk: CryptoKey, vaultId: string, epoch: number): Promise<Map<number, CryptoKey>> {
-  const raw = await openHistoryBytes(history, dk, vaultId, epoch);
+  return (await openHistoryV(history, dk, vaultId, epoch)).keys;
+}
+
+/** The data keys of epochs 1..e-1 and whether the history was sealed as post-quantum (v3 AAD). */
+export async function openHistoryV(history: Bytes, dk: CryptoKey, vaultId: string, epoch: number): Promise<{ keys: Map<number, CryptoKey>; v3: boolean }> {
+  const { raw, v3 } = await openHistoryBytesV(history, dk, vaultId, epoch);
+  return { keys: await importHistory(raw, epoch), v3 };
+}
+
+async function importHistory(raw: Bytes, epoch: number): Promise<Map<number, CryptoKey>> {
   try {
     const out = new Map<number, CryptoKey>();
     for (let e = 1; e < epoch; e++) {
@@ -267,6 +500,33 @@ export async function verifyCredentialBinding(dk: CryptoKey, vaultId: string, cr
   if (binding.length !== BINDING_BYTES || publicKey.length !== EC_PUBLIC_KEY_BYTES) return false;
   try {
     await crypto.subtle.decrypt({ name: 'AES-GCM', iv: binding.slice(0, IV_BYTES), additionalData: bindingAad(vaultId, credentialId, epoch, publicKey) }, dk, binding.slice(IV_BYTES));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function bindingAadV3(vaultId: string, credentialId: string, epoch: number, ecPublic: Bytes, kemPublic: Bytes): Bytes {
+  assertField(vaultId, 'vault id');
+  assertField(credentialId, 'credential id');
+  return concatBytes(utf8(`${BINDING_AAD_PREFIX_V3}|${vaultId}|${credentialId}|${epochText(epoch)}|`), ecPublic, kemPublic);
+}
+
+/**
+ * v3 binding: `iv || tag`, AES-GCM over an empty message under DK_epoch, AAD
+ * `bitcoin-basis/credbind/v3|<vaultId>|<credentialId>|<epoch>|` || EC public (65) || ML-KEM public
+ * (1568). It vouches for both keys at once, so neither can be swapped in storage.
+ */
+export async function bindCredentialV3(dk: CryptoKey, vaultId: string, credentialId: string, epoch: number, ecPublic: Bytes, kemPublic: Bytes, iv: Bytes = randomBytes(IV_BYTES)): Promise<Bytes> {
+  if (ecPublic.length !== EC_PUBLIC_KEY_BYTES || kemPublic.length !== KEM_PUBLIC_KEY_BYTES) throw new KeyError('malformed', 'public keys have the wrong size');
+  const tag = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bindingAadV3(vaultId, credentialId, epoch, ecPublic, kemPublic) }, dk, new Uint8Array(0));
+  return concatBytes(iv, new Uint8Array(tag));
+}
+
+export async function verifyCredentialBindingV3(dk: CryptoKey, vaultId: string, credentialId: string, epoch: number, ecPublic: Bytes, kemPublic: Bytes, binding: Bytes): Promise<boolean> {
+  if (binding.length !== BINDING_BYTES || ecPublic.length !== EC_PUBLIC_KEY_BYTES || kemPublic.length !== KEM_PUBLIC_KEY_BYTES) return false;
+  try {
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv: binding.slice(0, IV_BYTES), additionalData: bindingAadV3(vaultId, credentialId, epoch, ecPublic, kemPublic) }, dk, binding.slice(IV_BYTES));
     return true;
   } catch {
     return false;
@@ -328,10 +588,36 @@ async function importEcPublicKey(raw: Bytes): Promise<CryptoKey> {
   }
 }
 
-async function deriveKek(ikm: Bytes, salt: Bytes, info: string): Promise<CryptoKey> {
+async function importKemPublicKey(raw: Bytes): Promise<CryptoKey> {
+  if (raw.length !== KEM_PUBLIC_KEY_BYTES) throw new KeyError('malformed', 'ML-KEM public key must be 1568 bytes');
+  try {
+    return await crypto.subtle.importKey(RAW_PUBLIC as 'raw', raw, ML_KEM as unknown as AlgorithmIdentifier, true, ['encapsulateBits'] as unknown as KeyUsage[]);
+  } catch {
+    throw new KeyError('malformed', 'not an ML-KEM-1024 public key');
+  }
+}
+
+function checkTranscript(t: HybridTranscript): void {
+  if (t.ephemeralPublic.length !== EC_PUBLIC_KEY_BYTES || t.credentialEcPublic.length !== EC_PUBLIC_KEY_BYTES) throw new KeyError('malformed', 'EC public keys must be 65 bytes');
+  if (t.kemCiphertext.length !== KEM_CIPHERTEXT_BYTES || t.kemPublic.length !== KEM_PUBLIC_KEY_BYTES) throw new KeyError('malformed', 'ML-KEM ciphertext and public key must be 1568 bytes');
+}
+
+function bytesEqualConstant(a: Bytes, b: Bytes): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] as number) ^ (b[i] as number);
+  return diff === 0;
+}
+
+function deriveKek(ikm: Bytes, salt: Bytes, info: string): Promise<CryptoKey> {
+  return deriveKekInfo(ikm, salt, utf8(info));
+}
+
+/** HKDF-SHA-256 to a non-extractable AES-256-GCM KEK, with `info` as bytes (v3 appends a transcript hash). */
+async function deriveKekInfo(ikm: Bytes, salt: Bytes, info: Bytes): Promise<CryptoKey> {
   checkSalt(salt);
   const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: utf8(info) }, base, AES, false, ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info }, base, AES, false, ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']);
 }
 
 function splitWrapped(wrapped: Bytes): { iv: Bytes; ct: Bytes } {

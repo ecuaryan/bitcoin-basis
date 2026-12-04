@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configOk } from '../src/config.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
 import { b64u, SoftAuthenticator } from './authenticator.ts';
-import { claimVault, Client, COOKIE, fakeBlob, fakeCredentialKeys, fakeRotation, fakeVault, ORIGIN, RP_ID, SETUP_CODE, startServer } from './harness.ts';
+import { claimVault, Client, COOKIE, fakeBlob, fakeCredentialKeys, fakeKem, fakeRotation, fakeVault, ORIGIN, RP_ID, SETUP_CODE, startServer } from './harness.ts';
 
 const server = startServer();
 beforeAll(() => server.listen(), 60_000);
@@ -246,6 +246,7 @@ describe('revoked and outdated sessions die on every route', () => {
       await t.get('/api/credentials'),
       await t.get(`/api/keys?credential=${auth.id}`),
       await t.get('/api/history?epoch=1'),
+      await t.post('/api/credentials/kem', { credentialId: auth.id, epoch: 1, ...fakeKem() }),
       await t.post('/api/recovery/rotate', { ...fakeRotation(2, [auth.id]).body, stepUp }),
       await t.get('/api/blobs'),
       await t.post('/api/blobs', fakeBlob()),
@@ -262,6 +263,7 @@ describe('revoked and outdated sessions die on every route', () => {
       await rec.get('/api/credentials'),
       await rec.get(`/api/keys?credential=${auth.id}`),
       await rec.get('/api/history?epoch=1'),
+      await rec.post('/api/credentials/kem', { credentialId: auth.id, epoch: 1, ...fakeKem() }),
       await rec.post('/api/recovery/rotate', { ...fakeRotation(2, [auth.id]).body, stepUp: { authToken: vault.authToken } }),
     ]) expect(r.status).toBe(401);
     // Owner rotates.

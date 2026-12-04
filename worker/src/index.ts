@@ -7,7 +7,7 @@ import { errorResponse, fail, finish, guard, HttpError, json, readBytes, readJso
 import { SECURITY_HEADERS } from './headers.ts';
 import { historicalPrice, livePrice, priceSeries } from './price.ts';
 import {
-  backup, currentEpoch, currentRecovery, deliveryKey, getJson, history, historyKey, listAll, newestDelivery, putNew, recoveryKey,
+  backup, currentEpoch, currentRecovery, deliveryKey, deliveryOut, getJson, history, historyKey, kemKey, kemOut, listAll, newestDelivery, newestKem, putNew, recoveryKey,
   type Claimed, type Credential, type Delivery, type Env,
 } from './store.ts';
 import {
@@ -15,12 +15,17 @@ import {
   type Session, type StepUpPurpose,
 } from './session.ts';
 import {
-  b64u, credentialId, credentialKeyInput, credentialResponse, deliveryInput, historyCt, obj, posInt, recoveryInput, rotationDeliveryInput, stepUpInput, vaultId,
+  b64u, credentialId, credentialKeyInput, credentialResponse, deliveryInput, historyCt, isV3, kemInput, obj, posInt, recoveryInput, rotationDeliveryInput, stepUpInput, vaultId,
   type StepUpInput,
 } from './validate.ts';
 import { loginOptions, registrationOptions, verifyLogin, verifyRegistration } from './webauthn.ts';
 
 const MAX_JSON = 32 * 1024;
+/**
+ * A rotation carries a delivery for every passkey: a v3 one is about 2.4–3.1 KB (the ML-KEM ciphertext
+ * alone is 1,568 bytes), so about ten passkeys would not fit in MAX_JSON.
+ */
+const MAX_ROTATE_JSON = 192 * 1024;
 /** Blob wire format v2: version (1) || epoch (4, big-endian) || iv (12) || ciphertext || tag (16). */
 const BLOB_VERSION = 2;
 const BLOB_OVERHEAD = 1 + 4 + 12 + 16;
@@ -100,6 +105,9 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     const credentialKey = credentialKeyInput(body.credentialKey);
     const delivery = deliveryInput(body.delivery);
     const deliveryEpoch = posInt(obj(body.delivery).epoch);
+    // Optional before the switch to protocol v3: the passkey's ML-KEM key, vouched for under the same epoch's key.
+    const kem = body.kem === undefined ? null : kemInput(body.kem);
+    if (isV3(delivery) && kem === null) fail(400);
     const claimed = await isClaimed(env);
     if (claimed && body.claim !== undefined) fail(409);
     const claim = claimed ? undefined : { vaultId: vaultId(obj(body.claim).vaultId), recovery: recoveryInput(obj(body.claim).recovery) };
@@ -113,8 +121,11 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
       stepUpCh = await verifyStepUp(env, session, stepUpInput(body.stepUp), 'register');
     } else if (via !== 'setup') fail(401);
     // New keys are always for the current epoch (1 at the claim).
-    const epoch = claimed ? await currentEpoch(env.DATA) : 1;
+    const current = claimed ? await currentRecovery(env.DATA) : null;
+    const epoch = current?.version ?? 1;
     if (credentialKey.epoch !== epoch || deliveryEpoch !== epoch) fail(409);
+    // After the switch to protocol v3, every new passkey needs an ML-KEM key and a v3 delivery.
+    if (current?.record.pq === true && (kem === null || !isV3(delivery))) fail(409);
     if ((await env.DATA.head(`cred/${response.id}`)) !== null) fail(409);
     const cred = (await verifyRegistration(env, response, ch)) ?? fail(400);
     await burnChallenge(env, ch);
@@ -127,6 +138,7 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
       await putNew(env.DATA, recoveryKey(1), JSON.stringify({ ...claim.recovery, createdAt: now }));
     }
     await putNew(env.DATA, deliveryKey(epoch, cred.id), JSON.stringify({ ...delivery, createdAt: now }));
+    if (kem !== null) await putNew(env.DATA, kemKey(epoch, cred.id), JSON.stringify({ ...kem, createdAt: now }));
     const record: Credential = { publicKey: cred.publicKey, transports: cred.transports, createdAt: now, prfSalt, credentialKey };
     await putNew(env.DATA, `cred/${cred.id}`, JSON.stringify(record));
     return json({ credentialId: cred.id }, 201, { 'Set-Cookie': await sessionCookie(env, { kind: 'passkey', cid: cred.id }) });
@@ -153,8 +165,8 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     const found = (await newestDelivery(env.DATA, id, epoch)) ?? fail(500);
     const out = {
       vaultId: meta.vaultId,
-      credential: { prfSalt: cred.prfSalt, ...cred.credentialKey },
-      keys: { epoch, delivery: { epoch: found.epoch, ephemeralPublicKey: found.delivery.ephemeralPublicKey, wrappedDk: found.delivery.wrappedDk }, history: await history(env.DATA, found.epoch) },
+      credential: { prfSalt: cred.prfSalt, ...cred.credentialKey, kem: kemOut(await newestKem(env.DATA, id, epoch)) },
+      keys: { epoch, delivery: deliveryOut(found), history: await history(env.DATA, found.epoch) },
     };
     return json(out, 200, { 'Set-Cookie': await sessionCookie(env, { kind: 'passkey', cid: id }) });
   },
@@ -173,14 +185,17 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     // Each passkey's binding under the CURRENT data key: from its registration in this epoch, or from
     // the rotation that started it. A passkey with neither is returned with its old binding, and the
     // app refuses to rotate (only key holders of the current epoch can vouch for a passkey).
+    // `bindingV: 3`: the binding is a v3 one (over both public keys), from a v3 rotation delivery.
+    // `kem`: the passkey's newest ML-KEM key record (one key per passkey; vouched for in its epoch).
     const credentials = await Promise.all((await credIds(c.env)).map(async (id) => {
       const cred = (await getJson<Credential>(c.env.DATA, `cred/${id}`)) ?? fail(500);
       const { publicKey, epoch, binding } = cred.credentialKey;
+      const kem = kemOut(await newestKem(c.env.DATA, id, current));
       if (epoch !== current) {
-        const rebound = (await getJson<Delivery>(c.env.DATA, deliveryKey(current, id)))?.binding;
-        if (rebound !== undefined) return { id, publicKey, epoch: current, binding: rebound };
+        const d = await getJson<Delivery>(c.env.DATA, deliveryKey(current, id));
+        if (d?.binding !== undefined) return { id, publicKey, epoch: current, binding: d.binding, bindingV: d.v === 3 ? 3 : 2, kem };
       }
-      return { id, publicKey, epoch, binding };
+      return { id, publicKey, epoch, binding, bindingV: 2, kem };
     }));
     return json({ credentials });
   },
@@ -190,8 +205,27 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     const id = credentialId(c.url.searchParams.get('credential') ?? '');
     const epoch = await currentEpoch(c.env.DATA);
     const found = await newestDelivery(c.env.DATA, id, epoch);
-    const delivery = found ? { epoch: found.epoch, ephemeralPublicKey: found.delivery.ephemeralPublicKey, wrappedDk: found.delivery.wrappedDk } : null;
-    return json({ epoch, delivery, history: found ? await history(c.env.DATA, found.epoch) : null });
+    return json({ epoch, delivery: found ? deliveryOut(found) : null, history: found ? await history(c.env.DATA, found.epoch) : null, kem: kemOut(await newestKem(c.env.DATA, id, epoch)) });
+  },
+
+  // A passkey's ML-KEM key for the current epoch (protocol v3): only that passkey's own session can
+  // store it, once per epoch (only-if-new), and only the same key as any it stored before.
+  'POST /api/credentials/kem': async (c) => {
+    const { env } = c;
+    const session = await requireSession(c.req, env, 'passkey');
+    const body = await readJson(c.req, MAX_JSON);
+    const id = credentialId(body.credentialId);
+    const epoch = posInt(body.epoch);
+    const kem = kemInput(body);
+    if (session.cid !== id) fail(403);
+    if ((await env.DATA.head(`cred/${id}`)) === null) fail(404);
+    const current = await currentEpoch(env.DATA);
+    // The binding is made under the current epoch's key; the app checks it, the server only the epoch.
+    if (epoch !== current) fail(409);
+    const before = await newestKem(env.DATA, id, current);
+    if (before !== null && before.kem.publicKey !== kem.publicKey) fail(409);
+    await putNew(env.DATA, kemKey(current, id), JSON.stringify({ ...kem, createdAt: new Date().toISOString() }));
+    return json({ epoch: current }, 201);
   },
 
   // Any epoch's history (read only), so a device several rotations behind can check every step of
@@ -210,7 +244,9 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
   'GET /api/recovery/params': async ({ env }) => {
     const meta = (await getJson<Claimed>(env.DATA, 'meta/claimed')) ?? fail(404);
     const current = (await currentRecovery(env.DATA)) ?? fail(404);
-    return json({ vaultId: meta.vaultId, version: current.version, salt: current.record.salt });
+    // `pqSince`: the switch-over's version and time, so every device shows the same "On since" date.
+    const pq = current.record.pq === true;
+    return json({ vaultId: meta.vaultId, version: current.version, salt: current.record.salt, pq, pqSince: pq ? (current.record.pqSince ?? null) : null });
   },
 
   'POST /api/recovery/login': async (c) => {
@@ -226,17 +262,32 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
   'POST /api/recovery/rotate': async (c) => {
     const { env } = c;
     const session = await requireSession(c.req, env, 'passkey');
-    const body = await readJson(c.req, MAX_JSON);
+    const body = await readJson(c.req, MAX_ROTATE_JSON);
     const current = (await currentRecovery(env.DATA)) ?? fail(409);
     const version = current.version + 1;
     if (body.version !== version) fail(409);
     const recovery = recoveryInput(body);
+    if (body.pq !== undefined && body.pq !== true) fail(400);
+    const pq = body.pq === true;
     const hist = historyCt(body.history, version);
     const given = obj(body.deliveries);
     const ids = await credIds(env);
     // Every registered passkey gets the new data key, or the rotation is refused.
     if (Object.keys(given).length !== ids.length || !ids.every((id) => Object.hasOwn(given, id))) fail(409);
     const deliveries = ids.map((id) => [id, rotationDeliveryInput(given[id])] as const);
+    // Protocol v3 (docs/sync-protocol.md): once on, it stays on. A v3 rotation (the switch-over or any
+    // after it) delivers v3 to every passkey, each of whose ML-KEM key is vouched for in the current
+    // epoch: a KEM record of this epoch, or a v3 rotation delivery of this epoch. A v2 rotation delivers v2 only.
+    if (current.record.pq === true && !pq) fail(409);
+    if (deliveries.some(([, d]) => isV3(d) !== pq)) fail(409);
+    if (pq) {
+      for (const id of ids) {
+        if ((await env.DATA.head(kemKey(current.version, id))) !== null) continue;
+        // A rotation's v3 delivery carries a v3 binding; a registration's delivery carries none.
+        const d = await getJson<Delivery>(env.DATA, deliveryKey(current.version, id));
+        if (d?.v !== 3 || d.binding === undefined) fail(409);
+      }
+    }
     if (body.stepUp === undefined) fail(401);
     const stepUp = stepUpInput(body.stepUp);
     if ('authToken' in stepUp) fail(401);
@@ -248,7 +299,9 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     await putNew(env.DATA, historyKey(version), hist);
     for (const [id, d] of deliveries) await putNew(env.DATA, deliveryKey(version, id), JSON.stringify({ ...d, createdAt: now }));
     // Written last: the new epoch becomes current only once its keys are all in place.
-    await putNew(env.DATA, recoveryKey(version), JSON.stringify({ ...recovery, createdAt: now }));
+    // The switch-over is recorded by the server (never taken from the body) and carried forward.
+    const since = pq ? (current.record.pq === true && current.record.pqSince !== undefined ? current.record.pqSince : { version, createdAt: now }) : null;
+    await putNew(env.DATA, recoveryKey(version), JSON.stringify({ ...recovery, ...(since === null ? {} : { pq: true, pqSince: since }), createdAt: now }));
     return json({ version }, 201);
   },
 

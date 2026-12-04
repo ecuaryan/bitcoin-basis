@@ -55,10 +55,24 @@ export interface RecoveryRecordInput {
   readonly wrappedDk: string;
 }
 
-/** A DK delivered to one passkey's ECDH key. */
+/** A DK delivered to one passkey: v2 (ECDH), or v3 (`v: 3`: ECDH + ML-KEM-1024, with the ML-KEM ciphertext). */
 export interface DeliveryInput {
+  readonly v?: 3;
   readonly ephemeralPublicKey: string;
+  readonly kemCiphertext?: string;
   readonly wrappedDk: string;
+}
+
+/** A passkey's ML-KEM key as uploaded: public key, seed wrapped under its PRF KEK, v3 binding under that epoch's key. */
+export interface KemInput {
+  readonly publicKey: string;
+  readonly wrappedSeed: string;
+  readonly binding: string;
+}
+
+/** A passkey's ML-KEM key record and the epoch it is stored for (vouched for under that epoch's key). */
+export interface KemRecordJSON extends KemInput {
+  readonly epoch: number;
 }
 
 export interface DeliveryJSON extends DeliveryInput {
@@ -82,6 +96,8 @@ export interface RegisterVerifyBody {
   readonly prfSalt: string;
   readonly credentialKey: CredentialKeyJSON;
   readonly delivery: DeliveryJSON;
+  /** The passkey's ML-KEM key for this epoch (protocol v3); required once the vault is post-quantum. */
+  readonly kem?: KemInput;
   readonly claim?: { readonly vaultId: string; readonly recovery: RecoveryRecordInput };
   /** Required for every registration after the claim. */
   readonly stepUp?: StepUp;
@@ -92,11 +108,13 @@ export interface EpochKeys {
   readonly epoch: number;
   readonly delivery: DeliveryJSON | null;
   readonly history: string | null;
+  /** The credential's newest ML-KEM key record (`GET /api/keys` only; `null`: none). */
+  readonly kem?: KemRecordJSON | null;
 }
 
 export interface LoginResult {
   readonly vaultId: string;
-  readonly credential: CredentialKeyJSON & { readonly prfSalt: string };
+  readonly credential: CredentialKeyJSON & { readonly prfSalt: string; readonly kem: KemRecordJSON | null };
   readonly keys: EpochKeys & { readonly delivery: DeliveryJSON };
 }
 
@@ -111,8 +129,10 @@ export interface RotateBody extends RecoveryRecordInput {
   readonly version: number;
   /** The new epoch's history: every older DK sealed under the new one. */
   readonly history: string;
-  /** The new DK for every registered passkey, by credential id, with the passkey re-bound under the new DK. */
+  /** The new DK for every registered passkey, by credential id, with the passkey re-bound under the new DK (v3: over both keys). */
   readonly deliveries: Readonly<Record<string, DeliveryInput & { readonly binding: string }>>;
+  /** Protocol v3: the switch-over rotation and every one after it (all deliveries v3). */
+  readonly pq?: true;
   readonly stepUp: StepUp;
 }
 
@@ -121,12 +141,19 @@ export interface ServerCredential {
   readonly publicKey: string;
   readonly epoch: number;
   readonly binding: string;
+  /** 3: `binding` is a v3 one (over the EC and the ML-KEM public key), from a v3 rotation delivery. */
+  readonly bindingV: 2 | 3;
+  readonly kem: KemRecordJSON | null;
 }
 
 export interface RecoveryParams {
   readonly vaultId: string;
   readonly version: number;
   readonly salt: string;
+  /** The current recovery record says protocol v3 is on (only the server's word; devices keep their own `pqSince`). */
+  readonly pq: boolean;
+  /** When it was turned on (the switch-over recovery record's `createdAt`, ms), `null` when off or unknown. Shown only. */
+  readonly pqSinceAt: number | null;
 }
 
 export interface RemoteBlob {
@@ -169,6 +196,8 @@ export interface ApiClient {
   credentials(): Promise<ServerCredential[]>;
   /** The current epoch and a credential's newest delivery (passkey session). */
   keys(credentialId: string): Promise<EpochKeys>;
+  /** Store this session's passkey's ML-KEM key for the current epoch (only-if-new; passkey session for that passkey). */
+  storeKem(body: KemInput & { readonly credentialId: string; readonly epoch: number }, opts?: RequestOptions): Promise<{ epoch: number }>;
   /** Epoch `epoch`'s history (older keys sealed under DK_epoch), `null` if there is none (passkey session). */
   history(epoch: number, opts?: RequestOptions): Promise<string | null>;
   uploadBlob(blob: Bytes): Promise<{ key: string }>;
@@ -262,13 +291,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (keys.delivery === null) throw bad('login without a delivery');
       return {
         vaultId: str(r.vaultId),
-        credential: { prfSalt: str(c.prfSalt), publicKey: str(c.publicKey), wrappedPrivateKey: str(c.wrappedPrivateKey), epoch: int(c.epoch), binding: str(c.binding) },
+        credential: { prfSalt: str(c.prfSalt), publicKey: str(c.publicKey), wrappedPrivateKey: str(c.wrappedPrivateKey), epoch: int(c.epoch), binding: str(c.binding), kem: kemRecord(c.kem) },
         keys: { ...keys, delivery: keys.delivery },
       };
     },
     async recoveryParams(opts) {
       const r = obj(await request('GET', '/api/recovery/params', undefined, undefined, opts));
-      return { vaultId: str(r.vaultId), version: int(r.version), salt: str(r.salt) };
+      return { vaultId: str(r.vaultId), version: int(r.version), salt: str(r.salt), pq: r.pq === true, pqSinceAt: r.pq === true ? sinceAt(r.pqSince) : null };
     },
     async recoveryLogin(authToken, opts) {
       const r = obj(await post('/api/recovery/login', { authToken }, opts));
@@ -286,11 +315,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (!Array.isArray(r.credentials)) throw bad('credentials');
       return r.credentials.map((c: unknown) => {
         const o = obj(c);
-        return { id: str(o.id), publicKey: str(o.publicKey), epoch: int(o.epoch), binding: str(o.binding) };
+        return { id: str(o.id), publicKey: str(o.publicKey), epoch: int(o.epoch), binding: str(o.binding), bindingV: o.bindingV === 3 ? 3 : 2, kem: kemRecord(o.kem) };
       });
     },
     async keys(credentialId) {
       return epochKeys(await request('GET', `/api/keys?${new URLSearchParams({ credential: credentialId }).toString()}`));
+    },
+    async storeKem(body, opts) {
+      const r = obj(await post('/api/credentials/kem', body, opts));
+      return { epoch: int(r.epoch) };
     },
     async history(epoch, opts) {
       const r = obj(await request('GET', `/api/history?${new URLSearchParams({ epoch: String(epoch) }).toString()}`, undefined, undefined, opts));
@@ -363,13 +396,28 @@ function optStr(v: unknown): string | null {
 }
 function delivery(v: unknown): DeliveryJSON {
   const o = obj(v);
-  return { epoch: int(o.epoch), ephemeralPublicKey: str(o.ephemeralPublicKey), wrappedDk: str(o.wrappedDk) };
+  if (o.v === undefined) return { epoch: int(o.epoch), ephemeralPublicKey: str(o.ephemeralPublicKey), wrappedDk: str(o.wrappedDk) };
+  if (o.v !== 3) throw bad('unknown delivery version');
+  return { epoch: int(o.epoch), v: 3, ephemeralPublicKey: str(o.ephemeralPublicKey), kemCiphertext: str(o.kemCiphertext), wrappedDk: str(o.wrappedDk) };
+}
+function kemRecord(v: unknown): KemRecordJSON | null {
+  if (v === null || v === undefined) return null;
+  const o = obj(v);
+  return { epoch: int(o.epoch), publicKey: str(o.publicKey), wrappedSeed: str(o.wrappedSeed), binding: str(o.binding) };
 }
 function epochKeys(v: unknown): EpochKeys {
   const r = obj(v);
-  return { epoch: int(r.epoch), delivery: r.delivery === null || r.delivery === undefined ? null : delivery(r.delivery), history: optStr(r.history) };
+  return { epoch: int(r.epoch), delivery: r.delivery === null || r.delivery === undefined ? null : delivery(r.delivery), history: optStr(r.history), kem: kemRecord(r.kem) };
 }
 function challenge<T>(v: unknown): ChallengeOptions<T> {
   const r = obj(v);
   return { options: obj(r.options) as T, challengeToken: str(r.challengeToken) };
+}
+
+/** The switch-over time from `pqSince: { version, createdAt }` (ISO), or `null` when it isn't one. */
+function sinceAt(v: unknown): number | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const at = (v as { createdAt?: unknown }).createdAt;
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
 }

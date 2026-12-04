@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import type { Vault, VaultStatus } from '../vault/index.ts';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { PostQuantumStatus, Vault, VaultStatus } from '../vault/index.ts';
 import { sessionMemory } from './session-memory.ts';
 import { kitHandoff } from './recovery-handoff.ts';
 
@@ -42,6 +42,31 @@ export function useVaultStatus(): VaultStatus {
 export function useVaultStatusOptional(): VaultStatus | null {
   const vault = useVaultOptional();
   return useSyncExternalStore(vault === null ? NO_STATUS.subscribe : (cb) => vault.subscribe(cb), vault === null ? NO_STATUS.snapshot : () => vault.status);
+}
+
+/**
+ * Post-quantum protection for Settings (protocol v3): ML-KEM in this browser, on or off, and "N of M
+ * passkeys ready". Asked again whenever the vault's status changes (unlock, sign-in, sync, rotation);
+ * `null` until the first answer. Turning it on is `vault.turnOnPostQuantum()`, which returns the new
+ * recovery code like `rotateRecoveryCode()` (hand it to the kit the same way).
+ */
+export function usePostQuantumStatus(): PostQuantumStatus | null {
+  const vault = useVault();
+  const status = useVaultStatus();
+  const [pq, setPq] = useState<PostQuantumStatus | null>(null);
+  useEffect(() => {
+    let live = true;
+    vault.postQuantumStatus().then(
+      (s) => {
+        if (live) setPq(s);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [vault, status]);
+  return pq;
 }
 
 export function usePendingKit() {

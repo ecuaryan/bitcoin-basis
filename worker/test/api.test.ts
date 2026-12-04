@@ -200,7 +200,7 @@ describe('append-only storage', () => {
 describe('request guards', () => {
   it('rejects a wrong or missing Origin on every non-GET route', async () => {
     const { client } = await claimVault(server);
-    const routes = ['/api/register/options', '/api/register/verify', '/api/login/options', '/api/login/verify', '/api/stepup/options', '/api/recovery/login', '/api/recovery/rotate', '/api/logout'];
+    const routes = ['/api/register/options', '/api/register/verify', '/api/login/options', '/api/login/verify', '/api/stepup/options', '/api/recovery/login', '/api/recovery/rotate', '/api/credentials/kem', '/api/logout'];
     for (const path of routes) {
       for (const origin of ['https://evil.example', `${ORIGIN}.evil.example`, 'null', null]) {
         const res = await client.post(path, {}, { origin });
@@ -394,7 +394,7 @@ describe('recovery and epochs', () => {
     const { vault } = await claimVault(server);
     const c = new Client(server);
     const params = await c.get('/api/recovery/params');
-    expect(params.data).toEqual({ vaultId: vault.vaultId, version: 1, salt: vault.recovery.salt });
+    expect(params.data).toEqual({ vaultId: vault.vaultId, version: 1, salt: vault.recovery.salt, pq: false, pqSince: null });
 
     expect((await c.post('/api/recovery/login', { authToken: b64u(randomBytes(32)) })).status).toBe(401);
     expect((await c.post('/api/recovery/login', { authToken: 'short' })).status).toBe(400);
@@ -438,7 +438,7 @@ describe('recovery and epochs', () => {
     expect((await keysUnder('epoch/000002/')).sort()).toEqual([`epoch/000002/cred/${auth.id}`, `epoch/000002/cred/${second.id}`, 'epoch/000002/history'].sort());
 
     const c = new Client(server);
-    expect((await c.get('/api/recovery/params')).data).toEqual({ vaultId: vault.vaultId, version: 2, salt: next.recovery.salt });
+    expect((await c.get('/api/recovery/params')).data).toEqual({ vaultId: vault.vaultId, version: 2, salt: next.recovery.salt, pq: false, pqSince: null });
     // The old code can't sign in any more, and its existing session is dead.
     expect((await c.post('/api/recovery/login', { authToken: vault.authToken })).status).toBe(401);
     expect((await oldRecovery.get('/api/blobs')).status).toBe(401);
@@ -449,7 +449,7 @@ describe('recovery and epochs', () => {
     const { ephemeralPublicKey, wrappedDk, binding } = body.deliveries[second.id] as { ephemeralPublicKey: string; wrappedDk: string; binding: string };
     expect(login.data.keys).toEqual({ epoch: 2, delivery: { epoch: 2, ephemeralPublicKey, wrappedDk }, history: body.history });
     // The credential list now carries each passkey's binding re-made under the epoch-2 key.
-    expect((await client.get('/api/credentials')).data.credentials).toContainEqual({ id: second.id, publicKey: expect.any(String), epoch: 2, binding });
+    expect((await client.get('/api/credentials')).data.credentials).toContainEqual({ id: second.id, publicKey: expect.any(String), epoch: 2, binding, bindingV: 2, kem: null });
     expect((await client.post('/api/blobs', fakeBlob(1, 1))).status).toBe(409);
     expect((await client.post('/api/blobs', fakeBlob(1, 2))).status).toBe(201);
     // New passkeys must come with keys for the current epoch.
@@ -461,10 +461,10 @@ describe('recovery and epochs', () => {
     const { client, auth } = await claimVault(server);
     const creds = await client.get('/api/credentials');
     expect(creds.status).toBe(200);
-    expect(creds.data.credentials).toEqual([{ id: auth.id, publicKey: expect.any(String), epoch: 1, binding: expect.any(String) }]);
+    expect(creds.data.credentials).toEqual([{ id: auth.id, publicKey: expect.any(String), epoch: 1, binding: expect.any(String), bindingV: 2, kem: null }]);
     const keys = await client.get(`/api/keys?credential=${auth.id}`);
     expect(keys.data).toMatchObject({ epoch: 1, delivery: { epoch: 1 }, history: null });
-    expect((await client.get(`/api/keys?credential=${b64u(randomBytes(32))}`)).data).toEqual({ epoch: 1, delivery: null, history: null });
+    expect((await client.get(`/api/keys?credential=${b64u(randomBytes(32))}`)).data).toEqual({ epoch: 1, delivery: null, history: null, kem: null });
     expect((await client.get('/api/keys?credential=x')).status).toBe(400);
   });
 

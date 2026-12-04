@@ -7,7 +7,7 @@
  * old code therefore opens nothing written after the rotation.
  *
  * While locked, nothing secret is in memory. While unlocked, it holds the non-extractable data keys,
- * the passkey's non-extractable ECDH private key (to receive the next epoch's key), and the
+ * the passkey's non-extractable ECDH and ML-KEM private keys (to receive the next epoch's key), and the
  * non-extractable KEK plus wrapping of the current DK (to wrap new copies for an added passkey or a
  * rotation). Raw key bytes and PRF outputs are wiped as soon as they are used, on every path.
  *
@@ -17,7 +17,7 @@
  * is slow or unreachable (passkey PRF only), syncing later.
  */
 import { isAborted, linkedController, raceAbort, settleWithin } from './abort.ts';
-import { ApiError, createApiClient, isUnreachable, type ApiClient, type ChallengeOptions, type DeliveryJSON, type LoginResult, type RequestOptions, type StepUp } from './api.ts';
+import { ApiError, createApiClient, isUnreachable, type ApiClient, type ChallengeOptions, type DeliveryJSON, type KemInput, type KemRecordJSON, type LoginResult, type RecoveryParams, type RequestOptions, type RotateBody, type ServerCredential, type StepUp } from './api.ts';
 import { concatBytes, fromBase64Url, randomBytes, toBase64Url, wipe, type Bytes } from './bytes.ts';
 import { EncryptedLedgerStore, type Readability, type SyncResult, type SyncStatus } from './encrypted-store.ts';
 import { defaultChannel, realScheduler, type BroadcastLike, type Scheduler } from './env.ts';
@@ -27,30 +27,40 @@ import { flushPendingSaves } from '../lib/pending-saves.ts';
 import {
   authVerifier,
   bindCredential,
+  bindCredentialV3,
   credentialKeyAad,
   deliverDataKey,
+  deliverDataKeyV3,
   deriveRecoveryAuthToken,
   deriveRecoveryKek,
   derivePasskeyKek,
   generateCredentialKey,
+  generateKemKey,
   importDataKey,
   KeyError,
+  kemKeyMatches,
+  kemSeedAad,
   makeKeyCheck,
   newDataKeyBytes,
   openDelivery,
-  openHistory,
+  openDeliveryV3,
   openHistoryBytes,
+  openHistoryV,
   SALT_BYTES,
   sameDataKey,
   sealHistory,
+  supportsMlKem,
   unwrapCredentialKey,
   unwrapDataKey,
   unwrapDataKeyBytes,
+  unwrapKemSeed,
   verifyCredentialBinding,
+  verifyCredentialBindingV3,
   verifyKeyCheck,
   wrapAad,
   wrapCredentialKey,
   wrapDataKey,
+  wrapKemSeed,
 } from './keys.ts';
 import { browserCredentials, createPasskey, detectPrfSupport, evaluatePrf, getAssertion, PasskeyError, type CredentialsLike, type PrfSupport, type PublicKeyCredentialRequestOptionsJSON } from './passkey.ts';
 import { RECORD_FORMAT, RECORD_KEY, parseRecord, type StoredCredential, type StoredDelivery, type StoredKeyCheck, type StoredRecovery, type VaultRecord } from './record.ts';
@@ -112,6 +122,27 @@ export interface AddPasskeyResult {
   readonly adopted: boolean;
 }
 
+/** Post-quantum protection (protocol v3, docs/sync-protocol.md) as far as this device can tell. */
+export interface PostQuantumStatus {
+  /** This browser's Web Crypto has ML-KEM-1024. */
+  readonly supported: boolean;
+  /** On: this device has seen a post-quantum epoch (or made the switch), or the server's current recovery record says so. */
+  readonly on: boolean;
+  /** Passkeys whose ML-KEM key is vouched for under the current key (`null`: unknown, needs an unlocked passkey session online). */
+  readonly ready: number | null;
+  /** Registered passkeys (`null`: unknown). */
+  readonly total: number | null;
+  /** `turnOnPostQuantum()` would go ahead now: supported, not on yet, and every passkey ready. */
+  readonly canTurnOn: boolean;
+  /** When it was turned on (the switch-over recovery record's time, ms, the same on every device; kept for offline), `null` if not known here. */
+  readonly since: number | null;
+  /**
+   * This device's passkey can't get ready: the server holds an ML-KEM key record for it that doesn't
+   * open with it (damaged or planted), and accepts no other. It has to be removed by hand.
+   */
+  readonly stuck: boolean;
+}
+
 export interface UnlockResult {
   readonly via: 'passkey' | 'recovery';
   /** Result of the first sync, or `null` when it runs in the background. */
@@ -143,6 +174,8 @@ export interface VaultOptions {
   readonly pollIntervalMs?: number;
   /** How long an unlock waits for the server before the prompt. Default `UNLOCK_NETWORK_MS`. */
   readonly unlockNetworkMs?: number;
+  /** Whether this browser has ML-KEM-1024 (protocol v3). Default: `supportsMlKem()` (native Web Crypto, checked once). */
+  readonly mlKem?: () => Promise<boolean>;
   /**
    * Runs before the idle auto-lock drops the keys, so a save that was waiting (a note typed a moment
    * ago) is finished first. Waited for at most `AUTO_LOCK_FLUSH_MS`. Default: the app's pending saves.
@@ -170,13 +203,35 @@ interface Session {
   current: Rewrap;
   /** The current epoch's history ciphertext (older keys under DK_epoch), `null` for epoch 1. */
   history: Bytes | null;
-  /** The passkey this session unlocked (or later signed in) with, and its ECDH private key (to receive newer epochs). */
-  credential: { readonly id: string; readonly privateKey: CryptoKey; readonly publicKey: Bytes } | null;
+  /**
+   * The passkey this session unlocked (or later signed in) with, its ECDH private key and, once it has
+   * one here, its ML-KEM private key (both non-extractable; to receive newer epochs, v2 or v3).
+   */
+  credential: { readonly id: string; readonly privateKey: CryptoKey; readonly publicKey: Bytes; readonly kem: KemKeys | null } | null;
   /** Unlocked with the recovery code: its auth token, the step-up proof for adding a passkey. Wiped on lock. */
   recoveryToken: Bytes | null;
 }
 
+/** A passkey's ML-KEM-1024 key pair as held in memory: the private key non-extractable, decapsulate only. */
+interface KemKeys {
+  readonly privateKey: CryptoKey;
+  readonly publicKey: Bytes;
+}
+
 type CredentialKeys = NonNullable<Session['credential']>;
+
+/** A passkey's ML-KEM key as stored (device record or server): public key and wrapped seed, base64url. */
+interface KemFields {
+  readonly kemPublicKey: string;
+  readonly wrappedKemSeed: string;
+}
+
+/** A passkey's keys opened with its PRF output: the session's copy, the KEK (for a quiet upgrade, never kept) and its stored ML-KEM key. */
+interface OpenedCredential {
+  readonly credential: CredentialKeys;
+  readonly kek: CryptoKey;
+  readonly kem: KemFields | null;
+}
 
 /** What the device stored before a fresh unlock (so a refused one removes only what it added). */
 interface Snapshot {
@@ -201,6 +256,14 @@ export class Vault {
   readonly store: EncryptedLedgerStore;
 
   private record: VaultRecord | null;
+  /**
+   * Proof of post-quantum seen since the record was last written (a v3-sealed history or recovery
+   * wrapping, which only a holder of that epoch's key can make): the first such epoch, merged into the
+   * record's `pqSince` at its next write. Only ever makes the device stricter.
+   */
+  private pqSeen: { readonly vaultId: string; readonly epoch: number } | null = null;
+  /** Passkeys whose ML-KEM key record on the server doesn't open with them (found by the quiet upgrade). */
+  private readonly kemStuck = new Set<string>();
   private session: Session | null = null;
   /** What kind of server session the cookie holds, as far as this tab knows. */
   private serverSession: 'passkey' | 'recovery' | null = null;
@@ -240,6 +303,7 @@ export class Vault {
   private readonly env: VaultEnvironment | null;
   private readonly unlockNetworkMs: number;
   private readonly beforeAutoLock: () => Promise<void>;
+  private readonly mlKem: () => Promise<boolean>;
   private cachedStatus: VaultStatus | null = null;
 
   /** Open the vault stored on this device (or an empty one). */
@@ -265,6 +329,7 @@ export class Vault {
     this.autoLockMinutes = options.autoLockMinutes ?? 5;
     this.unlockNetworkMs = options.unlockNetworkMs ?? UNLOCK_NETWORK_MS;
     this.beforeAutoLock = options.beforeAutoLock ?? flushPendingSaves;
+    this.mlKem = options.mlKem ?? supportsMlKem;
     this.env =
       options.environment === undefined
         ? { document: typeof document === 'undefined' ? null : document, window: typeof window === 'undefined' ? null : window }
@@ -386,7 +451,8 @@ export class Vault {
         if (prfOutput === null) throw new VaultError('prf-unavailable');
         const kek = await derivePasskeyKek(prfOutput, prfSalt);
         wipe(prfOutput);
-        const made = await makeCredentialKeys(vaultId, pk.credentialId, kek, rawDk, dk, 1, prfSalt);
+        // With ML-KEM here, the passkey gets its one ML-KEM key pair now (the delivery stays classic until the switch).
+        const made = await makeCredentialKeys(vaultId, pk.credentialId, kek, rawDk, dk, 1, prfSalt, { kem: await this.mlKem(), v3: false });
         // Sets the session cookie.
         await this.api
           .registerVerify({
@@ -395,6 +461,7 @@ export class Vault {
             prfSalt: b64(prfSalt),
             credentialKey: made.credentialKey,
             delivery: made.delivery,
+            ...(made.kem === null ? {} : { kem: made.kem }),
             claim: { vaultId, recovery: { salt: b64(salt), authVerifier: b64(await authVerifier(token)), wrappedDk: b64(recWrapped) } },
           })
           .catch((e: unknown) => {
@@ -418,7 +485,7 @@ export class Vault {
             keys: new Map([[1, dk]]),
             current: { kek: recKek, wrapped: recWrapped, aad: recAad },
             history: null,
-            credential: { id: pk.credentialId, privateKey: made.privateKey, publicKey: made.publicKey },
+            credential: made.credential,
             recoveryToken: null,
           });
           void this.store.sync();
@@ -506,7 +573,7 @@ export class Vault {
         if (this.record !== null && login.vaultId !== this.record.vaultId) throw new VaultError('vault-mismatch');
         const local = this.record?.credentials.find((c) => c.id === assertion.credentialId);
         const server = login.credential;
-        const fromServer: StoredDelivery = { epoch: login.keys.delivery.epoch, ephemeralPublicKey: login.keys.delivery.ephemeralPublicKey, wrappedDk: login.keys.delivery.wrappedDk };
+        const fromServer = storedDelivery(login.keys.delivery);
         let delivery = newestDelivery(local?.delivery, login.keys.delivery);
         let history = delivery === local?.delivery ? (this.record?.histories[String(delivery.epoch)] ?? null) : login.keys.history;
         if (prfOutput === null) {
@@ -522,8 +589,10 @@ export class Vault {
           prfSalt: local?.prfSalt ?? server.prfSalt,
           wrappedPrivateKey: local?.wrappedPrivateKey ?? server.wrappedPrivateKey,
           publicKey: local?.publicKey ?? server.publicKey,
+          ...(local?.kemPublicKey !== undefined && local.wrappedKemSeed !== undefined ? { kemPublicKey: local.kemPublicKey, wrappedKemSeed: local.wrappedKemSeed } : {}),
         };
-        const credential = await this.credentialKeys(login.vaultId, { ...cred, delivery }, out);
+        const unlocked = await this.credentialKeys(login.vaultId, { ...cred, delivery }, out, server.kem);
+        const credential = unlocked.credential;
         const record = this.record;
         const net = { signal, timeoutMs: this.unlockNetworkMs };
         const open = async (d: StoredDelivery, h: string | null) => {
@@ -550,7 +619,7 @@ export class Vault {
           opened = await open(delivery, history);
         }
         const { session, walked } = opened;
-        const stored: StoredCredential = { ...cred, delivery };
+        const stored: StoredCredential = withKem({ ...cred, delivery }, unlocked.kem);
         // Nothing to compare with (a fresh device, a damaged check, or an older record unlocked with a
         // passkey it doesn't hold): trust the newest key only until the records open with it.
         const unconfirmed = record === null || record.keyCheckLost === true || (record.keyCheck === null && !opened.anchored && delivery !== local?.delivery);
@@ -561,23 +630,82 @@ export class Vault {
         if (fresh) {
           const prior = await this.snapshot();
           const base = emptyRecord(login.vaultId, this.origin, this.scheduler.now());
-          await this.putRecord(withEpoch({ ...base, credentials: [stored], histories: histories({}), keyCheck }, login.keys.epoch, this.scheduler.now()));
+          await this.putRecord(withPq(withEpoch({ ...base, credentials: [stored], histories: histories({}), keyCheck }, login.keys.epoch, this.scheduler.now()), delivery));
           this.assertLive(gen, signal);
           await this.begin(session, signal);
           this.keysRefused = false;
           const sync = await this.store.sync();
           if (this.keysRefused) await this.refuseFreshKeys(prior);
+          else await this.quietUpgrade(session, unlocked, login, net);
           return { via: 'passkey', sync };
         }
-        await this.updateRecord((r) => withEpoch(setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: histories(r.histories) }, keyCheck), login.keys.epoch, this.scheduler.now()));
+        await this.updateRecord((r) => withPq(withEpoch(setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: histories(r.histories) }, keyCheck), login.keys.epoch, this.scheduler.now()), delivery));
         this.assertLive(gen, signal);
         await this.begin(session, signal);
+        await this.quietUpgrade(session, unlocked, login, net);
         void this.store.sync();
         return { via: 'passkey', sync: null };
       } finally {
         wipe(prfOutput);
       }
     });
+  }
+
+  /**
+   * The quiet upgrade (protocol v3), right after a passkey unlock online: if this passkey's ML-KEM key
+   * isn't vouched for in the current epoch yet (no KEM record bound under the current key, and no v3
+   * delivery of this epoch to it), bind it under the current key and upload it. It reuses the
+   * passkey's one key pair (from this device or the server) or makes it now, under the KEK this unlock
+   * already derived: no extra prompt. Never fails the unlock: anything that goes wrong is tried again
+   * at the next unlock. Skipped without ML-KEM, without a passkey session, on a device whose key is
+   * not confirmed yet, and when the session doesn't hold the current epoch's key.
+   */
+  private async quietUpgrade(session: Session, unlocked: OpenedCredential, login: LoginResult, net: RequestOptions): Promise<void> {
+    try {
+      const cred = session.credential;
+      const epoch = login.keys.epoch;
+      if (cred === null || cred.id !== unlocked.credential.id || this.serverSession !== 'passkey' || session.epoch !== epoch || this.record?.keyCheck?.unconfirmed === true || !(await this.mlKem())) return;
+      const dk = currentDk(session);
+      const delivery = login.keys.delivery;
+      if (cred.kem !== null && delivery.epoch === epoch && delivery.kemCiphertext !== undefined) return;
+      const theirs = login.credential.kem;
+      if (cred.kem !== null && theirs !== null && theirs.epoch === epoch && theirs.publicKey === b64(cred.kem.publicKey)) {
+        if (await verifyCredentialBindingV3(dk, session.vaultId, cred.id, epoch, cred.publicKey, cred.kem.publicKey, unb64(theirs.binding))) return;
+      }
+      let keys = cred.kem;
+      let fields = unlocked.kem;
+      if (keys === null || fields === null) {
+        // This passkey's only ML-KEM key pair, made now.
+        const k = await generateKemKey();
+        const aad = kemSeedAad(session.vaultId, cred.id);
+        const wrapped = await wrapKemSeed(k.privateKey, unlocked.kek, aad);
+        keys = { privateKey: await unwrapKemSeed(wrapped, unlocked.kek, aad), publicKey: k.publicKey };
+        fields = { kemPublicKey: b64(k.publicKey), wrappedKemSeed: b64(wrapped) };
+      }
+      const binding = b64(await bindCredentialV3(dk, session.vaultId, cred.id, epoch, cred.publicKey, keys.publicKey));
+      try {
+        await this.api.storeKem({ credentialId: cred.id, epoch, publicKey: fields.kemPublicKey, wrappedSeed: fields.wrappedKemSeed, binding }, net);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.kind === 'conflict')) throw e;
+        // Another device of this passkey stored its key first (one key pair per passkey): use that one.
+        const stored = (await this.api.keys(cred.id)).kem ?? null;
+        const adopted = await this.openKem(session.vaultId, cred.id, unlocked.kek, stored === null ? null : { kemPublicKey: stored.publicKey, wrappedKemSeed: stored.wrappedSeed });
+        // The server keeps a key record this passkey can't open, and takes no other: removed by hand only.
+        if (adopted === null) {
+          this.kemStuck.add(cred.id);
+          return;
+        }
+        keys = adopted.keys;
+        fields = adopted.fields;
+      }
+      this.kemStuck.delete(cred.id);
+      if (this.session !== session) return;
+      session.credential = { ...cred, kem: keys };
+      const kem = fields;
+      await this.updateRecord((r) => ({ ...r, credentials: r.credentials.map((c) => (c.id === cred.id ? withKem(c, kem) : c)) }));
+    } catch {
+      // Best effort: the next unlock tries again.
+    }
   }
 
   /** Open the local copy with a PRF output from one of this device's passkeys (no server). Wipes `prfOutput`. */
@@ -589,7 +717,7 @@ export class Vault {
       throw new VaultError('passkey-rejected', 'this passkey is not set up on this device');
     }
     const history = record.histories[String(stored.delivery.epoch)] ?? null;
-    const session = await this.openWithPasskey(record.vaultId, stored, prfOutput, history);
+    const { session } = await this.openWithPasskey(record.vaultId, stored, prfOutput, history);
     // The stored delivery must chain back to the key this device accepted (its key check).
     await this.checkChain(record.vaultId, session.keys, session.epoch, new Map(), record.keyCheck, record.histories, 'local');
     this.assertLive(gen, signal);
@@ -651,10 +779,10 @@ export class Vault {
         if (this.record !== null && local !== null) {
           const salt = unb64(local.salt);
           const kek = await deriveRecoveryKek(code.secret, salt);
-          const aad = wrapAad(this.record.vaultId, { type: 'recovery', version: local.version });
           const wrapped = unb64(local.wrappedDk);
-          const dk = await unwrapDataKey(wrapped, kek, aad).catch(() => null);
-          if (dk !== null) {
+          const rec = await this.openRecovery(this.record.vaultId, local.version, wrapped, kek);
+          if (rec !== null) {
+            const { dk, aad } = rec;
             token = await deriveRecoveryAuthToken(code.secret, salt);
             const keys = await this.epochKeys(this.record.vaultId, local.version, dk, this.record.histories[String(local.version)] ?? null);
             await this.checkChain(this.record.vaultId, keys, local.version, new Map(), confirmedOnly(this.record.keyCheck), this.record.histories, 'code');
@@ -696,11 +824,10 @@ export class Vault {
         this.sessionStarted('recovery', ctrl);
         step('opening');
         const kek = await deriveRecoveryKek(code.secret, salt);
-        const aad = wrapAad(params.vaultId, { type: 'recovery', version: login.version });
         const wrapped = unb64(login.wrappedDk);
-        const dk = await unwrapDataKey(wrapped, kek, aad).catch((e: unknown) => {
-          throw new VaultError('wrong-recovery-code', undefined, { cause: e });
-        });
+        const rec = await this.openRecovery(params.vaultId, login.version, wrapped, kek);
+        if (rec === null) throw new VaultError('wrong-recovery-code');
+        const { dk, aad } = rec;
         const keys = await this.epochKeys(params.vaultId, login.version, dk, login.history);
         // The code proves the newest key; it must still be the chain this device already holds.
         await this.checkChain(params.vaultId, keys, login.version, new Map(), confirmedOnly(this.record?.keyCheck ?? null), {}, 'code');
@@ -768,10 +895,17 @@ export class Vault {
         wipe(prfOutput);
         prfOutput = null;
         raw = await this.currentRaw(session);
-        const made = await makeCredentialKeys(session.vaultId, pk.credentialId, kek, raw, currentDk(session), session.epoch, prfSalt);
+        // With ML-KEM here the new passkey gets its one ML-KEM key pair now; once post-quantum is on (as
+        // this device knows it, or the server says), it must, and its delivery is v3.
+        const kem = await this.mlKem();
+        const pq = this.pqSinceNow() !== undefined || (kem && (await this.serverPq()));
+        if (pq && !kem) throw new VaultError('pq-unsupported');
+        const made = await makeCredentialKeys(session.vaultId, pk.credentialId, kek, raw, currentDk(session), session.epoch, prfSalt, { kem, v3: pq });
         await this.api
-          .registerVerify({ response: pk.response, challengeToken: opts.challengeToken, prfSalt: b64(prfSalt), credentialKey: made.credentialKey, delivery: made.delivery, stepUp })
-          .catch((e: unknown) => {
+          .registerVerify({ response: pk.response, challengeToken: opts.challengeToken, prfSalt: b64(prfSalt), credentialKey: made.credentialKey, delivery: made.delivery, ...(made.kem === null ? {} : { kem: made.kem }), stepUp })
+          .catch(async (e: unknown) => {
+            // A browser without ML-KEM can't add a passkey once the server is post-quantum.
+            if (!kem && e instanceof ApiError && e.kind === 'conflict' && (await this.serverPq().catch(() => false))) throw new VaultError('pq-unsupported', undefined, { cause: e });
             throw mapApi(e);
           });
         this.sessionStarted('passkey');
@@ -806,17 +940,19 @@ export class Vault {
       if (prfOutput === null) throw new VaultError('synced-passkey-no-prf');
       const local = this.record?.credentials.find((c) => c.id === a.credentialId);
       const server = login.credential;
-      const stored: StoredCredential = {
+      const base: StoredCredential = {
         id: a.credentialId,
         prfSalt: local?.prfSalt ?? server.prfSalt,
         wrappedPrivateKey: local?.wrappedPrivateKey ?? server.wrappedPrivateKey,
         publicKey: local?.publicKey ?? server.publicKey,
         delivery: newestDelivery(local?.delivery, login.keys.delivery),
+        ...(local?.kemPublicKey !== undefined && local.wrappedKemSeed !== undefined ? { kemPublicKey: local.kemPublicKey, wrappedKemSeed: local.wrappedKemSeed } : {}),
       };
-      const history = stored.delivery === local?.delivery ? (this.record?.histories[String(stored.delivery.epoch)] ?? null) : login.keys.history;
+      const history = base.delivery === local?.delivery ? (this.record?.histories[String(base.delivery.epoch)] ?? null) : login.keys.history;
       const out = prfOutput;
       prfOutput = null;
-      const opened = await this.openWithPasskey(login.vaultId, stored, out, history);
+      const { session: opened, opened: keys } = await this.openWithPasskey(login.vaultId, base, out, history, server.kem);
+      const stored = withKem(base, keys.kem);
       // The key it opens must be this vault's key as this session already holds it, or a newer one
       // that chains back to it.
       if (opened.epoch <= session.epoch) {
@@ -829,10 +965,13 @@ export class Vault {
       session.credential ??= opened.credential;
       const keyCheck = await this.adopt(session, opened);
       await this.updateRecord((r) =>
-        withEpoch(
-          setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
-          login.keys.epoch,
-          this.scheduler.now(),
+        withPq(
+          withEpoch(
+            setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
+            login.keys.epoch,
+            this.scheduler.now(),
+          ),
+          stored.delivery,
         ),
       );
       this.store.setKeys(storeKeys(session));
@@ -847,103 +986,204 @@ export class Vault {
    * goes to every registered passkey and under the new code, and the older keys are sealed under it.
    * The old code then opens nothing written from now on, signs in nowhere, and is dropped by every
    * device on its next sync. Needs a passkey on this device (one prompt). Returns the new code ONCE.
+   * Once post-quantum protection is on, every rotation is a post-quantum one (v3 deliveries only).
    */
   rotateRecoveryCode(): Promise<{ recoveryCode: string }> {
-    return this.exclusive(async () => {
-      const session = this.requireSession();
-      this.requireCredentials();
-      if (this.knownCredentials().length === 0) throw new VaultError('no-passkey', 'add a passkey on this device before making a new recovery code');
-      // A new device must first show that its key opens the records: a rotation re-seals every older key.
-      await this.requireConfirmedKeys();
-      await this.flushLogout();
-      // Rotation needs a passkey session; a recovery-code session can't rotate.
-      if (this.serverSession !== 'passkey') await this.passkeyLogin();
-      await this.refresh();
-      const params = await this.api.recoveryParams().catch((e: unknown) => {
-        throw mapApi(e);
-      });
-      if (params.vaultId !== session.vaultId) throw new VaultError('vault-mismatch');
-      if (params.version !== session.epoch) throw new VaultError('server', `the server is at epoch ${params.version}, this device at ${session.epoch}`);
-      const stepUp = await this.passkeyStepUp('rotate');
+    return this.exclusive(() => this.rotate(false));
+  }
 
-      // Only deliver the new key to passkeys vouched for under the CURRENT key: registered in this
-      // epoch, or re-bound by the rotation that started it. An old key (which an old recovery code
-      // yields) can't vouch for anything any more, so a record planted with one fails here.
-      const list = await this.api.credentials().catch((e: unknown) => {
-        throw mapApi(e);
-      });
-      const current = currentDk(session);
-      for (const c of list) {
-        const ok = c.epoch === session.epoch && (await verifyCredentialBinding(current, session.vaultId, c.id, c.epoch, unb64(c.publicKey), unb64(c.binding)));
-        if (!ok) throw new VaultError('server', 'a passkey record on the server is not vouched for by the current key; it may have been planted');
-      }
+  /**
+   * Turn on post-quantum protection (protocol v3, docs/sync-protocol.md): the switch-over rotation. It
+   * is a recovery-code rotation whose new data key goes to every passkey as a v3 (hybrid ECDH +
+   * ML-KEM-1024) delivery, with `pq: true` in the new recovery record. From then on this device (and
+   * every device that opens a v3 delivery) produces and accepts only v3 deliveries. Needs ML-KEM in
+   * this browser (`pq-unsupported`) and every passkey's ML-KEM key in place (`pq-not-ready`: unlock
+   * once with each passkey). Returns the new recovery code ONCE, like `rotateRecoveryCode`.
+   */
+  turnOnPostQuantum(): Promise<{ recoveryCode: string }> {
+    return this.exclusive(() => this.rotate(true));
+  }
 
-      const version = session.epoch + 1;
-      const rawNew = newDataKeyBytes();
-      let rawCur: Bytes | null = null;
-      let rawOlder: Bytes | null = null;
-      let all: Bytes | null = null;
-      let secret: Bytes | null = null;
-      let token: Bytes | null = null;
+  /**
+   * Post-quantum status for Settings: whether this browser has ML-KEM, whether it is on, and how many
+   * passkeys have an ML-KEM key vouched for under the current key ("N of M passkeys ready"). Counting
+   * needs an unlocked passkey session online; otherwise `ready` and `total` are `null`.
+   */
+  async postQuantumStatus(): Promise<PostQuantumStatus> {
+    const supported = await this.mlKem();
+    const session = this.session;
+    let on = this.pqSinceNow() !== undefined;
+    let ready: number | null = null;
+    let total: number | null = null;
+    if (session !== null && this.serverSession === 'passkey' && this.isOnline()) {
       try {
-        rawCur = await this.currentRaw(session);
-        rawOlder = session.history === null ? new Uint8Array(0) : await openHistoryBytes(session.history, currentDk(session), session.vaultId, session.epoch);
-        all = concatBytes(rawOlder, rawCur);
-        const newDk = await importDataKey(rawNew);
-        const history = await sealHistory(all, newDk, session.vaultId, version);
-        const deliveries: Record<string, { ephemeralPublicKey: string; wrappedDk: string; binding: string }> = {};
-        for (const c of list) {
-          const pub = unb64(c.publicKey);
-          const d = await deliverDataKey(rawNew, pub, session.vaultId, version, c.id);
-          // Re-bind under the new key: only this vouches for the passkey at the next rotation.
-          const binding = await bindCredential(newDk, session.vaultId, c.id, version, pub);
-          deliveries[c.id] = { ephemeralPublicKey: b64(d.ephemeralPublicKey), wrappedDk: b64(d.wrappedDk), binding: b64(binding) };
+        const params = await this.api.recoveryParams();
+        on ||= params.pq;
+        await this.notePqSinceAt(params);
+        if (params.version === session.epoch && params.vaultId === session.vaultId) {
+          const list = await this.api.credentials();
+          const current = currentDk(session);
+          let n = 0;
+          for (const c of list) if ((await vouch(current, session, c)).kem) n++;
+          ready = n;
+          total = list.length;
         }
-        const code = await generateRecoveryCode();
-        secret = code.secret;
-        const salt = randomBytes(SALT_BYTES);
-        const kek = await deriveRecoveryKek(secret, salt);
-        token = await deriveRecoveryAuthToken(secret, salt);
-        const aad = wrapAad(session.vaultId, { type: 'recovery', version });
-        const wrapped = await wrapDataKey(rawNew, kek, aad);
-        const res = await this.api
-          .recoveryRotate({ version, salt: b64(salt), authVerifier: b64(await authVerifier(token)), wrappedDk: b64(wrapped), history: b64(history), deliveries, stepUp })
-          .catch((e: unknown) => {
-            throw mapApi(e);
-          });
-        if (res.version !== version) throw new VaultError('server', `server stored recovery version ${res.version}, expected ${version}`);
-
-        const historyText = b64(history);
-        const keyCheck: StoredKeyCheck = { epoch: version, check: b64(await makeKeyCheck(newDk, session.vaultId, version)) };
-        await this.updateRecord((r) => ({
-          ...withEpoch(setCheck(r, keyCheck), version, this.scheduler.now()),
-          recovery: { version, salt: b64(salt), wrappedDk: b64(wrapped) },
-          recoveryChanged: false,
-          histories: { ...r.histories, [String(version)]: historyText },
-          credentials: r.credentials.map((c) => {
-            const d = deliveries[c.id];
-            return d === undefined ? c : { ...c, delivery: { epoch: version, ephemeralPublicKey: d.ephemeralPublicKey, wrappedDk: d.wrappedDk } };
-          }),
-        }));
-        if (this.session === session) {
-          session.keys.set(version, newDk);
-          session.epoch = version;
-          session.current = { kek, wrapped, aad };
-          session.history = history;
-          wipe(session.recoveryToken);
-          session.recoveryToken = null;
-          this.store.setKeys(storeKeys(session));
-        }
-        return { recoveryCode: code.text };
-      } finally {
-        wipe(rawNew);
-        wipe(rawCur);
-        wipe(rawOlder);
-        wipe(all);
-        wipe(secret);
-        wipe(token);
+      } catch {
+        // Unknown for now (offline, signed out): the counts stay null.
       }
+    }
+    const since = on ? (this.record?.pqSinceAt ?? null) : null;
+    const cid = this.session?.credential?.id;
+    const stuck = !on && cid !== undefined && this.kemStuck.has(cid);
+    return { supported, on, ready, total, canTurnOn: supported && !on && total !== null && total > 0 && ready === total, since, stuck };
+  }
+
+  /** Keep when post-quantum protection was turned on, for "On since" (also offline). The first answer stays. */
+  private async notePqSinceAt(params: RecoveryParams): Promise<void> {
+    const at = params.pqSinceAt;
+    if (at === null || this.record === null || this.record.vaultId !== params.vaultId || this.record.pqSinceAt !== undefined) return;
+    await this.updateRecord((r) => (r.pqSinceAt !== undefined ? r : { ...r, pqSinceAt: at }));
+  }
+
+  /** The server's current recovery record says post-quantum is on (only ever used to turn it on here, never off). */
+  private async serverPq(): Promise<boolean> {
+    return (
+      await this.api.recoveryParams().catch((e: unknown) => {
+        throw mapApi(e);
+      })
+    ).pq;
+  }
+
+  /** A recovery-code rotation; `switchOver`: the one that turns post-quantum protection on. */
+  private async rotate(switchOver: boolean): Promise<{ recoveryCode: string }> {
+    const session = this.requireSession();
+    this.requireCredentials();
+    if (this.knownCredentials().length === 0) throw new VaultError('no-passkey', 'add a passkey on this device before making a new recovery code');
+    // A new device must first show that its key opens the records: a rotation re-seals every older key.
+    await this.requireConfirmedKeys();
+    const kem = await this.mlKem();
+    if (switchOver && !kem) throw new VaultError('pq-unsupported');
+    await this.flushLogout();
+    // Rotation needs a passkey session; a recovery-code session can't rotate.
+    if (this.serverSession !== 'passkey') await this.passkeyLogin();
+    await this.refresh();
+    const params = await this.api.recoveryParams().catch((e: unknown) => {
+      throw mapApi(e);
     });
+    if (params.vaultId !== session.vaultId) throw new VaultError('vault-mismatch');
+    if (params.version !== session.epoch) throw new VaultError('server', `the server is at epoch ${params.version}, this device at ${session.epoch}`);
+    // Once on (this device has seen it, or the server says so), every rotation is post-quantum.
+    const pq = switchOver || this.pqSinceNow() !== undefined || params.pq;
+    if (pq && !kem) throw new VaultError('pq-unsupported');
+
+    // Only deliver the new key to passkeys vouched for under the CURRENT key: registered in this
+    // epoch, or re-bound by the rotation that started it. An old key (which an old recovery code
+    // yields) can't vouch for anything any more, so a record planted with one fails here. Post-quantum,
+    // each passkey's ML-KEM key must be vouched for too (a KEM record of this epoch, or a v3 binding).
+    const list = await this.api.credentials().catch((e: unknown) => {
+      throw mapApi(e);
+    });
+    const current = currentDk(session);
+    const targets: { readonly id: string; readonly ec: Bytes; readonly kem: Bytes | null }[] = [];
+    for (const c of list) {
+      const v = await vouch(current, session, c);
+      if (!v.ec) throw new VaultError('server', 'a passkey record on the server is not vouched for by the current key; it may have been planted');
+      if (pq && !v.kem) throw new VaultError('pq-not-ready', `passkey ${c.id} has no ML-KEM key vouched for in epoch ${session.epoch}`);
+      targets.push({ id: c.id, ec: unb64(c.publicKey), kem: pq ? v.kemPublicKey : null });
+    }
+    const stepUp = await this.passkeyStepUp('rotate');
+
+    const version = session.epoch + 1;
+    const rawNew = newDataKeyBytes();
+    let rawCur: Bytes | null = null;
+    let rawOlder: Bytes | null = null;
+    let all: Bytes | null = null;
+    let secret: Bytes | null = null;
+    let token: Bytes | null = null;
+    try {
+      rawCur = await this.currentRaw(session);
+      rawOlder = session.history === null ? new Uint8Array(0) : await openHistoryBytes(session.history, currentDk(session), session.vaultId, session.epoch);
+      all = concatBytes(rawOlder, rawCur);
+      const newDk = await importDataKey(rawNew);
+      // From the switch-over on, the history and the recovery wrapping are sealed as v3: opening either proves it.
+      const history = await sealHistory(all, newDk, session.vaultId, version, undefined, pq);
+      const deliveries: Record<string, RotateBody['deliveries'][string]> = {};
+      for (const t of targets) {
+        // Re-bind under the new key: only this vouches for the passkey (and post-quantum, its ML-KEM key) at the next rotation.
+        if (t.kem !== null) {
+          const d = await deliverDataKeyV3(rawNew, t.ec, t.kem, session.vaultId, version, t.id);
+          const binding = await bindCredentialV3(newDk, session.vaultId, t.id, version, t.ec, t.kem);
+          deliveries[t.id] = { v: 3, ephemeralPublicKey: b64(d.ephemeralPublicKey), kemCiphertext: b64(d.kemCiphertext), wrappedDk: b64(d.wrappedDk), binding: b64(binding) };
+        } else {
+          const d = await deliverDataKey(rawNew, t.ec, session.vaultId, version, t.id);
+          const binding = await bindCredential(newDk, session.vaultId, t.id, version, t.ec);
+          deliveries[t.id] = { ephemeralPublicKey: b64(d.ephemeralPublicKey), wrappedDk: b64(d.wrappedDk), binding: b64(binding) };
+        }
+      }
+      const code = await generateRecoveryCode();
+      secret = code.secret;
+      const salt = randomBytes(SALT_BYTES);
+      const kek = await deriveRecoveryKek(secret, salt);
+      token = await deriveRecoveryAuthToken(secret, salt);
+      const aad = wrapAad(session.vaultId, { type: 'recovery', version, v3: pq });
+      const wrapped = await wrapDataKey(rawNew, kek, aad);
+      const res = await this.api
+        .recoveryRotate({ version, salt: b64(salt), authVerifier: b64(await authVerifier(token)), wrappedDk: b64(wrapped), history: b64(history), deliveries, ...(pq ? { pq: true as const } : {}), stepUp })
+        .catch(async (e: unknown) => {
+          // The answer was lost (the network): the rotation may have landed. It did if the server's
+          // current version is ours with the salt only this request carried, and this passkey's newest
+          // delivery is the one only this request made. Then the new code is current: show it.
+          if (isUnreachable(e) && (await this.rotationLanded(session, version, b64(salt), deliveries))) return { version };
+          throw mapApi(e);
+        });
+      if (res.version !== version) throw new VaultError('server', `server stored recovery version ${res.version}, expected ${version}`);
+
+      const historyText = b64(history);
+      const keyCheck: StoredKeyCheck = { epoch: version, check: b64(await makeKeyCheck(newDk, session.vaultId, version)) };
+      await this.updateRecord((r) => ({
+        ...withEpoch(setCheck(r, keyCheck), version, this.scheduler.now()),
+        recovery: { version, salt: b64(salt), wrappedDk: b64(wrapped) },
+        recoveryChanged: false,
+        histories: { ...r.histories, [String(version)]: historyText },
+        credentials: r.credentials.map((c) => {
+          const d = deliveries[c.id];
+          return d === undefined ? c : { ...c, delivery: storedDelivery({ ...d, epoch: version }) };
+        }),
+        ...(pq ? { pqSince: r.pqSince ?? version } : {}),
+      }));
+      if (this.session === session) {
+        session.keys.set(version, newDk);
+        session.epoch = version;
+        session.current = { kek, wrapped, aad };
+        session.history = history;
+        wipe(session.recoveryToken);
+        session.recoveryToken = null;
+        this.store.setKeys(storeKeys(session));
+      }
+      return { recoveryCode: code.text };
+    } finally {
+      wipe(rawNew);
+      wipe(rawCur);
+      wipe(rawOlder);
+      wipe(all);
+      wipe(secret);
+      wipe(token);
+    }
+  }
+
+  /** After a lost rotation answer: whether the server stored exactly this rotation (see `rotate`). Never throws. */
+  private async rotationLanded(session: Session, version: number, salt: string, deliveries: Readonly<Record<string, RotateBody['deliveries'][string]>>): Promise<boolean> {
+    try {
+      const params = await this.api.recoveryParams();
+      if (params.vaultId !== session.vaultId || params.version !== version || params.salt !== salt) return false;
+      const id = session.credential?.id;
+      const ours = id === undefined ? undefined : deliveries[id];
+      if (id === undefined || ours === undefined) return true;
+      const theirs = (await this.api.keys(id)).delivery;
+      return theirs !== null && theirs.epoch === version && theirs.ephemeralPublicKey === ours.ephemeralPublicKey && theirs.wrappedDk === ours.wrappedDk;
+    } catch {
+      return false;
+    }
   }
 
   /** Pull and push now (e.g. on a "Sync" button). */
@@ -1016,13 +1256,20 @@ export class Vault {
 
   // --- Internals: keys ---------------------------------------------------------------------------
 
-  /** Unwrap a passkey's ECDH key with its PRF output, open its newest delivery and that epoch's history. Wipes `prfOutput`. */
-  private async openWithPasskey(vaultId: string, cred: StoredCredential, prfOutput: Bytes, history: string | null): Promise<Session> {
-    return this.openDelivery(vaultId, await this.credentialKeys(vaultId, cred, prfOutput), cred.delivery, history);
+  /**
+   * Unwrap a passkey's keys with its PRF output, open its newest delivery and that epoch's history.
+   * `serverKem`: the server's ML-KEM record for it, used when the device has none. Wipes `prfOutput`.
+   */
+  private async openWithPasskey(vaultId: string, cred: StoredCredential, prfOutput: Bytes, history: string | null, serverKem: KemRecordJSON | null = null): Promise<{ session: Session; opened: OpenedCredential }> {
+    const opened = await this.credentialKeys(vaultId, cred, prfOutput, serverKem);
+    return { session: await this.openDelivery(vaultId, opened.credential, cred.delivery, history), opened };
   }
 
-  /** Unwrap a passkey's ECDH private key with its PRF output. Wipes `prfOutput`. */
-  private async credentialKeys(vaultId: string, cred: StoredCredential, prfOutput: Bytes): Promise<CredentialKeys> {
+  /**
+   * Unwrap a passkey's ECDH private key, and its ML-KEM key if it has one (the device's copy, else the
+   * server's record), with its PRF output. Wipes `prfOutput`.
+   */
+  private async credentialKeys(vaultId: string, cred: StoredCredential, prfOutput: Bytes, serverKem: KemRecordJSON | null = null): Promise<OpenedCredential> {
     let kek: CryptoKey;
     try {
       kek = await derivePasskeyKek(prfOutput, unb64(cred.prfSalt));
@@ -1030,14 +1277,48 @@ export class Vault {
       wipe(prfOutput);
     }
     const privateKey = await unwrapCredentialKey(unb64(cred.wrappedPrivateKey), kek, credentialKeyAad(vaultId, cred.id)).catch(rejectedPasskey);
-    return { id: cred.id, privateKey, publicKey: unb64(cred.publicKey) };
+    const local = cred.kemPublicKey !== undefined && cred.wrappedKemSeed !== undefined ? { kemPublicKey: cred.kemPublicKey, wrappedKemSeed: cred.wrappedKemSeed } : null;
+    const server = serverKem === null ? null : { kemPublicKey: serverKem.publicKey, wrappedKemSeed: serverKem.wrappedSeed };
+    const kem = (await this.openKem(vaultId, cred.id, kek, local)) ?? (await this.openKem(vaultId, cred.id, kek, server));
+    return { credential: { id: cred.id, privateKey, publicKey: unb64(cred.publicKey), kem: kem?.keys ?? null }, kek, kem: kem?.fields ?? null };
   }
 
-  /** Open one delivery to a passkey (with its ECDH private key) and that epoch's history. */
-  private async openDelivery(vaultId: string, credential: CredentialKeys, stored: StoredDelivery, history: string | null): Promise<Session> {
+  /**
+   * A passkey's ML-KEM key from its stored fields: only a seed that unwraps under this passkey's KEK
+   * (with its own AAD) and whose public key matches it. A planted or swapped record gives nothing.
+   * `null` too when this browser has no ML-KEM.
+   */
+  private async openKem(vaultId: string, credentialId: string, kek: CryptoKey, fields: KemFields | null): Promise<{ keys: KemKeys; fields: KemFields } | null> {
+    if (fields === null || !(await this.mlKem())) return null;
+    const publicKey = tryUnb64(fields.kemPublicKey);
+    const wrapped = tryUnb64(fields.wrappedKemSeed);
+    if (publicKey === null || wrapped === null) return null;
+    const privateKey = await unwrapKemSeed(wrapped, kek, kemSeedAad(vaultId, credentialId)).catch(() => null);
+    if (privateKey === null || !(await kemKeyMatches(privateKey, publicKey))) return null;
+    return { keys: { privateKey, publicKey }, fields };
+  }
+
+  /**
+   * Open one delivery to a passkey and that epoch's history: v2 with its ECDH key, v3 with its ECDH
+   * and ML-KEM keys. A v2 delivery for an epoch at or after `pqSince` is refused. `inSession`: the
+   * session is already unlocked (a missing ML-KEM key then asks to unlock again).
+   */
+  private async openDelivery(vaultId: string, credential: CredentialKeys, stored: StoredDelivery, history: string | null, inSession = false): Promise<Session> {
     const { epoch } = stored;
     const delivery = { ephemeralPublicKey: unb64(stored.ephemeralPublicKey), wrappedDk: unb64(stored.wrappedDk) };
-    const opened = await openDelivery(credential.privateKey, credential.publicKey, delivery, vaultId, epoch, credential.id).catch(rejectedPasskey);
+    let opened: { kek: CryptoKey; aad: Bytes };
+    if (stored.kemCiphertext !== undefined) {
+      if (credential.kem === null) {
+        if (!(await this.mlKem())) throw new VaultError('pq-unsupported');
+        throw inSession ? new VaultError('unlock-again') : new VaultError('passkey-rejected', 'this passkey has no ML-KEM key here that opens its post-quantum delivery');
+      }
+      const v3 = { ...delivery, kemCiphertext: unb64(stored.kemCiphertext) };
+      opened = await openDeliveryV3(credential.privateKey, credential.publicKey, credential.kem.privateKey, credential.kem.publicKey, v3, vaultId, epoch, credential.id).catch(rejectedPasskey);
+    } else {
+      const since = this.pqSinceNow();
+      if (since !== undefined && epoch >= since) throw new VaultError('untrusted-key', `a classic (v2) delivery for epoch ${epoch}, but this device has been post-quantum since epoch ${since}`);
+      opened = await openDelivery(credential.privateKey, credential.publicKey, delivery, vaultId, epoch, credential.id).catch(rejectedPasskey);
+    }
     const dk = await unwrapDataKey(delivery.wrappedDk, opened.kek, opened.aad).catch(rejectedPasskey);
     const keys = await this.epochKeys(vaultId, epoch, dk, history);
     return {
@@ -1106,8 +1387,9 @@ export class Vault {
         });
       }
       if (text === null) throw refuse(`can't be checked: the history of epoch ${e} is missing`);
-      const older = await openHistory(unb64(text), dk, vaultId, e).catch(() => null);
-      const slot = older?.get(e - 1);
+      const opened = await openHistoryV(unb64(text), dk, vaultId, e).catch(() => null);
+      if (opened !== null) this.historyKind(vaultId, e, opened.v3);
+      const slot = opened?.keys.get(e - 1);
       if (slot === undefined || !(await sameDataKey(slot, below))) throw refuse(`does not chain back through epoch ${e}`);
       walked[String(e)] = text;
     }
@@ -1186,11 +1468,62 @@ export class Vault {
 
   /** DK_epoch plus the older keys from its history. */
   private async epochKeys(vaultId: string, epoch: number, dk: CryptoKey, history: string | null): Promise<Map<number, CryptoKey>> {
-    const keys = epoch > 1 && history !== null ? await openHistory(unb64(history), dk, vaultId, epoch).catch((e: unknown) => {
-      throw new VaultError('server', 'the key history does not open', { cause: e });
-    }) : new Map<number, CryptoKey>();
+    let keys = new Map<number, CryptoKey>();
+    if (epoch > 1 && history !== null) {
+      const opened = await openHistoryV(unb64(history), dk, vaultId, epoch).catch((e: unknown) => {
+        throw new VaultError('server', 'the key history does not open', { cause: e });
+      });
+      this.historyKind(vaultId, epoch, opened.v3);
+      keys = opened.keys;
+    }
     keys.set(epoch, dk);
     return keys;
+  }
+
+  /**
+   * A history of `epoch` opened: sealed as v3, it proves the epoch is post-quantum (noted); sealed as v2
+   * for an epoch at or after `pqSince`, it is refused (every post-quantum epoch's history is v3).
+   */
+  private historyKind(vaultId: string, epoch: number, v3: boolean): void {
+    if (v3) return this.seePq(vaultId, epoch);
+    const since = this.pqSinceNow();
+    if (since !== undefined && epoch >= since) throw new VaultError('untrusted-key', `a classic (v2) key history for epoch ${epoch}, but this device has been post-quantum since epoch ${since}`);
+  }
+
+  /** Note proof that `epoch` is post-quantum (see `pqSeen`). */
+  private seePq(vaultId: string, epoch: number): void {
+    const s = this.pqSeen;
+    if (s === null || s.vaultId !== vaultId || epoch < s.epoch) this.pqSeen = { vaultId, epoch };
+  }
+
+  /** The first post-quantum epoch this device knows of: the record's `pqSince`, or proof seen since. */
+  private pqSinceNow(): number | undefined {
+    const r = this.record;
+    const s = this.pqSeen;
+    if (s === null || (r !== null && r.vaultId !== s.vaultId)) return r?.pqSince;
+    return r?.pqSince === undefined ? s.epoch : Math.min(r.pqSince, s.epoch);
+  }
+
+  /** The record with any post-quantum proof seen merged into `pqSince`. */
+  private withSeenPq(r: VaultRecord): VaultRecord {
+    const s = this.pqSeen;
+    if (s === null || s.vaultId !== r.vaultId || (r.pqSince !== undefined && r.pqSince <= s.epoch)) return r;
+    return { ...r, pqSince: s.epoch };
+  }
+
+  /**
+   * Open a recovery wrapping of `version`: v3 (from the post-quantum switch-over on, which proves it:
+   * only the code's holder can make one) or v2. `null` when neither opens (a wrong code).
+   */
+  private async openRecovery(vaultId: string, version: number, wrapped: Bytes, kek: CryptoKey): Promise<{ dk: CryptoKey; aad: Bytes } | null> {
+    for (const v3 of [true, false]) {
+      const aad = wrapAad(vaultId, { type: 'recovery', version, v3 });
+      const dk = await unwrapDataKey(wrapped, kek, aad).catch(() => null);
+      if (dk === null) continue;
+      if (v3) this.seePq(vaultId, version);
+      return { dk, aad };
+    }
+    return null;
   }
 
   /** Raw bytes of the current DK, only to wrap a new copy. The caller must wipe them. */
@@ -1217,6 +1550,7 @@ export class Vault {
     const params = await this.api.recoveryParams();
     if (this.session !== session) return;
     if (params.vaultId !== session.vaultId) throw new VaultError('vault-mismatch');
+    await this.notePqSinceAt(params);
     // A newer version is only the server's word. A session that can fetch and check the newer key
     // learns of it (raising the epoch, dropping an outdated recovery wrapping) only once that key has
     // passed the chain check; a refused epoch (a key that doesn't chain back, or none at all for this
@@ -1251,19 +1585,23 @@ export class Vault {
     // A genuine rotation writes every passkey's delivery before the version that makes it current, so
     // a newer version with no newer key for this passkey is refused like a key that doesn't chain.
     if (k.delivery === null || k.delivery.epoch <= session.epoch) throw new VaultError('untrusted-key', 'the server names a newer epoch but has no newer data key for this passkey; this device kept its own keys');
-    const fresh = { ...k.delivery };
-    // A delivery or history that doesn't open is refused the same way (nothing learned).
-    const opened = await this.openDelivery(session.vaultId, cred, fresh, k.history).catch((e: unknown) => {
+    const fresh = storedDelivery(k.delivery);
+    // A delivery or history that doesn't open is refused the same way (nothing learned). A
+    // post-quantum one this session has no ML-KEM key for asks to unlock again (or for Chrome).
+    const opened = await this.openDelivery(session.vaultId, cred, fresh, k.history, true).catch((e: unknown) => {
+      if (e instanceof VaultError && (e.code === 'unlock-again' || e.code === 'pq-unsupported' || e.code === 'untrusted-key')) throw e;
       throw new VaultError('untrusted-key', 'the newer data key or its history does not open with this passkey', { cause: e });
     });
     // Only a key that chains back, epoch by epoch, to the keys this session holds.
     const walked = await this.checkChain(session.vaultId, opened.keys, fresh.epoch, session.keys, this.record?.keyCheck ?? null, this.record?.histories ?? {}, 'server');
-    // Other passkeys on this device: keep their newest deliveries (up to the accepted epoch), so they too unlock offline.
-    const others: Record<string, DeliveryJSON> = {};
+    // Other passkeys on this device: keep their newest deliveries (up to the accepted epoch), so they too
+    // unlock offline; a v3 one with that passkey's ML-KEM key, when this device has none for it yet (its
+    // seed opens only with that passkey's PRF output and is checked against its public key then).
+    const others: Record<string, { delivery: DeliveryJSON; kem: KemFields | null }> = {};
     for (const c of this.record?.credentials ?? []) {
       if (c.id === cred.id) continue;
       const o = await this.api.keys(c.id).catch(() => null);
-      if (o?.delivery && o.delivery.epoch <= fresh.epoch) others[c.id] = o.delivery;
+      if (o?.delivery && o.delivery.epoch <= fresh.epoch) others[c.id] = { delivery: o.delivery, kem: o.kem ? { kemPublicKey: o.kem.publicKey, wrappedKemSeed: o.kem.wrappedSeed } : null };
     }
     if (this.session !== session) return;
     const keyCheck = await advanceCheck(session.vaultId, opened, this.record?.keyCheck ?? null, this.record?.keyCheckLost === true);
@@ -1273,14 +1611,18 @@ export class Vault {
           ...r,
           histories: { ...r.histories, ...walked, ...(k.history === null ? {} : { [String(fresh.epoch)]: k.history }) },
           credentials: r.credentials.map((c) => {
-            const nd = c.id === cred.id ? fresh : others[c.id];
-            return nd === undefined || nd.epoch <= c.delivery.epoch ? c : { ...c, delivery: nd };
+            const other = others[c.id];
+            const nd = c.id === cred.id ? fresh : other === undefined ? undefined : storedDelivery(other.delivery);
+            if (nd === undefined || nd.epoch <= c.delivery.epoch) return c;
+            const kem = nd.kemCiphertext !== undefined && c.kemPublicKey === undefined ? (other?.kem ?? null) : null;
+            return withKem({ ...c, delivery: nd }, kem);
           }),
         }, keyCheck),
         k.epoch,
         this.scheduler.now(),
       ),
     );
+    if (fresh.kemCiphertext !== undefined) await this.updateRecord((r) => withPq(r, fresh));
     if (this.session !== session) return;
     await this.adopt(session, opened);
     this.store.setKeys(storeKeys(session));
@@ -1316,10 +1658,12 @@ export class Vault {
       const session = this.session;
       const local = this.record.credentials.find((c) => c.id === a.credentialId);
       if (session !== null && session.credential === null && prfOutput !== null && local !== undefined) {
-        const stored: StoredCredential = { ...local, delivery: newestDelivery(local.delivery, login.keys.delivery) };
-        const history = stored.delivery === local.delivery ? (this.record.histories[String(stored.delivery.epoch)] ?? null) : login.keys.history;
-        const opened = await this.openWithPasskey(login.vaultId, stored, prfOutput, history).catch(() => null);
+        const base: StoredCredential = { ...local, delivery: newestDelivery(local.delivery, login.keys.delivery) };
+        const history = base.delivery === local.delivery ? (this.record.histories[String(base.delivery.epoch)] ?? null) : login.keys.history;
+        const both = await this.openWithPasskey(login.vaultId, base, prfOutput, history, login.credential.kem).catch(() => null);
         prfOutput = null;
+        const opened = both?.session ?? null;
+        const stored = withKem(base, both?.opened.kem ?? null);
         if (opened !== null && this.session === session) {
           // Its key must chain back to the keys this session holds; a mismatch is refused, not skipped.
           const walked = await this.checkChain(login.vaultId, opened.keys, opened.epoch, session.keys, this.record.keyCheck, this.record.histories, 'server');
@@ -1327,14 +1671,31 @@ export class Vault {
           session.credential = opened.credential;
           const keyCheck = await this.adopt(session, opened);
           await this.updateRecord((r) =>
-            withEpoch(
-              setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
-              login.keys.epoch,
-              this.scheduler.now(),
+            withPq(
+              withEpoch(
+                setCheck({ ...r, credentials: upsert(r.credentials, stored), histories: { ...r.histories, ...walked, ...(history === null ? {} : { [String(stored.delivery.epoch)]: history }) } }, keyCheck),
+                login.keys.epoch,
+                this.scheduler.now(),
+              ),
+              stored.delivery,
             ),
           );
           this.store.setKeys(storeKeys(session));
         }
+      } else if (session !== null && session.credential !== null && session.credential.kem === null && session.credential.id === a.credentialId && prfOutput !== null && local !== undefined) {
+        // Unlocked with this passkey but without its ML-KEM key (offline, or before it had one here):
+        // this sign-in's PRF output opens it now (the device's copy or the server's record, checked
+        // against its public key), so a v3 delivery reaches this session without unlocking again; and
+        // if the key isn't vouched for in the current epoch yet, the quiet upgrade runs here too.
+        const opened = await this.credentialKeys(login.vaultId, local, prfOutput, login.credential.kem).catch(() => null);
+        prfOutput = null;
+        const cred = session.credential;
+        if (opened !== null && this.session === session && opened.credential.kem !== null) {
+          session.credential = { ...cred, kem: opened.credential.kem };
+          const kem = opened.kem;
+          await this.updateRecord((r) => ({ ...r, credentials: r.credentials.map((c) => (c.id === cred.id ? withKem(c, kem) : c)) }));
+        }
+        if (opened !== null && this.session === session) await this.quietUpgrade(session, opened, login, {});
       }
     } finally {
       wipe(prfOutput);
@@ -1441,8 +1802,9 @@ export class Vault {
     if (session === null || session.epoch >= (this.record?.epoch ?? 0)) return;
     if (this.isOnline()) {
       await this.refresh().catch((e: unknown) => {
-        // A planted newer key is refused, and says so; other failures fall through to "sign in".
-        if (e instanceof VaultError && e.code === 'untrusted-key') throw e;
+        // A planted newer key is refused, and says so (as does a post-quantum one this session can't
+        // open yet: unlock again); other failures fall through to "sign in".
+        if (e instanceof VaultError && (e.code === 'untrusted-key' || e.code === 'unlock-again' || e.code === 'pq-unsupported')) throw e;
       });
     }
     if (this.session !== session || session.epoch >= (this.record?.epoch ?? 0)) return;
@@ -1531,7 +1893,8 @@ export class Vault {
     return (this.record?.credentials ?? []).map((c) => c.id);
   }
 
-  private async putRecord(record: VaultRecord): Promise<void> {
+  private async putRecord(given: VaultRecord): Promise<void> {
+    const record = this.withSeenPq(given);
     await this.db.write([{ type: 'put', store: 'vault', key: RECORD_KEY, value: record }]);
     this.record = record;
     this.emit();
@@ -1546,7 +1909,7 @@ export class Vault {
         key: RECORD_KEY,
         fn: (old) => {
           const r = parseRecord(old) ?? this.record;
-          return r === null ? old : fn(r);
+          return r === null ? old : this.withSeenPq(fn(r));
         },
       },
     ]);
@@ -1643,21 +2006,41 @@ export class Vault {
   };
 }
 
-/** New ECDH key pair for a passkey: wrapped private key, delivery of the current DK, binding, and the session's non-extractable copy. */
-async function makeCredentialKeys(vaultId: string, credentialId: string, kek: CryptoKey, rawDk: Bytes, dk: CryptoKey, epoch: number, prfSalt: Bytes) {
+/**
+ * New keys for a passkey: an ECDH key pair (wrapped private key, binding) and, with `kem`, its one
+ * ML-KEM-1024 key pair (wrapped seed, v3 binding over both public keys), plus a delivery of the
+ * current DK: v3 (hybrid) with `v3`, else v2. Also the session's non-extractable copies.
+ */
+async function makeCredentialKeys(vaultId: string, credentialId: string, kek: CryptoKey, rawDk: Bytes, dk: CryptoKey, epoch: number, prfSalt: Bytes, opts: { kem: boolean; v3: boolean }) {
   const { privateKey: exportable, publicKey } = await generateCredentialKey();
   const aad = credentialKeyAad(vaultId, credentialId);
   const wrappedPrivateKey = await wrapCredentialKey(exportable, kek, aad);
   const privateKey = await unwrapCredentialKey(wrappedPrivateKey, kek, aad);
-  const d = await deliverDataKey(rawDk, publicKey, vaultId, epoch, credentialId);
   const binding = await bindCredential(dk, vaultId, credentialId, epoch, publicKey);
-  const delivery: StoredDelivery = { epoch, ephemeralPublicKey: b64(d.ephemeralPublicKey), wrappedDk: b64(d.wrappedDk) };
+  let kemKeys: KemKeys | null = null;
+  let kem: KemInput | null = null;
+  if (opts.kem || opts.v3) {
+    const k = await generateKemKey();
+    const kAad = kemSeedAad(vaultId, credentialId);
+    const wrappedSeed = await wrapKemSeed(k.privateKey, kek, kAad);
+    kemKeys = { privateKey: await unwrapKemSeed(wrappedSeed, kek, kAad), publicKey: k.publicKey };
+    kem = { publicKey: b64(k.publicKey), wrappedSeed: b64(wrappedSeed), binding: b64(await bindCredentialV3(dk, vaultId, credentialId, epoch, publicKey, k.publicKey)) };
+  }
+  let delivery: StoredDelivery;
+  if (opts.v3 && kemKeys !== null) {
+    const d = await deliverDataKeyV3(rawDk, publicKey, kemKeys.publicKey, vaultId, epoch, credentialId);
+    delivery = { epoch, ephemeralPublicKey: b64(d.ephemeralPublicKey), kemCiphertext: b64(d.kemCiphertext), wrappedDk: b64(d.wrappedDk) };
+  } else {
+    const d = await deliverDataKey(rawDk, publicKey, vaultId, epoch, credentialId);
+    delivery = { epoch, ephemeralPublicKey: b64(d.ephemeralPublicKey), wrappedDk: b64(d.wrappedDk) };
+  }
+  const stored: StoredCredential = { id: credentialId, prfSalt: b64(prfSalt), wrappedPrivateKey: b64(wrappedPrivateKey), publicKey: b64(publicKey), delivery, ...(kem === null ? {} : { kemPublicKey: kem.publicKey, wrappedKemSeed: kem.wrappedSeed }) };
   return {
-    privateKey,
-    publicKey,
+    credential: { id: credentialId, privateKey, publicKey, kem: kemKeys } satisfies CredentialKeys,
     credentialKey: { publicKey: b64(publicKey), wrappedPrivateKey: b64(wrappedPrivateKey), epoch, binding: b64(binding) },
-    delivery,
-    stored: { id: credentialId, prfSalt: b64(prfSalt), wrappedPrivateKey: b64(wrappedPrivateKey), publicKey: b64(publicKey), delivery } satisfies StoredCredential,
+    delivery: deliveryJson(delivery),
+    kem,
+    stored,
   };
 }
 
@@ -1681,6 +2064,26 @@ export function withEpoch(r: VaultRecord, epoch: number, now: number): VaultReco
   const out = { ...r, epoch: e, learned };
   if (r.recovery !== null && r.recovery.version < e) return { ...out, recovery: null, recoveryChanged: true };
   return out;
+}
+
+/**
+ * Whether a passkey on the server's list is vouched for under the current key (`current`, epoch
+ * `session.epoch`): its ECDH key by a binding of this epoch (v2, or v3 over both keys), and its
+ * ML-KEM key by a KEM record of this epoch bound under this key, or by that v3 binding.
+ */
+async function vouch(current: CryptoKey, session: Session, c: ServerCredential): Promise<{ ec: boolean; kem: boolean; kemPublicKey: Bytes | null }> {
+  const ec = tryUnb64(c.publicKey);
+  const binding = tryUnb64(c.binding);
+  const kemPublicKey = c.kem === null ? null : tryUnb64(c.kem.publicKey);
+  if (ec === null || binding === null || c.epoch !== session.epoch) return { ec: false, kem: false, kemPublicKey };
+  if (c.bindingV === 3) {
+    const ok = kemPublicKey !== null && (await verifyCredentialBindingV3(current, session.vaultId, c.id, c.epoch, ec, kemPublicKey, binding));
+    return { ec: ok, kem: ok, kemPublicKey };
+  }
+  const ecOk = await verifyCredentialBinding(current, session.vaultId, c.id, c.epoch, ec, binding);
+  const kemBinding = c.kem === null ? null : tryUnb64(c.kem.binding);
+  const kemOk = c.kem !== null && c.kem.epoch === session.epoch && kemPublicKey !== null && kemBinding !== null && (await verifyCredentialBindingV3(current, session.vaultId, c.id, session.epoch, ec, kemPublicKey, kemBinding));
+  return { ec: ecOk, kem: ecOk && kemOk, kemPublicKey };
 }
 
 /**
@@ -1728,7 +2131,36 @@ async function codeCheck(vaultId: string, session: Pick<Session, 'epoch' | 'keys
 }
 
 function sameDelivery(a: StoredDelivery, b: StoredDelivery): boolean {
-  return a.epoch === b.epoch && a.ephemeralPublicKey === b.ephemeralPublicKey && a.wrappedDk === b.wrappedDk;
+  return a.epoch === b.epoch && a.ephemeralPublicKey === b.ephemeralPublicKey && a.kemCiphertext === b.kemCiphertext && a.wrappedDk === b.wrappedDk;
+}
+
+/** A delivery as the device stores it (v3: with `kemCiphertext`). */
+function storedDelivery(d: DeliveryJSON): StoredDelivery {
+  return d.kemCiphertext === undefined ? { epoch: d.epoch, ephemeralPublicKey: d.ephemeralPublicKey, wrappedDk: d.wrappedDk } : { epoch: d.epoch, ephemeralPublicKey: d.ephemeralPublicKey, kemCiphertext: d.kemCiphertext, wrappedDk: d.wrappedDk };
+}
+
+/** A stored delivery as the API takes it (v3: `v: 3`). */
+function deliveryJson(d: StoredDelivery): DeliveryJSON {
+  return d.kemCiphertext === undefined ? { epoch: d.epoch, ephemeralPublicKey: d.ephemeralPublicKey, wrappedDk: d.wrappedDk } : { epoch: d.epoch, v: 3, ephemeralPublicKey: d.ephemeralPublicKey, kemCiphertext: d.kemCiphertext, wrappedDk: d.wrappedDk };
+}
+
+/** The record after accepting `d`: a v3 delivery makes its epoch post-quantum for this device (the earliest one counts). */
+function withPq(r: VaultRecord, d: StoredDelivery): VaultRecord {
+  if (d.kemCiphertext === undefined || (r.pqSince !== undefined && r.pqSince <= d.epoch)) return r;
+  return { ...r, pqSince: d.epoch };
+}
+
+/** A credential with the ML-KEM fields it was opened with (kept when there are none). */
+function withKem(c: StoredCredential, kem: KemFields | null): StoredCredential {
+  return kem === null ? c : { ...c, kemPublicKey: kem.kemPublicKey, wrappedKemSeed: kem.wrappedKemSeed };
+}
+
+function tryUnb64(text: string): Bytes | null {
+  try {
+    return unb64(text);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1748,7 +2180,7 @@ function upsert(list: readonly StoredCredential[], cred: StoredCredential): Stor
 }
 
 function newestDelivery(local: StoredDelivery | undefined, server: DeliveryJSON): StoredDelivery {
-  return local !== undefined && local.epoch >= server.epoch ? local : { epoch: server.epoch, ephemeralPublicKey: server.ephemeralPublicKey, wrappedDk: server.wrappedDk };
+  return local !== undefined && local.epoch >= server.epoch ? local : storedDelivery(server);
 }
 
 function historyBytes(h: string | null | undefined): Bytes | null {

@@ -43,6 +43,12 @@ export function explainError(e: unknown): string {
         return 'This device already has records. Unlock them instead.';
       case 'untrusted-key':
         return 'Your server offered a key that does not match the one this device trusts, so this device did not use it. Your records here are safe. Someone may have changed the files on your server: check it, then try again. Once your server is cleaned up, try again; if this device still refuses, forget it and restore it with your recovery code.';
+      case 'pq-unsupported':
+        return 'Your records use post-quantum protection, which this browser does not support yet. Use your recovery code here, or unlock in Chrome on a computer or Android phone.';
+      case 'unlock-again':
+        return 'Unlock again to continue. Your records got a newer key, and this device needs your passkey once more to open it.';
+      case 'pq-not-ready':
+        return 'Not every passkey is ready for post-quantum protection yet. Unlock once with each of your passkeys in Chrome, then try again. If one stays not ready, your server may hold a damaged post-quantum key for it, which has to be removed by hand (see "Damaged post-quantum key" in docs/sync-protocol.md).';
       case 'recovery-code-changed':
         return 'Your recovery code was changed on another device. Unlock with the new code or a passkey to save changes.';
       default:

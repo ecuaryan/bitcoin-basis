@@ -10,12 +10,15 @@
 // partway), with a warning.
 // Uses the Cloudflare API with your `wrangler login` (or CLOUDFLARE_API_TOKEN). The token is never printed.
 // Object names are printed; nothing else about the data is. The objects stay encrypted.
+// Once post-quantum protection is on (the newest backed-up recovery record says pq: true), the classic deliveries
+// epoch/<e>/cred/<id> of the epochs before it are skipped (see tools/delete-classic-deliveries.mjs).
 // Test hooks: BB_WRANGLER=<path> replaces the wrangler binary; BB_CF_API=<url> replaces the API base, but only
 // together with BB_TEST_ALLOW_CF_API=1 (so a stray variable can never send your token elsewhere).
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { classicDeliveryEpoch, isClassicDelivery, postQuantumSince, recoveryVersions, six } from "./pq-epochs.mjs";
 
 export const DEFAULTS = { data: "bitcoin-basis-data", backup: "bitcoin-basis-backup" };
 export const VAULT_PREFIX = "vault/";
@@ -52,7 +55,7 @@ function findWrangler() {
   return "wrangler";
 }
 
-function getToken() {
+export function getToken() {
   if (process.env.CLOUDFLARE_API_TOKEN) return process.env.CLOUDFLARE_API_TOKEN;
   const r = spawnSync(findWrangler(), ["auth", "token", "--json"], { encoding: "utf8" });
   if (r.status === 0) {
@@ -123,7 +126,14 @@ export async function plan(client, o) {
     throw new Error(`Vault ${vault} not found in ${o.backup}. Found: ${vaults.join(", ")}`);
   }
   const root = `${VAULT_PREFIX}${vault}/`;
-  const backed = (await client.list(o.backup, root)).keys.map((k) => k.slice(root.length)).filter((k) => k !== "");
+  const all = (await client.list(o.backup, root)).keys.map((k) => k.slice(root.length)).filter((k) => k !== "");
+  // Post-quantum on (protocol v3): the classic deliveries of the epochs before it are not restored. Nothing
+  // reads them any more, and tools/delete-classic-deliveries.mjs removed them from the data bucket on purpose.
+  // Only when the backup shows it clearly (the same checks as that tool): otherwise everything is restored.
+  const classic = await classicToSkip(client, o.backup, root, all);
+  const skip = new Set(classic.keys);
+  const firstPq = classic.firstPq;
+  const backed = all.filter((k) => !skip.has(k));
   const have = new Set((await client.list(o.data)).keys);
   const existing = [...have].filter((k) => VAULT_KEY_PREFIXES.some((p) => k.startsWith(p))).sort();
   let claimedBy = null;
@@ -136,7 +146,32 @@ export async function plan(client, o) {
       claimedBy = "(unreadable)";
     }
   }
-  return { vault, root, total: backed.length, missing: backed.filter((k) => !have.has(k)).sort(), existing, claimedBy };
+  return { vault, root, total: all.length, missing: backed.filter((k) => !have.has(k)).sort(), existing, claimedBy, firstPq, classic: classic.keys };
+}
+
+/**
+ * The classic deliveries a restore leaves out: only when the backed-up records say post-quantum is on, every
+ * backed-up passkey has a v3 delivery in the current epoch, and each one left out is itself classic. Any doubt
+ * (a read error, a gap, a missing v3 delivery) restores everything, as before.
+ */
+async function classicToSkip(client, bucket, root, all) {
+  const none = { keys: [], firstPq: null };
+  const read = async (key) => JSON.parse(new TextDecoder().decode(await client.get(bucket, root + key)));
+  try {
+    const { current, firstPq } = await postQuantumSince(recoveryVersions(all), (v) => read(`recovery/${six(v)}`));
+    if (firstPq === null) return none;
+    const ids = all.filter((k) => k.startsWith("cred/")).map((k) => k.slice("cred/".length)).filter((id) => id !== "" && !id.includes("/"));
+    if (ids.length === 0) return none;
+    for (const id of ids) {
+      const key = `epoch/${six(current)}/cred/${id}`;
+      if (!all.includes(key) || isClassicDelivery(await read(key))) return none;
+    }
+    const keys = [];
+    for (const k of all.filter((k) => classicDeliveryEpoch(k, firstPq) !== null).sort()) if (isClassicDelivery(await read(k))) keys.push(k);
+    return { keys, firstPq };
+  } catch {
+    return none;
+  }
 }
 
 /** Why copying into this data bucket could mix two vaults, or `null`. */
@@ -149,6 +184,7 @@ function conflict(p, o) {
 export async function run(o, client, out = console.log) {
   const p = await plan(client, o);
   out(`Vault ${p.vault}: ${p.total} object(s) in ${o.backup}, ${p.missing.length} missing from ${o.data}.`);
+  if (p.classic.length > 0) out(`Skipping ${p.classic.length} classic key delivery(ies) from before post-quantum protection (epochs 1-${p.firstPq - 1}); nothing needs them.`);
   const clash = p.missing.length === 0 ? null : conflict(p, o);
   if (!o.apply) {
     if (clash !== null) out(`WARNING: ${clash} --apply will refuse; restore only into an emptied data bucket.`);

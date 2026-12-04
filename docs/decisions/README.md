@@ -12,3 +12,4 @@ Short records of the choices that shape Bitcoin Basis: context, decision, conseq
 | [0006](0006-deploy-only-from-ci.md) | Deploy only from CI, with release hashes |
 | [0007](0007-amounts-shown-by-default.md) | Amounts shown by default |
 | [0008](0008-integer-money.md) | Integer money |
+| [0009](0009-post-quantum-key-delivery.md) | Post-quantum key delivery (hybrid ECDH + ML-KEM-1024) |

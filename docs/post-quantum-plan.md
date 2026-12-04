@@ -176,6 +176,7 @@ Before the switch nothing changes anywhere. After it, a browser without ML-KEM (
    - the switch-over rotation;
    - messages for "Unlock again" and no ML-KEM.
    - Security tests: a planted KEM record or a swapped KEM key gets nothing.
+   - Items 2–6 are built (not yet shipped; the staging drill is still to do), with `sync-protocol.md` v3, `deploy.md`, decision 0009 and the CHANGELOG entry from item 7.
 5. **Settings UI** (status line and button): mockup on the canvas first.
 6. **Tools:** the cleanup tool and the restore skip.
    - Staging drill end to end: set up v2 → upgrade → switch → cleanup → restore → fresh device → recovery-code device.
@@ -185,7 +186,7 @@ Before the switch nothing changes anywhere. After it, a browser without ML-KEM (
 
 Nothing in these steps deletes a record. Only copies of keys that nothing uses any more are removed, and only after the new ones are proven to work.
 
-1. **Check the browsers.** Every device used to unlock must run Chrome (desktop or Android). If any is an iPhone or uses Safari, wait.
+1. **Check the browsers and the app version.** Every device used to unlock must run Chrome (desktop or Android); if any is an iPhone or uses Safari, wait. Reload the app on each device and open Settings › Security: it must show the "Post-quantum protection" card, which proves the new version is running. An older cached copy can't open the new recovery wrapping.
 2. **Save a plain copy first.** Go to Records › Download › "Backup file (keeps everything)" and keep the file somewhere safe. It holds every entry and needs no key to read.
 3. **Rehearsal (done by Claude before step 4).** The whole sequence runs on the throwaway staging server: switch, cleanup, restore from backup, fresh device, recovery-code device.
 4. **Unlock once with each passkey** on a Chrome device. The upgrades happen silently.

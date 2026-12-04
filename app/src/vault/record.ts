@@ -7,10 +7,14 @@ export const RECORD_KEY = 'vault';
  */
 export const RECORD_FORMAT = 2;
 
-/** A data key delivered to a passkey for one epoch (ephemeral ECDH public key + wrapped DK). */
+/**
+ * A data key delivered to a passkey for one epoch (ephemeral ECDH public key + wrapped DK). With
+ * `kemCiphertext` it is a v3 (hybrid ECDH + ML-KEM) delivery. Optional: no format change.
+ */
 export interface StoredDelivery {
   readonly epoch: number;
   readonly ephemeralPublicKey: string;
+  readonly kemCiphertext?: string;
   readonly wrappedDk: string;
 }
 
@@ -23,6 +27,10 @@ export interface StoredCredential {
   readonly publicKey: string;
   /** The newest data-key delivery this device holds for the passkey. */
   readonly delivery: StoredDelivery;
+  /** Protocol v3: the passkey's ML-KEM-1024 public key (1,568 bytes), its one key pair ever. Optional. */
+  readonly kemPublicKey?: string;
+  /** Its 64-byte seed, wrapped with the same PRF KEK as the ECDH key (`iv || ct+tag`, 92 bytes). */
+  readonly wrappedKemSeed?: string;
 }
 
 /** The recovery code's wrapping of DK_version (version = epoch). */
@@ -65,6 +73,14 @@ export interface VaultRecord {
    * takes is `unconfirmed` (as on a fresh device) unless the recovery code proves it.
    */
   readonly keyCheckLost?: true;
+  /**
+   * Protocol v3: the first post-quantum epoch this device has seen (it opened a v3 delivery for it, or
+   * made the switch). From then on it produces only v3 deliveries, refuses a v2 one for any epoch at or
+   * after it, and registers no passkey without an ML-KEM key, whatever the server says. Optional.
+   */
+  readonly pqSince?: number;
+  /** When post-quantum protection was turned on (the server's switch-over record, ms), for "On since"; shown only. Optional. */
+  readonly pqSinceAt?: number;
   /** Epoch → that epoch's history (older data keys sealed under its key), as on the server. */
   readonly histories: Readonly<Record<string, string>>;
   /**
@@ -88,7 +104,9 @@ const pos = (v: unknown): v is number => typeof v === 'number' && Number.isSafeI
 
 function parseDelivery(v: unknown): StoredDelivery | null {
   const o = v as Record<string, unknown> | null | undefined;
-  return o && pos(o.epoch) && str(o.ephemeralPublicKey) && str(o.wrappedDk) ? { epoch: o.epoch, ephemeralPublicKey: o.ephemeralPublicKey, wrappedDk: o.wrappedDk } : null;
+  if (!o || !pos(o.epoch) || !str(o.ephemeralPublicKey) || !str(o.wrappedDk)) return null;
+  if (o.kemCiphertext === undefined) return { epoch: o.epoch, ephemeralPublicKey: o.ephemeralPublicKey, wrappedDk: o.wrappedDk };
+  return str(o.kemCiphertext) ? { epoch: o.epoch, ephemeralPublicKey: o.ephemeralPublicKey, kemCiphertext: o.kemCiphertext, wrappedDk: o.wrappedDk } : null;
 }
 
 /** `iv (12) || tag (16)` in unpadded base64url: exactly 38 characters. */
@@ -112,9 +130,10 @@ export function parseRecord(v: unknown): VaultRecord | null {
   const credentials = (r.credentials as unknown[]).flatMap((c) => {
     const o = c as Record<string, unknown> | null;
     const delivery = parseDelivery(o?.delivery);
-    return o && str(o.id) && str(o.prfSalt) && str(o.wrappedPrivateKey) && str(o.publicKey) && delivery
-      ? [{ id: o.id, prfSalt: o.prfSalt, wrappedPrivateKey: o.wrappedPrivateKey, publicKey: o.publicKey, delivery }]
-      : [];
+    if (!(o && str(o.id) && str(o.prfSalt) && str(o.wrappedPrivateKey) && str(o.publicKey) && delivery)) return [];
+    const base = { id: o.id, prfSalt: o.prfSalt, wrappedPrivateKey: o.wrappedPrivateKey, publicKey: o.publicKey, delivery };
+    // Both ML-KEM fields or neither (one without the other is damage: the key is fetched again).
+    return [str(o.kemPublicKey) && str(o.wrappedKemSeed) ? { ...base, kemPublicKey: o.kemPublicKey, wrappedKemSeed: o.wrappedKemSeed } : base];
   });
   const learned: Record<string, number> = {};
   if (typeof r.learned === 'object' && r.learned !== null) {
@@ -134,6 +153,8 @@ export function parseRecord(v: unknown): VaultRecord | null {
     epoch: r.epoch,
     keyCheck: keyCheck ?? null,
     ...(keyCheckLost ? { keyCheckLost: true as const } : {}),
+    ...(pos(r.pqSince) ? { pqSince: r.pqSince } : {}),
+    ...(pos(r.pqSinceAt) ? { pqSinceAt: r.pqSinceAt } : {}),
     histories,
     learned,
     recoveryChanged: r.recoveryChanged === true,

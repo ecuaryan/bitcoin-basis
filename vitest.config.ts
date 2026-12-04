@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Node's Web Crypto ML-KEM (protocol v3) prints an ExperimentalWarning on first use; it is expected.
+    execArgv: ['--disable-warning=ExperimentalWarning'],
     include: ['engine/test/**/*.test.ts', 'app/src/**/*.test.{ts,tsx}', 'worker/test/**/*.test.ts', 'tools/test/**/*.test.mjs'],
     coverage: {
       provider: 'v8',

@@ -71,6 +71,8 @@ export async function makeDevice(
     unlockNetworkMs?: number;
     channel?: BroadcastLike | null;
     beforeAutoLock?: () => Promise<void>;
+    /** Whether this "browser" has ML-KEM-1024 (protocol v3). Default: Node's own (it has it). */
+    mlKem?: boolean;
   } = {},
 ): Promise<Device> {
   const db = opts.db ?? createMemoryDb();
@@ -89,6 +91,7 @@ export async function makeDevice(
     beforeAutoLock: opts.beforeAutoLock ?? (() => Promise.resolve()),
     pollIntervalMs: opts.pollIntervalMs ?? 0,
     ...(opts.unlockNetworkMs === undefined ? {} : { unlockNetworkMs: opts.unlockNetworkMs }),
+    ...(opts.mlKem === undefined ? {} : { mlKem: () => Promise.resolve(opts.mlKem === true) }),
     ...(opts.autoLockMinutes === undefined ? {} : { autoLockMinutes: opts.autoLockMinutes }),
   });
   return { db, client, scheduler, vault };
