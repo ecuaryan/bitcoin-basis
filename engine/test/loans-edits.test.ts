@@ -96,12 +96,16 @@ describe('loan names and statement days follow the timeline', () => {
     expect(loanSummary(replay(base), 'h', null, '2025-01-31')).toMatchObject({ accruedBilledThrough: '2025-01-31', accruedInterestCents: 6_200, accruedBilledCents: 6_200 });
     // A day's interest on today's balance: $10,000 × 7.3% ÷ 365 = $2.00 (Feb 1-20 is 20 × $2.00 = $40.00).
     expect(loanSummary(part, 'h', null, '2025-02-20')).toMatchObject({ dailyInterestCents: 200 });
+    // An average month: $10,000 × 7.3% ÷ 12 = $60.8333… → $60.83 (not 30 × the rounded day).
+    expect(loanSummary(part, 'h', null, '2025-02-20')).toMatchObject({ monthlyInterestCents: 6_083 });
     // ÷ 360: $10,000 × 7.3% ÷ 360 = $2.0277… → $2.03.
     const by360 = replay([loan('h', '2025-01-01', 73_000, { dayCount: 'actual/360' }), base[1] as Entry]);
     expect(loanSummary(by360, 'h', null, '2025-02-20')).toMatchObject({ dailyInterestCents: 203 });
+    // ÷ 360 for 365 ÷ 12 days: $10,000 × 7.3% × 365 ÷ 360 ÷ 12 = $61.678… → $61.68.
+    expect(loanSummary(by360, 'h', null, '2025-02-20')).toMatchObject({ monthlyInterestCents: 6_168 });
     // A closed loan charges nothing more.
     const closed = replay([...base, { id: 'U', kind: 'loan-update', at: noon('2025-02-10'), tz: TZ, loan: 'h', closed: true }]);
-    expect(loanSummary(closed, 'h', null, '2025-02-20')).toMatchObject({ dailyInterestCents: 0 });
+    expect(loanSummary(closed, 'h', null, '2025-02-20')).toMatchObject({ dailyInterestCents: 0, monthlyInterestCents: 0 });
     // No statement day: nothing is known to be billed.
     const noDay = replay([loan('h', '2025-01-01', 73_000), base[1] as Entry]);
     expect(loanSummary(noDay, 'h', null, '2025-02-20')).toMatchObject({ accruedFrom: '2025-01-01', accruedBilledThrough: null, accruedBilledCents: 0 });

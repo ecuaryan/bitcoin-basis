@@ -376,6 +376,11 @@ export interface LoanSummary {
    * what the accrued interest grows by each day. 0 for a closed loan or when nothing is owed.
    */
   dailyInterestCents: Cents;
+  /**
+   * ESTIMATE: an average month's interest on today's principal owed at today's rate: a day's interest × 365 ÷ 12
+   * (APR ÷ 12 on actual/365), summed exactly and rounded once, half-up. 0 for a closed loan or when nothing is owed.
+   */
+  monthlyInterestCents: Cents;
   /** Principal owed + unpaid billed interest + accrued interest (an estimate whenever either interest part is not 0). */
   owedNowCents: Cents;
   owedNowEstimated: boolean;
@@ -573,6 +578,7 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
     accruedBilledCents: allocation.accruedBilledCents,
     unpaidBilledInterestCents: allocation.unpaidBilledCents,
     dailyInterestCents: loan.closed ? 0 : Number(divRoundHalfUp(BigInt(principalOwedCents) * BigInt(aprOn(loan, onDate)), denominator(loan))),
+    monthlyInterestCents: loan.closed ? 0 : Number(divRoundHalfUp(BigInt(principalOwedCents) * BigInt(aprOn(loan, onDate)) * 365n, denominator(loan) * 12n)),
     owedNowCents,
     owedNowEstimated: allocation.accruedCents !== 0 || allocation.unpaidBilledCents !== 0,
     creditLimitCents: loan.creditLimitCents,

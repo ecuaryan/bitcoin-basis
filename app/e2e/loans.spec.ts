@@ -435,13 +435,18 @@ test('interest billed on a statement and not paid yet shows as "of it billed", t
   await expect(standing).toContainText(`${formatMoney(billed)} of it billed Oct 31, 2026`);
 });
 
-test('the Rate row says about what a day of interest costs on today\'s balance', async ({ page }) => {
+test('the loan says about what a month of interest costs on today\'s balance, and a day under it', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  // $4,009.64 owed × 7.75% ÷ 365 = $0.851…, under when the rate changed.
+  // $4,009.64 owed × 7.75% ÷ 12 = $25.896… a month; ÷ 365 = $0.851… a day.
+  expect(expected.monthlyInterestCents).toBe(2590);
   expect(expected.dailyInterestCents).toBe(85);
-  const rate = page.getByRole('region', { name: 'The loan' }).getByRole('button', { name: /Rate/ });
+  const card = page.getByRole('region', { name: 'The loan' });
+  const rate = card.getByRole('button', { name: /Rate/ });
   await expect(rate).toContainText('Variable · since Dec 11, 2025');
-  // Screen readers hear "about $0.85 a day".
-  await expect(rate).toContainText('about $0.85 a day');
+  await expect(rate).not.toContainText('a day');
+  // Screen readers hear "about $25.90", then "about $0.85 a day".
+  const month = card.getByRole('listitem').filter({ hasText: 'Monthly interest' });
+  await expect(month).toContainText('about $25.90');
+  await expect(month).toContainText('Average, on today’s balance≈ about $0.85 a day');
 });
