@@ -125,13 +125,15 @@ So if a recovery code leaks, rotate, and treat what was written before as expose
 |---|---|
 | Sealing entries | AES-256-GCM, random 12-byte IV per blob, data key per epoch, AAD binds vault and epoch |
 | Padding | `0x80` then zeros to 1, 4, 16 or 64 KiB |
-| Unlock with a passkey | WebAuthn PRF output, then HKDF-SHA-256 to a key that unwraps that passkey's ECDH P-256 private key |
-| Delivering data keys to passkeys | Ephemeral ECDH P-256, HKDF-SHA-256, AES-256-GCM |
+| Unlock with a passkey | WebAuthn PRF output, then HKDF-SHA-256 to a key that unwraps that passkey's ECDH P-256 private key and its ML-KEM-1024 seed (unwrapped non-extractable, decapsulate-only) |
+| Delivering data keys to passkeys | Ephemeral ECDH P-256, HKDF-SHA-256, AES-256-GCM. With post-quantum protection on: ECDH P-256 and ML-KEM-1024 (FIPS 203, the browser's Web Crypto) together, both shared secrets into HKDF-SHA-256 bound to a hash of the transcript, then AES-256-GCM |
 | Recovery code | 128 random bits plus a 22-bit check, 30 characters of Crockford base32. HKDF-SHA-256 to a wrapping key and, separately, an auth token; the server stores only the token's SHA-256 |
 | Session and challenge tokens | HMAC-SHA-256, constant-time verification |
 | Key handling | WebCrypto only; keys non-extractable where possible; key material zeroed after use; no hand-written cryptography |
 
 No slow password KDF is used: the recovery code has 128 bits of entropy. The code is labeled everywhere as **not** a Bitcoin seed phrase.
+
+Against a future quantum computer, AES-256 and the 128-bit recovery code are not at practical risk; ECDH on its own is, so someone who keeps a copy of storage could one day open classic key deliveries. That is why delivery is hybrid once post-quantum protection is on, and why `tools/delete-classic-deliveries.mjs` removes the classic copies afterwards. Passkey sign-in (ES256) and HTTPS are not post-quantum; they guard access today, not the stored data. See [decision 0009](docs/decisions/0009-post-quantum-key-delivery.md).
 
 ## Out of scope
 
@@ -144,4 +146,4 @@ No slow password KDF is used: the recovery code has 128 bits of entropy. The cod
 
 ## Review status
 
-The security design has had four adversarial review rounds with fixes and regression tests ([how this was built with AI](docs/how-this-was-built-with-ai.md)). It has not had a paid outside audit.
+The security design has had four adversarial review rounds with fixes and regression tests, and the post-quantum design and code had their own reviews ([how this was built with AI](docs/how-this-was-built-with-ai.md)). It has not had a paid outside audit.

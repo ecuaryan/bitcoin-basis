@@ -1,6 +1,6 @@
 # Plan: post-quantum key delivery (protocol v3)
 
-Status: **proposed, not built.** Reviewed once by an independent agent (2026-12-03); its findings are folded in below. Becomes decision 0009 and a `sync-protocol.md` update when built.
+Status: **built and live** ([decision 0009](decisions/0009-post-quantum-key-delivery.md), [sync protocol](sync-protocol.md) › Post-quantum key delivery). Reviewed by an independent agent before it was built (2026-12-03); its findings are folded in below. Off until the owner turns it on in Settings.
 
 ## Why
 

@@ -20,9 +20,9 @@ All screenshots use the built-in synthetic demo data.
 
 ## Highlights
 
-- **End-to-end encrypted with passkeys.** A fingerprint or face unlock opens your records through the WebAuthn PRF extension. The server stores only padded ciphertext, has no code path that deletes or overwrites, and copies everything daily to a locked backup bucket.
+- **End-to-end encrypted with passkeys, with post-quantum key delivery.** A fingerprint or face unlock opens your records through the WebAuthn PRF extension. One button in Settings switches key delivery to a hybrid of ECDH P-256 and ML-KEM-1024 (FIPS 203) from the browser's own Web Crypto, so a copy of storage kept for a future quantum computer stays sealed. The server stores only padded ciphertext, has no code path that deletes or overwrites, and copies everything daily to a locked backup bucket.
 - **Local-first.** An installable app that works offline and syncs a phone and a computer through a small server you own.
-- **A tax engine you can check.** Pure TypeScript with integer sats and cents and no runtime dependencies. 610 tests with 100% coverage enforced in CI, a 93% mutation score, and an exact match with an independent reference on 2,800 random cases.
+- **A tax engine you can check.** Pure TypeScript with integer sats and cents and no runtime dependencies. 669 tests with 100% coverage enforced in CI, a 93% mutation score, and an exact match with an independent reference on 2,800 random cases.
 - **Built to current IRS rules.** Coins are tracked wallet by wallet (Rev. Proc. 2024-28), every sale remembers exactly which lots it used, and edge cases such as gifts below cost, frozen platforms, loans and closed years are covered by tests.
 - **Verifiable.** Each release publishes its build hashes, and a daily job rebuilds the app from source and compares it with the live site.
 - **Built by directing AI agents, then checking their work.** Adversarial reviews, differential tests and real-device checks; the mistakes they caught are listed in [how this was built with AI](docs/how-this-was-built-with-ai.md).
@@ -33,7 +33,7 @@ If you hold your own coins, nobody sends you a tax statement, yet the IRS still 
 
 - **Setup needs a computer, once.** A computer with Node 24, the `gh` CLI, and free GitHub and Cloudflare accounts. [SELF-HOSTING.md](SELF-HOSTING.md) walks through it step by step. After that, a phone on its own is enough.
 - **Free to run.** Everything fits in Cloudflare's free tier.
-- **Passkeys.** Each device needs a passkey that supports PRF: current iPhone, iPad, Mac, Android and Windows 11, in Safari or Chrome, or a password manager whose passkeys support PRF.
+- **Passkeys.** Each device needs a passkey that supports PRF: current iPhone, iPad, Mac, Android and Windows 11, in Safari or Chrome, or a password manager whose passkeys support PRF. Post-quantum protection needs ML-KEM in Web Crypto, which Chrome has (computer and Android) and Safari and Firefox don't yet; once it is on, those browsers open the records with the recovery code only.
 - **What it is not.** Not a wallet (it cannot move or unlock Bitcoin), not for other coins, and not tax advice.
 
 ## What it does
@@ -77,11 +77,11 @@ flowchart LR
   Device <-- "HTTPS: sealed blobs, wrapped keys, passkey sign-in" --> W
 ```
 
-- **Keys.** A random data key (AES-256-GCM) seals your entries. A passkey on each device unlocks it through the WebAuthn PRF extension. A 30-character recovery code (not a seed phrase) opens it on a new device. Rotating the recovery code starts a new data-key epoch, so the old code stops working for new data.
+- **Keys.** A random data key (AES-256-GCM) seals your entries. A passkey on each device unlocks it through the WebAuthn PRF extension; the data key reaches each passkey by ECDH P-256, or, once post-quantum protection is on, by ECDH P-256 and ML-KEM-1024 together (a hybrid that opens only with both). A 30-character recovery code (not a seed phrase) opens it on a new device. Rotating the recovery code starts a new data-key epoch, so the old code stops working for new data.
 - **Server.** The Worker verifies passkeys and stores sealed, padded blobs "only if new". It has no code path that deletes or overwrites. It never sees a key or plaintext.
 - **Engine.** `engine/` turns the entries into lots, gains and plans. It does no I/O.
 
-Details: [sync protocol](docs/sync-protocol.md), [engine spec](docs/engine-spec.md), [security](SECURITY.md), [decisions](docs/decisions/).
+Details: [sync protocol](docs/sync-protocol.md), [post-quantum key delivery](docs/decisions/0009-post-quantum-key-delivery.md), [engine spec](docs/engine-spec.md), [security](SECURITY.md), [decisions](docs/decisions/).
 
 <p>
   <img src="docs/screenshots/unlock-phone.png" alt="Unlock screen" width="220">
@@ -119,16 +119,16 @@ Counts from `npm run check` and `npx playwright test --list` at v1.0.0 plus the 
 
 | What | Result |
 |---|---|
-| Unit and integration tests (Vitest) | 1,169 in 94 files: engine 610, app 440, worker 81 (runs in `workerd` with local R2), tools 38 |
+| Unit and integration tests (Vitest) | 1,611 in 129 files: engine 669, app 741, worker 148 (runs in `workerd` with local R2), tools 53 |
 | Engine coverage | 100% of statements, branches, functions and lines, enforced in CI |
 | Mutation testing (Stryker) | 93% of engine mutants killed |
-| End-to-end (Playwright, phone 390 px and desktop 1440 px) | 300 test runs in 28 files; CI runs all but the visual ones. An axe accessibility check on every screen and sheet, and a test build with a fake server and authenticator that the production bundle is checked never to contain |
-| Visual baselines | 24 runs, macOS only (fonts differ per OS), run locally |
-| Live tests | Against a real throwaway deployment: two devices syncing, recovery and code rotation, a check that the bucket holds only ciphertext, and a backup restore drill |
+| End-to-end (Playwright, phone 390 px and desktop 1440 px) | 410 test runs in 34 files; CI runs all but the visual ones. An axe accessibility check on every screen and sheet, and a test build with a fake server and authenticator that the production bundle is checked never to contain |
+| Visual baselines | 28 runs, macOS only (fonts differ per OS), run locally |
+| Live tests | Against a real throwaway deployment: two devices syncing, recovery and code rotation, a check that the bucket holds only ciphertext, a backup restore drill, and a post-quantum switch-over drill (turn on, a new device, the old code refused, cleanup, restore) |
 | Property tests | fast-check over thousands of random histories: sats and cost always balance, saved sales never change, entry order doesn't matter, export and import round-trip |
 | Tax math | Exact match with an independent Decimal reference on 2,800 random cases; the worked examples in the [engine spec](docs/engine-spec.md) are tests; federal tables checked line by line against the IRS revenue procedures |
 | CI | Typecheck, lint, tests, lockfile check, `npm audit`, CodeQL, gitleaks, Playwright; deploys only after CI passes, with SHA-pinned actions |
-| Reviews | Independent adversarial reviews: engine accuracy (three rounds), security design (four rounds) and a first-time-user UX audit (65 findings). See [how this was built with AI](docs/how-this-was-built-with-ai.md) |
+| Reviews | Independent adversarial reviews: engine accuracy (three rounds), security design (four rounds, then separate reviews of the post-quantum design and code) and a first-time-user UX audit (65 findings). See [how this was built with AI](docs/how-this-was-built-with-ai.md) |
 
 ## Status
 
