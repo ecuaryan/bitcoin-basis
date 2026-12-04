@@ -127,19 +127,19 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
   const dot = price === null || price === breakEven ? 'bg-soft' : price < breakEven ? 'bg-loss' : 'bg-gain';
   return (
     <span className="flex flex-col gap-2.5 rounded-2xl bg-bg px-3 pb-2.5 pt-3 @min-[40rem]:px-4 @min-[40rem]:pt-4">
-      <span className="flex items-baseline justify-between gap-2 text-xs @min-[40rem]:text-[13px]">
-        <span className="flex items-center gap-1 text-muted">
-          <span>
-            Break-even{' '}
-            <span className="font-semibold text-text">
-              {s.overallResultEstimated ? <Approx /> : null}
-              <PlainMoney cents={breakEven} />
-            </span>
+      <span className="flex items-end justify-between gap-3">
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <span className="flex items-center gap-1 text-xs text-muted @min-[40rem]:text-[13px]">
+            Break-even price
+            {help}
           </span>
-          {help}
+          <span className="font-display text-[26px] font-semibold leading-none tracking-[-0.015em] tabular-nums @min-[40rem]:text-[32px]">
+            {s.overallResultEstimated ? <Approx /> : null}
+            <PlainMoney cents={breakEven} />
+          </span>
         </span>
         {short !== null ? (
-          <span className={cx('flex-none font-semibold', tone)}>
+          <span className={cx('mb-0.5 flex-none rounded-full px-2.5 py-1 text-xs font-semibold @min-[40rem]:text-[13px]', tone, price !== null && price < breakEven ? 'bg-loss/15' : price !== null && price > breakEven ? 'bg-gain/15' : 'bg-line')}>
             <span aria-hidden="true">{short}</span>
             <span className="sr-only">. {words}</span>
           </span>

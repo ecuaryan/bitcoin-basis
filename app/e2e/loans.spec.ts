@@ -40,7 +40,8 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   expect((expected.valueCents ?? 0) + expected.proceedsCents + expected.recoveredCents - expected.purchasesCostCents - expected.interestOnPurchasesCents - expected.unpaidInterestOnPurchasesCents).toBe(expected.overallResultCents);
   expect(expected.overallResultCents).toBe(expected.gainIncludingInterestCents);
   // ≈: it counts the interest run up since the last payment, an estimate until it is billed.
-  await expect(card).toContainText(`Break-even ≈ about ${formatMoney(expected.breakEvenPriceCents ?? 0)}`);
+  await expect(card).toContainText('Break-even price');
+  await expect(card).toContainText(`≈ about ${formatMoney(expected.breakEvenPriceCents ?? 0)}`);
   await expect(card.getByTestId('gauge-dot')).toBeVisible();
   const left = expected.payoffLeftoverSats ?? 0;
   // Never better than it is: a shortfall rounds up, a leftover down.
