@@ -122,6 +122,23 @@ test('a short pull does nothing', async ({ page }) => {
   await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
 });
 
+test('Android gets one tick as the pull reaches the point where letting go refreshes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __buzz: unknown[] };
+    w.__buzz = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (p: unknown) => w.__buzz.push(p) > 0 });
+  });
+  await setUp(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 200 }] });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 200 + 15 * i }] });
+  expect(await page.evaluate(() => (window as unknown as { __buzz: unknown[] }).__buzz)).toEqual([]);
+  for (let i = 9; i <= 14; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 200 + 15 * i }] });
+  expect(await page.evaluate(() => (window as unknown as { __buzz: unknown[] }).__buzz)).toEqual([25]);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+});
+
 test.describe('with motion', () => {
   test.use({ reducedMotion: 'no-preference' });
 

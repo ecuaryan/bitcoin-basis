@@ -11,6 +11,7 @@ import { BitcoinLogo } from './bitcoin-logo.tsx';
 const MAIN_SCREENS = new Set(['/', '/what-if', '/records', '/tax']);
 const THRESHOLD = 64;
 const MAX_PULL = 96;
+const PULL_TICK_MS = 25;
 type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'updating' | 'done' | 'closing';
 const COIN = 40;
 /**
@@ -83,8 +84,8 @@ export function PullToSync() {
       setPull(s.pull);
       const next = s.pull >= THRESHOLD ? 'ready' : 'pulling';
       if (next !== s.phase) {
-        // A tiny tick on Android as the coin locks in.
-        if (next === 'ready') confirmHaptic();
+        // A tick on Android as the coin locks in: long enough to feel through a moving finger.
+        if (next === 'ready') confirmHaptic(PULL_TICK_MS);
         set(next);
       }
     };
