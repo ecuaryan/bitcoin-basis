@@ -27,6 +27,9 @@ const coinY = (pull: number) => -COIN - 4 + pull * 1.75;
  * spins below the header while it refreshes, then shoots back up off the top as the price chip glints with the new
  * price. Nothing on the screen moves, and the coin only crosses the price on its way in and out.
  * (Reduced motion: no turning or spinning.)
+ * While the coin is out the pull owns the gesture (its touchmoves are cancelled): moving back up takes the coin back up
+ * instead of scrolling the page, until the finger passes where it started. To keep scrolling smooth, that blocking
+ * listener is there only while the screen is at the top, where a pull can start.
  * Sheets, sliders and the chart scrub keep their own drags.
  */
 export function PullToSync() {
@@ -63,15 +66,19 @@ export function PullToSync() {
       const t = e.touches[0];
       if (!s.on || t === undefined) return;
       const dy = t.clientY - s.y0;
-      if (dy <= 0 || window.scrollY > 0 || Math.abs(t.clientX - s.x0) > dy) {
+      // Sideways first (a swipe, the chart): not a pull. Once the coin is out, only going back past the start ends it.
+      if (dy <= 0 || window.scrollY > 0 || (s.pull === 0 && Math.abs(t.clientX - s.x0) > dy)) {
         if (s.pull > 0) {
           s.pull = 0;
           setPull(0);
-          set('idle');
+          set('closing');
+          timer.current = setTimeout(() => set('idle'), 200);
         }
         if (dy <= 0) s.on = dy === 0;
         return;
       }
+      // The pull owns this gesture: no page scroll while the coin follows the finger, either way.
+      if (e.cancelable) e.preventDefault();
       s.pull = Math.min(MAX_PULL, dy * 0.5);
       setPull(s.pull);
       const next = s.pull >= THRESHOLD ? 'ready' : 'pulling';
@@ -112,11 +119,22 @@ export function PullToSync() {
         set('idle');
       })();
     };
+    // The blocking touchmove listener only while at the top (the browser decides at touchstart whether to wait for it).
+    let blocking = false;
+    const onScroll = () => {
+      const atTop = window.scrollY <= 0;
+      if (atTop === blocking || s.on) return;
+      blocking = atTop;
+      if (atTop) window.addEventListener('touchmove', onMove, { passive: false });
+      else window.removeEventListener('touchmove', onMove);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
     window.addEventListener('touchcancel', onEnd, { passive: true });
     return () => {
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);

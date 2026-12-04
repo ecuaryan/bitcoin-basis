@@ -79,6 +79,42 @@ test('the coin drops in under the header: the price stays in view and nothing on
   await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
 });
 
+test('moving back up during a pull takes the coin back up with it; the page does not scroll', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Add a wallet' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
+  await sheet.getByLabel('Name', { exact: true }).fill('Strike');
+  await sheet.getByRole('button', { name: 'Add wallet' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
+  const coinTop = async () => (await page.getByTestId('pull-coin').boundingBox())?.y ?? -Infinity;
+  // Headless Chromium does not turn these touches into a page scroll, so check what stops a real one: every touchmove
+  // of the pull, down and back up, is cancelled (this listener runs after the app's).
+  await page.evaluate(() => {
+    const w = window as unknown as { __moves: boolean[] };
+    w.__moves = [];
+    window.addEventListener('touchmove', (e) => w.__moves.push(e.defaultPrevented), { passive: true });
+  });
+  await touch('touchStart', 300);
+  for (let y = 310; y <= 400; y += 10) await touch('touchMove', y);
+  const low = await coinTop();
+  // Hold, then move back up, still below where the finger started.
+  for (let y = 390; y >= 320; y -= 10) await touch('touchMove', y);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  expect(await coinTop()).toBeLessThan(low);
+  const moves = await page.evaluate(() => (window as unknown as { __moves: boolean[] }).__moves);
+  expect(moves.length).toBeGreaterThan(12);
+  expect(moves.every(Boolean)).toBe(true);
+  // Past where it started: the pull is over and the page may scroll again.
+  await touch('touchMove', 280);
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+  expect((await page.evaluate(() => (window as unknown as { __moves: boolean[] }).__moves)).at(-1)).toBe(false);
+  await touch('touchEnd');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('a short pull does nothing', async ({ page }) => {
   await setUp(page);
   await page.evaluate(() => ((window as unknown as { __syncs: number }).__syncs = 0));
