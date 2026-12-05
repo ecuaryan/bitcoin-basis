@@ -8,7 +8,6 @@ import { prefersReducedMotion } from './motion.ts';
 import { confirmHaptic } from './haptics.ts';
 import { BitcoinLogo } from './bitcoin-logo.tsx';
 
-const MAIN_SCREENS = new Set(['/', '/what-if', '/records', '/tax']);
 const THRESHOLD = 64;
 const MAX_PULL = 96;
 const PULL_TICK_MS = 25;
@@ -22,7 +21,7 @@ const coinY = (pull: number) => -COIN - 4 + pull * 1.75;
 
 /**
  * Phone only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
- * drops the keys), and pulling down from the top of a main screen refreshes instead: the Bitcoin price, and entries
+ * drops the keys), and pulling down from the top of any screen in the app (a loan, a wallet and Settings too) refreshes instead: the Bitcoin price, and entries
  * saved on your other devices.
  * A Bitcoin coin (the Bitcoin logo) slides down from the top as you pull, turning with your finger; let go and it
  * spins below the header while it refreshes, then shoots back up off the top as the price chip glints with the new
@@ -40,7 +39,8 @@ export function PullToSync() {
   const { pathname } = useLocation();
   const [phase, setPhase] = useState<Phase>('idle');
   const [pull, setPull] = useState(0);
-  const enabled = MAIN_SCREENS.has(pathname);
+  // Every screen under the header; /log only opens the Log sheet, which keeps its own drags.
+  const enabled = pathname !== '/log';
   const state = useRef({ y0: 0, x0: 0, on: false, pull: 0, phase: 'idle' as Phase });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coin = useRef<HTMLDivElement>(null);

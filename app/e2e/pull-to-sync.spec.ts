@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setUp } from './fake.ts';
+import { go, openDemo } from './helpers.ts';
 
 async function drag(page: Page, from: { x: number; y: number }, dy: number): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
@@ -113,6 +114,17 @@ test('moving back up during a pull takes the coin back up with it; the page does
   expect((await page.evaluate(() => (window as unknown as { __moves: boolean[] }).__moves)).at(-1)).toBe(false);
   await touch('touchEnd');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('a loan, a wallet and Settings refresh on a pull too, not just the main tabs', async ({ page }) => {
+  await openDemo(page);
+  for (const path of ['/loans/loan-home-equity', '/wallet/wallet-strike', '/purchases', '/settings']) {
+    await go(page, path);
+    await drag(page, { x: 200, y: 200 }, 300);
+    await expect(page.getByTestId('pull-coin'), path).toBeVisible();
+    await expect(page.getByText('Up to date'), path).toBeVisible();
+    await expect(page.getByTestId('pull-to-sync'), path).toHaveCount(0);
+  }
 });
 
 test('a short pull does nothing', async ({ page }) => {

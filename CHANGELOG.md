@@ -18,6 +18,7 @@
 
 ### Changed
 
+- **Pull to refresh works on every screen.** It used to work only on the four main tabs; a loan, a wallet, All purchases and Settings now refresh on a pull too.
 - **A more current live price.** The Worker now asks Coinbase Exchange for its last BTC-USD trade first, then Kraken's, then mempool.space. mempool works its price out only every few minutes, and its servers can answer different, older prices from one request to the next. `COINBASE_URL` now points at `https://api.exchange.coinbase.com` (its public ticker, not the spot price), and `KRAKEN_URL` (default `https://api.kraken.com`) is new; `off` skips either. Historical prices and the chart still come from mempool.space. **Upgrading:** if you set `COINBASE_URL` to `https://api.coinbase.com` yourself, change it to `https://api.exchange.coinbase.com` (or remove it): the old address has no ticker, so Coinbase would fail every time and Kraken would answer instead.
 
 - **A loan's interest a day.** The loan page's Rate row adds about what a day costs on today's balance at today's rate ("≈ $0.85 a day"), by the loan's day count; it's what the interest not paid yet grows by each day. The engine's loan summary has `dailyInterestCents` for it.
