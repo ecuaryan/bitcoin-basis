@@ -68,7 +68,7 @@ export function Buy() {
   const { quote, status } = usePrice();
   const price = quote?.usdCents ?? null;
   const loans = useMemo(() => state.loans.filter((l) => !l.closed), [state.loans]);
-  // A loan page's "See what it would buy" opens here with its draw and that loan.
+  // A loan page's "If you draw more" opens here with its draw (if any) and that loan.
   const [params] = useSearchParams();
   const [spend, setSpend] = useState(() => (/^\d+(\.\d{1,2})?$/.test(params.get('spend') ?? '') ? (params.get('spend') as string) : '1000'));
   const [paidWith, setPaidWith] = useState(() => params.get('loan') ?? CASH);

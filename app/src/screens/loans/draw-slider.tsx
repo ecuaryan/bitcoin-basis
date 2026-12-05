@@ -1,7 +1,8 @@
 import { monthlyInterest, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Money } from '../../ui/Amount.tsx';
+import { usePrice } from '../../data/price-provider.tsx';
+import { Amount, Money } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { Approx } from './loan-parts.tsx';
@@ -9,18 +10,27 @@ import { Approx } from './loan-parts.tsx';
 /** The slider moves in $100 steps; its last step is all of what is available, to the cent. */
 const STEP_CENTS = 100_00;
 
-/** Where What if › Buy opens for a draw: that amount, paid with this loan. */
+/** What if › Buy paid with this loan, with the draw as the amount when there is one (else What if's own amount). */
 export function whatIfBuyHref(loanId: string, drawCents: number): string {
-  return `/what-if?${new URLSearchParams({ mode: 'buy', spend: (drawCents / 100).toFixed(2), loan: loanId }).toString()}`;
+  const q = new URLSearchParams({ mode: 'buy', loan: loanId });
+  if (drawCents > 0) q.set('spend', (drawCents / 100).toFixed(2));
+  return `/what-if?${q.toString()}`;
+}
+
+/** What a draw buys at this price: rounded down to whole sats, as What if › Buy does (never more than the money buys). */
+export function satsFor(drawCents: number, priceCents: number): number {
+  return Number((BigInt(drawCents) * 100_000_000n) / BigInt(priceCents));
 }
 
 /**
  * "If you draw more": slide from nothing to all of what is available and see what is owed, the monthly interest and
- * what is left to draw change as it moves (today's rate, the loan's day count). Only for looking: nothing is saved.
+ * what is left to draw change as it moves (today's rate, the loan's day count), and about how much bitcoin it would buy at
+ * today's price. Only for looking: nothing is saved.
  * Shown for an open loan with a credit limit and something left to draw.
  */
 export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   const [steps, setSteps] = useState(0);
+  const price = usePrice().quote?.usdCents ?? null;
   const available = s.availableCreditCents;
   if (loan.closed || available === null || available <= 0) return null;
   const max = Math.ceil(available / STEP_CENTS);
@@ -31,15 +41,17 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   return (
     <Card as="section" aria-label="If you draw more" className="flex flex-col gap-3">
       <SectionHeader title="If you draw more" right={<span className="text-xs text-muted">Nothing is saved</span>} className="-mt-2" />
-      <span className="font-display text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums" aria-live="polite">
+      {/* A fixed height, so the card does not grow the moment the slider moves. */}
+      <div className="h-7 font-display text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums" aria-live="polite">
         {drawing ? (
           <>
-            {draw === available ? <Money cents={draw} /> : <Money cents={draw} precision="dollars" />} <span className="text-base font-medium text-muted">more</span>
+            {/* Whole dollars, as the slider moves in $100 steps; cents only if the last step has some. */}
+            <Money cents={draw} precision={draw % 100 === 0 ? 'dollars' : 'cents'} /> <span className="text-base font-medium leading-none text-muted">more</span>
           </>
         ) : (
-          <span className="text-base font-medium text-muted">Slide to try a draw</span>
+          <span className="text-base font-medium leading-none text-muted">Slide to try a draw</span>
         )}
-      </span>
+      </div>
       <input
         type="range"
         aria-label="Amount to draw"
@@ -70,21 +82,34 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
             ) : null
           }
         />
-        <Row label="Available" now={<Money cents={available} />} after={drawing ? <Money cents={available - draw} /> : null} last />
+        <Row label="Available" now={<Money cents={available} />} after={drawing ? <Money cents={available - draw} /> : null} />
+        {/* Always there (a dash until there is a draw and a price), so the card keeps its height. */}
+        <div className="flex items-baseline justify-between gap-4 pt-2.5">
+          <dt className="text-soft">Would buy</dt>
+          <dd className="m-0 text-right font-semibold">
+            {drawing && price !== null && price > 0 ? (
+              <>
+                <Approx />
+                <Amount sats={satsFor(draw, price)} showUnit alwaysBtc interactive={false} />
+              </>
+            ) : (
+              <span className="font-normal text-muted">—</span>
+            )}
+          </dd>
+        </div>
       </dl>
-      {drawing ? (
-        <Link to={whatIfBuyHref(loan.id, draw)} className="self-start text-[13px] font-semibold text-link">
-          See what it would buy
-        </Link>
-      ) : null}
+      {/* Always there, so nothing moves: average cost, break-even and holdings live on What if › Buy. */}
+      <Link to={whatIfBuyHref(loan.id, draw)} className="self-start text-[13px] font-semibold text-link">
+        More in What if
+      </Link>
     </Card>
   );
 }
 
 /** One figure: today's, then (while sliding) an arrow and what it would be, in bold. */
-function Row({ label, now, after, last = false }: { label: string; now: ReactNode; after: ReactNode; last?: boolean }) {
+function Row({ label, now, after }: { label: string; now: ReactNode; after: ReactNode }) {
   return (
-    <div className={last ? 'flex items-baseline justify-between gap-4 pt-2.5' : 'flex items-baseline justify-between gap-4 border-b border-line py-2.5'}>
+    <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5">
       <dt className="text-soft">{label}</dt>
       <dd className="m-0 flex flex-wrap items-baseline justify-end gap-x-2 text-right">
         {after === null ? (
