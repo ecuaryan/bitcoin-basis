@@ -460,7 +460,7 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const card = page.getByRole('region', { name: 'If you draw more' });
   const slider = card.getByRole('slider', { name: 'Amount to draw' });
-  await expect(card).toContainText('Slide to try a draw');
+  await expect(card).toContainText('Slide below to try a draw');
   await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}`);
   await expect(card).toContainText('Would buy—');
   const height = async () => (await card.boundingBox())?.height;
@@ -471,15 +471,15 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await expect(card).toContainText('$2,000 more');
   expect(await height(), 'the card keeps its height as the slider moves').toBe(atRest);
   await expect(card).toContainText(`Would buy≈ about ${groupedBtc(satsFor(200_000, DEMO_PRICE_CENTS))} BTC`);
-  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}→would be${formatMoney(expected.principalOwedCents + 200_000)}`);
-  await expect(card).toContainText('Monthly interest≈ about $25.90→would be≈ about $38.81');
-  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}→would be${formatMoney((expected.availableCreditCents ?? 0) - 200_000)}`);
+  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}would be${formatMoney(expected.principalOwedCents + 200_000)}`);
+  await expect(card).toContainText('Monthly interest≈ about $25.90would be≈ about $38.81');
+  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}would be${formatMoney((expected.availableCreditCents ?? 0) - 200_000)}`);
   await expectNoViolations(page);
 
   // The last step is all of it, to the cent.
   await slider.fill(String(Math.ceil((expected.availableCreditCents ?? 0) / 100_00)));
   await expect(card).toContainText(`${formatMoney(expected.availableCreditCents ?? 0)} more`);
-  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}→would be$0.00`);
+  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}would be$0.00`);
   expect(await height()).toBe(atRest);
 
   await slider.fill('0');

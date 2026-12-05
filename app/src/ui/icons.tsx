@@ -116,3 +116,9 @@ export const DeviceIcon = (p: IconProps) => (
     <path d="M11 18h2" />
   </Icon>
 );
+export const ArrowRightIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 12h14" />
+    <path d="M13 6l6 6-6 6" />
+  </Icon>
+);

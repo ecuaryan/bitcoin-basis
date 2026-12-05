@@ -20,7 +20,7 @@ describe('If you draw more', () => {
         <DrawSlider loan={loan()} s={summary()} />
       </MemoryRouter>,
     );
-    expect(app.container.textContent).toContain('Slide to try a draw');
+    expect(app.container.textContent).toContain('Slide below to try a draw');
     expect(app.container.querySelector('input[type="range"]')?.getAttribute('max')).toBe('60');
   });
   it('is not there for a closed loan, one with no limit, or one with nothing left to draw', async () => {

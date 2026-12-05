@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { usePrice } from '../../data/price-provider.tsx';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
+import { ArrowRightIcon } from '../../ui/icons.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { Approx } from './loan-parts.tsx';
 
@@ -49,21 +50,10 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
             <Money cents={draw} precision={draw % 100 === 0 ? 'dollars' : 'cents'} /> <span className="text-base font-medium leading-none text-muted">more</span>
           </>
         ) : (
-          <span className="text-base font-medium leading-none text-muted">Slide to try a draw</span>
+          <span className="text-base font-medium leading-none text-muted">Slide below to try a draw</span>
         )}
       </div>
-      <input
-        type="range"
-        aria-label="Amount to draw"
-        aria-valuetext={drawing ? `${(draw / 100).toFixed(2)} dollars more` : 'Nothing more'}
-        min={0}
-        max={max}
-        step={1}
-        value={Math.min(steps, max)}
-        onChange={(e) => setSteps(Number(e.target.value))}
-        className="h-7 w-full accent-accent"
-      />
-      <dl className="m-0 flex flex-col text-[14px] tabular-nums">
+      <dl className="m-0 flex flex-col text-[14px] leading-5 tabular-nums">
         <Row label="Owed" now={<Money cents={s.principalOwedCents} />} after={drawing ? <Money cents={owedAfter} /> : null} />
         <Row
           label="Monthly interest"
@@ -98,6 +88,18 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
           </dd>
         </div>
       </dl>
+      {/* Under the figures, so a thumb on it does not cover them. */}
+      <input
+        type="range"
+        aria-label="Amount to draw"
+        aria-valuetext={drawing ? `${(draw / 100).toFixed(2)} dollars more` : 'Nothing more'}
+        min={0}
+        max={max}
+        step={1}
+        value={Math.min(steps, max)}
+        onChange={(e) => setSteps(Number(e.target.value))}
+        className="h-7 w-full accent-accent"
+      />
       {/* Always there, so nothing moves: average cost, break-even and holdings live on What if › Buy. */}
       <Link to={whatIfBuyHref(loan.id, draw)} className="self-start text-[13px] font-semibold text-link">
         More in What if
@@ -117,9 +119,8 @@ function Row({ label, now, after }: { label: string; now: ReactNode; after: Reac
         ) : (
           <>
             <span className="text-muted">{now}</span>
-            <span aria-hidden="true" className="text-muted">
-              →
-            </span>
+            {/* An icon, not the → character: a fallback font for it can make the row a few pixels taller. */}
+            <ArrowRightIcon size={14} strokeWidth={2} className="self-center text-muted" />
             <span className="sr-only">would be</span>
             <span className="font-semibold">{after}</span>
           </>
