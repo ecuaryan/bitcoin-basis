@@ -453,3 +453,33 @@ test('the loan says about what a month of interest costs on today\'s balance, an
   await expect(month).toContainText('about $25.90');
   await expect(month).toContainText('Average, on today’s balance≈ about $0.85 a day');
 });
+
+test('If you draw more: the slider shows what is owed, the monthly interest and what is left as it moves, and opens What if › Buy with that draw', async ({ page }) => {
+  await openDemo(page);
+  await go(page, `/loans/${DEMO_LOAN_ID}`);
+  const card = page.getByRole('region', { name: 'If you draw more' });
+  const slider = card.getByRole('slider', { name: 'Amount to draw' });
+  await expect(card).toContainText('Slide to try a draw');
+  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}`);
+  await expect(card.getByRole('link')).toHaveCount(0);
+
+  // $100 steps: 20 is $2,000 more. Interest on $6,009.64 at 7.75% is $38.81 a month (× 365 ÷ 365 ÷ 12, rounded once).
+  await slider.fill('20');
+  await expect(card).toContainText('$2,000 more');
+  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}→would be${formatMoney(expected.principalOwedCents + 200_000)}`);
+  await expect(card).toContainText('Monthly interest≈ about $25.90→would be≈ about $38.81');
+  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}→would be${formatMoney((expected.availableCreditCents ?? 0) - 200_000)}`);
+  await expectNoViolations(page);
+
+  // The last step is all of it, to the cent.
+  await slider.fill(String(Math.ceil((expected.availableCreditCents ?? 0) / 100_00)));
+  await expect(card).toContainText(`${formatMoney(expected.availableCreditCents ?? 0)} more`);
+  await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}→would be$0.00`);
+
+  await slider.fill('20');
+  await card.getByRole('link', { name: 'See what it would buy' }).click();
+  await expect(page).toHaveURL(/\/what-if\?mode=buy&spend=2000\.00&loan=/);
+  await expect(page.getByLabel('Spend')).toHaveValue('2,000.00');
+  await expect(page.getByLabel('Paid with')).toHaveValue(DEMO_LOAN_ID);
+  await expect(page.getByText('$38.81 a month')).toBeVisible();
+});

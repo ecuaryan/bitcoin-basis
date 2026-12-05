@@ -1,5 +1,6 @@
 import { allBitcoin, averageCostPerBtc, formatAprPercent, loanSummary, parseDollars, planBuy } from '@bitcoin-basis/engine';
 import { useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
 import { cx } from '../../lib/cx.ts';
@@ -67,8 +68,10 @@ export function Buy() {
   const { quote, status } = usePrice();
   const price = quote?.usdCents ?? null;
   const loans = useMemo(() => state.loans.filter((l) => !l.closed), [state.loans]);
-  const [spend, setSpend] = useState('1000');
-  const [paidWith, setPaidWith] = useState(CASH);
+  // A loan page's "See what it would buy" opens here with its draw and that loan.
+  const [params] = useSearchParams();
+  const [spend, setSpend] = useState(() => (/^\d+(\.\d{1,2})?$/.test(params.get('spend') ?? '') ? (params.get('spend') as string) : '1000'));
+  const [paidWith, setPaidWith] = useState(() => params.get('loan') ?? CASH);
   const loanId = loans.some((l) => l.id === paidWith) ? paidWith : CASH;
   const spendCents = parseDollars(spend);
 

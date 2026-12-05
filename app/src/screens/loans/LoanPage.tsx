@@ -28,6 +28,7 @@ import { BREAK_EVEN_HELP, LOAN_RESULT_HELP, LoanTop, PAYOFF_HELP } from './loan-
 import { Purchases } from './loan-purchases.tsx';
 import { CloseLoanSheet, LoanSettingsSheet, PaymentSheet, RateSheet, useReopen } from './loan-sheets.tsx';
 import { ManagePurchasesSheet } from './LoanSetup.tsx';
+import { DrawSlider } from './draw-slider.tsx';
 import { useLoanWriter } from './loan-writer.ts';
 
 
@@ -329,6 +330,8 @@ export function LoanPage() {
   }
   const close = () => setSheet(null);
   const standing = <Standing s={s} />;
+  // Right under what is owed and available: on a phone after the top card, on desktop at the top of the left column.
+  const draw = <DrawSlider loan={loan} s={s} />;
   const details = <TheLoan loan={loan} s={s} onRate={() => setSheet('rate')} onSettings={() => setSheet('settings')} />;
   const purchaseList = <Purchases loan={loan} s={s} purchases={purchases} onManage={() => setSheet('purchases')} onOpen={setEntry} />;
   const payments = <Payments loan={loan} onPay={() => setSheet('pay')} onOpen={setEntry} />;
@@ -342,6 +345,7 @@ export function LoanPage() {
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-5">
           {/* The short cards on the left, the long purchase list on the right, so the columns end near each other. */}
           <div className="flex flex-col gap-5">
+            {draw}
             {details}
             {check}
             {payments}
@@ -350,6 +354,7 @@ export function LoanPage() {
         </div>
       ) : (
         <>
+          {draw}
           {details}
           {purchaseList}
           {payments}
