@@ -9,9 +9,10 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
   await expect(purchases.getByRole('listitem')).toHaveCount(3);
   await expect(purchases).toContainText('paid $4,120.00, now $9,481.24up $5,361.24130%');
 
-  await purchases.getByRole('button', { name: 'Log a purchase' }).click();
+  // No "Log a purchase" in the list's header: the + button starts on Bought with this wallet picked.
+  await expect(purchases.getByRole('button', { name: 'Log a purchase' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log', exact: true }).first().click();
   const log = page.getByRole('dialog', { name: 'Log' });
-  // The same Log sheet as the + button: Bought, with this wallet picked.
   await expect(log.getByRole('tab', { name: 'Bought' })).toHaveAttribute('aria-selected', 'true');
   await expect(log.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-retirement');
   await log.getByLabel('Amount', { exact: true }).fill('0.01');

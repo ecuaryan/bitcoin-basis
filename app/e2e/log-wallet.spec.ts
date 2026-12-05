@@ -425,3 +425,29 @@ test('Paste puts the copied amount in the box, in the unit it was written in', a
   await expect(d).toContainText('No amount on the clipboard.');
   await expect(box).toHaveValue('12,345');
 });
+
+test('the + button on a wallet page starts with that wallet, except where coins are not bought', async ({ page }) => {
+  await demo(page);
+  const plus = page.getByRole('button', { name: 'Log', exact: true }).first();
+  const d = page.getByRole('dialog', { name: 'Log' });
+  const close = async () => {
+    await d.getByRole('button', { name: 'Close' }).click();
+    await expect(d).toHaveCount(0);
+  };
+
+  await go(page, '/wallet/wallet-retirement');
+  await plus.click();
+  await expect(d.getByRole('tab', { name: 'Bought' })).toHaveAttribute('aria-selected', 'true');
+  await expect(d.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-retirement');
+  await close();
+
+  // Self-custody: coins arrive by a move, so it starts on the usual exchange as anywhere else.
+  await go(page, '/wallet/wallet-cold');
+  await plus.click();
+  await expect(d.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-strike');
+  await close();
+
+  await go(page, '/');
+  await plus.click();
+  await expect(d.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-strike');
+});

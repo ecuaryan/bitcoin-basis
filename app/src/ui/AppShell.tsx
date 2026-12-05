@@ -309,7 +309,14 @@ export function AppShell() {
     setLogOpen(true);
     setLogLoaded(true);
   }, []);
-  const openPlain = useCallback(() => open(), [open]);
+  // The + button: on an exchange or retirement wallet's page it starts on Bought with that wallet picked.
+  // (Coins reach a self-custody wallet by a move, and a frozen or archived one takes no purchases, so those start as usual.)
+  const { state } = useLedger();
+  const path = useLocation().pathname;
+  const viewing = /^\/wallet\/([^/]+)$/.exec(path)?.[1];
+  const here = viewing === undefined ? undefined : state.wallets.find((w) => w.id === decodeURIComponent(viewing));
+  const buyHere = here !== undefined && !here.frozen && !here.archived && (here.type === 'exchange' || here.type === 'retirement') ? here : null;
+  const openPlain = useCallback(() => open(buyHere === null ? undefined : { kind: buyHere.type === 'retirement' ? 'retirement-buy' : 'buy', wallet: buyHere.id }), [open, buyHere]);
   const api = useMemo(() => ({ open }), [open]);
   return (
     <LogContext.Provider value={api}>

@@ -62,16 +62,13 @@ export function SecurityView() {
   return <RealSecurity />;
 }
 
-/** Settings, App: when the app locks itself, installing it, and a note on hiding amounts. */
+/** Settings, App: when the app locks itself, installing it, and the version. */
 export function AppView() {
   const { isDemo } = useLedger();
   return (
     <div className="flex max-w-[640px] flex-col gap-3">
       {!isDemo && <AutoLockGroup />}
       <InstallGroup />
-      <Group title="Hide amounts">
-        <p className={P}>Amounts show when you open the app. Use Hide amounts (the eye) at the top to hide them.</p>
-      </Group>
       <VersionGroup />
     </div>
   );

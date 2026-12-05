@@ -11,7 +11,6 @@ import { confirmedLabel, countOf, heldLabel, shortDate } from '../../lib/format.
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
 import { Button, buttonClasses } from '../../ui/Button.tsx';
-import { PlusIcon } from '../../ui/icons.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { Callout, TextField } from '../../ui/form-fields.tsx';
 import { BtcInput } from '../../ui/formatted-inputs.tsx';
@@ -636,20 +635,17 @@ function RetirementPurchases({ wallet, purchases, onLog }: { wallet: Wallet; pur
   const openItem = openId === null ? undefined : items.get(openId);
   return (
     <Card as="section" aria-label="Purchases" className="@container flex flex-col">
-      <SectionHeader
-        title="Purchases, newest first"
-        right={
-          wallet.archived ? null : (
-            <button type="button" onClick={onLog} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] quiet-action">
-              <PlusIcon size={14} />
-              Log a purchase
-            </button>
-          )
-        }
-        className="-mt-2"
-      />
+      {/* New purchases come from the + button, which picks this wallet; only an empty list offers it here. */}
+      <SectionHeader title="Purchases, newest first" className="-mt-2" />
       {purchases.length === 0 ? (
-        <EmptyLine>No purchases logged yet.</EmptyLine>
+        <div className="flex flex-col items-start gap-3">
+          <EmptyLine>No purchases logged yet.</EmptyLine>
+          {wallet.archived ? null : (
+            <Button variant="secondary" onClick={onLog}>
+              Log a purchase
+            </Button>
+          )}
+        </div>
       ) : (
         <div className={cx(TABLE, 'mt-1')}>
           <PurchaseTableHead tail="Held" />
