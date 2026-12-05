@@ -6,7 +6,8 @@ import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { ErrorLine, SelectField, TextField, type SelectOption } from '../../ui/form-fields.tsx';
 import { AddWalletSheet } from '../wallet/AddWallet.tsx';
 import type { AmountState, PriceAt, ValueState } from './hooks.ts';
-import type { AmountUnit } from './model.ts';
+import { pastedAmount, type AmountUnit } from './model.ts';
+import { ClipboardIcon } from '../../ui/icons.tsx';
 
 const UNITS: readonly { value: AmountUnit; label: string }[] = [
   { value: 'btc', label: 'BTC' },
@@ -21,6 +22,26 @@ export function AmountInput({ amount, label = 'Amount', error, needsPrice }: { a
   const placeholder = amount.unit === 'usd' ? '0.00' : amount.unit === 'sats' ? '0' : '0.0000 0000';
   const clean = (t: string): string => (amount.unit === 'btc' ? cleanDecimal(t, 8) : amount.unit === 'usd' ? cleanDecimal(t, 2) : t.replace(/\D/g, ''));
   const pretty = (t: string): string => (amount.unit === 'btc' ? prettyBtc(t) : amount.unit === 'usd' ? prettyDollars(t) : t.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  // Paste: most amounts come straight from an exchange's receipt, already copied.
+  const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  async function paste() {
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      setPasteError('Can’t read the clipboard here. Press and hold the box to paste.');
+      return;
+    }
+    const got = pastedAmount(text, amount.unit);
+    if (got === null) {
+      setPasteError('No amount on the clipboard.');
+      return;
+    }
+    setPasteError(null);
+    amount.put(got.unit, got.text);
+  }
+  const shownError = error ?? pasteError;
   return (
     <div className="flex flex-col items-center gap-1 py-1">
       <label htmlFor={id} className="mb-1 text-xs text-muted">
@@ -35,9 +56,12 @@ export function AmountInput({ amount, label = 'Amount', error, needsPrice }: { a
         placeholder={placeholder}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-err` : undefined}
-        onChange={(e) => amount.setText(clean(e.target.value))}
+        aria-invalid={shownError ? true : undefined}
+        aria-describedby={shownError ? `${id}-err` : undefined}
+        onChange={(e) => {
+          setPasteError(null);
+          amount.setText(clean(e.target.value));
+        }}
         className="w-full overflow-visible rounded-xl border-0 bg-transparent py-2 text-center font-display text-[40px] leading-[1.4] font-semibold tracking-[-0.02em] text-text placeholder:text-muted/40 sm:text-[44px]"
       />
       <div role="group" aria-label="Unit for the amount" className="flex gap-1">
@@ -49,9 +73,17 @@ export function AmountInput({ amount, label = 'Amount', error, needsPrice }: { a
             </button>
           );
         })}
+        {canPaste ? (
+          <button type="button" onClick={() => void paste()} className="press flex min-h-11 items-center bg-transparent pl-2">
+            <span className="flex h-8 items-center gap-1 rounded-2xl border border-line px-3 text-xs font-semibold text-soft">
+              <ClipboardIcon size={14} />
+              Paste
+            </span>
+          </button>
+        ) : null}
       </div>
       {needsPrice && amount.unit === 'usd' ? <span className="text-xs text-muted">Turned into BTC at the market price for that time.</span> : null}
-      <ErrorLine id={`${id}-err`} error={error} />
+      <ErrorLine id={`${id}-err`} error={shownError} />
     </div>
   );
 }

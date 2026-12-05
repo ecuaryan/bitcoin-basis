@@ -9,12 +9,12 @@ import { TextAreaField, TextField } from '../../ui/form-fields.tsx';
 import type { FormProps } from './draft.ts';
 import { focusFirstError } from './first-error.ts';
 import { stripSource, useAmount, useFormEnv, usePriceAt, withSource } from './hooks.ts';
-import { centsText, cleanNumber, localInputFor, nowInstant, whenLabel, zonedInstant } from './model.ts';
+import { centsText, cleanNumber, localInputFor, nowInstant, usableWallets, whenLabel, zonedInstant } from './model.ts';
 import { AmountInput, FormFooter, WalletSelect, WhenField } from './parts.tsx';
 import { useSaving } from './saving.ts';
 
 /** A purchase inside a retirement wallet: amount, what was paid, when. Kept apart from every tax figure. */
-export function RetirementBuyForm({ initial, preset, onReview }: FormProps) {
+export function RetirementBuyForm({ initial, preset, onReview, onSwitch }: FormProps) {
   const saving = useSaving();
   const { state, nowMs, tz } = useFormEnv();
   const edit = initial?.kind === 'retirement-buy' ? initial : null;
@@ -25,12 +25,14 @@ export function RetirementBuyForm({ initial, preset, onReview }: FormProps) {
   const amount = useAmount(edit?.sats ?? preset.sats ?? null, price.cents);
   const wallets = state.wallets.filter((w) => w.type === 'retirement' && (!w.archived || w.id === edit?.wallet));
   const [wallet, setWallet] = useState(edit?.wallet ?? preset.wallet ?? wallets[0]?.id ?? '');
-  const [paid, setPaid] = useState(edit ? centsText(edit.costCents) : '');
+  const [paid, setPaid] = useState(edit ? centsText(edit.costCents) : preset.costCents === undefined ? '' : centsText(preset.costCents));
   const [proof, setProof] = useState<string | null>(edit?.proof ?? null);
   const [note, setNote] = useState(stripSource(edit?.note));
   const [tried, setTried] = useState(false);
 
   const w = wallets.find((x) => x.id === wallet);
+  // A new purchase sits under Bought: the other wallets are offered too, and picking one goes back to an ordinary purchase.
+  const taxable = edit === null ? usableWallets(state) : [];
   const usd = amount.unit === 'usd';
   const sats = amount.sats !== null && amount.sats > 0 ? amount.sats : null;
   const costCents = usd ? parseDollars(cleanNumber(amount.text)) : parseDollars(cleanNumber(paid));
@@ -88,7 +90,21 @@ export function RetirementBuyForm({ initial, preset, onReview }: FormProps) {
       }}
     >
       <AmountInput amount={amount} label="Amount" needsPrice error={tried ? errors.amount : null} />
-      {wallets.length > 1 || w === undefined ? <WalletSelect label="Retirement wallet" value={wallet} onChange={setWallet} wallets={wallets} canAdd={false} error={tried ? errors.wallet : null} /> : null}
+      {taxable.length > 0 ? (
+        <WalletSelect
+          label="Wallet"
+          value={wallet}
+          onChange={(next) => {
+            if (taxable.some((t) => t.id === next)) onSwitch('buy', { wallet: next, ...(sats === null ? {} : { sats }), ...(costCents === null ? {} : { costCents }) });
+            else setWallet(next);
+          }}
+          wallets={[...taxable, ...wallets.map((r) => ({ id: r.id, name: `${r.name} (retirement)` }))]}
+          canAdd={false}
+          error={tried ? errors.wallet : null}
+        />
+      ) : wallets.length > 1 || w === undefined ? (
+        <WalletSelect label="Retirement wallet" value={wallet} onChange={setWallet} wallets={wallets} canAdd={false} error={tried ? errors.wallet : null} />
+      ) : null}
       {usd ? (
         <p className="m-0 rounded-xl bg-bg px-3.5 py-3 text-[13px] text-muted" aria-live="polite">
           {sats !== null ? (

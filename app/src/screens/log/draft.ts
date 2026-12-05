@@ -1,7 +1,7 @@
 import type { Entry, Lot, LotPick } from '@bitcoin-basis/engine';
 import type { ReactNode } from 'react';
 
-/** `retirement-buy` has no tab: a retirement wallet's page opens it (and its edits). */
+/** `retirement-buy` has no tab of its own: it is Bought with a retirement wallet picked. */
 export type LogKind = 'buy' | 'receive' | 'move' | 'sell' | 'give' | 'retirement-buy';
 
 /** Where a Log sheet opens and what it starts with. */

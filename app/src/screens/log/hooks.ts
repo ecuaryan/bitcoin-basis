@@ -65,6 +65,8 @@ export interface AmountState {
   sats: number | null;
   setText(t: string): void;
   setUnit(u: AmountUnit): void;
+  /** Put this text in the box, read in this unit (a paste). */
+  put(u: AmountUnit, t: string): void;
 }
 
 /** One amount box with a BTC, sats or USD switch. Switching keeps the same amount. */
@@ -79,6 +81,10 @@ export function useAmount(initialSats: number | null, priceCents: number | null)
     setText,
     setUnit: (u) => {
       setText(amountText(sats, u, priceCents));
+      setUnitState(u);
+    },
+    put: (u, t) => {
+      setText(t);
       setUnitState(u);
     },
   };

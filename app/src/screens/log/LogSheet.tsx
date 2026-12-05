@@ -90,8 +90,9 @@ function LogBody({ preset: startPreset, onClose, onStep }: { preset: LogPreset; 
   const [keepLinkId] = useState(() => uuidv7());
   const editing = startPreset.edit !== undefined;
   const removing = startPreset.remove !== undefined;
-  // A retirement purchase has no tab: it opens from its wallet's page, on its own.
-  const alone = editing || kind === 'retirement-buy';
+  // An edit stands alone; anything new shows the tabs. A retirement purchase is Bought with a retirement wallet.
+  const alone = editing;
+  const tabKind = kind === 'retirement-buy' ? 'buy' : kind;
   const walletsById = useMemo(() => new Map(state.wallets.map((w) => [w.id, w])), [state.wallets]);
 
   function switchTo(k: LogKind, p?: LogPreset) {
@@ -250,17 +251,17 @@ function LogBody({ preset: startPreset, onClose, onStep }: { preset: LogPreset; 
     <div className="flex flex-col gap-4">
       <div ref={formAreaRef} hidden={reviewing} className="flex flex-col gap-4">
         {alone ? (
-          <h3 className="m-0 font-display text-lg font-semibold tracking-tight">{!editing ? 'Log a retirement purchase' : head === null ? 'Edit this entry' : `Edit this ${entryNoun(head)}`}</h3>
+          <h3 className="m-0 font-display text-lg font-semibold tracking-tight">{head === null ? 'Edit this entry' : `Edit this ${entryNoun(head)}`}</h3>
         ) : (
           <SheetSlotsPaused paused={reviewing}>
             <SheetSlot name="header">
               <div ref={tabsRef}>
-                <KindTabs kind={kind} onPick={(k) => switchTo(k)} panelId={panelId} />
+                <KindTabs kind={tabKind} onPick={(k) => switchTo(k)} panelId={panelId} />
               </div>
             </SheetSlot>
           </SheetSlotsPaused>
         )}
-        <div role={alone ? undefined : 'tabpanel'} id={panelId} aria-labelledby={alone ? undefined : `${panelId}-tab-${kind}`} className="flex flex-col gap-4">
+        <div role={alone ? undefined : 'tabpanel'} id={panelId} aria-labelledby={alone ? undefined : `${panelId}-tab-${tabKind}`} className="flex flex-col gap-4">
           <SheetSlotsPaused paused={reviewing}>
             <SavingContext.Provider value={direct.busy}>
               <Form key={`${kind}-${formKey}`} initial={editing ? head : null} preset={preset} onReview={(d) => void onReview(d)} onSwitch={switchTo} />

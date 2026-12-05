@@ -401,3 +401,27 @@ test('Bitcoin back on a purchase: not income, listed apart on Tax season, its va
   await expect(page.getByRole('region', { name: 'Income received' })).not.toContainText('Coffee');
   await axeClean(page);
 });
+
+test('Paste puts the copied amount in the box, in the unit it was written in', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await demo(page);
+  await openLog(page, 'Bought');
+  const d = page.getByRole('dialog', { name: 'Log' });
+  const box = d.getByLabel('Amount', { exact: true });
+  const copy = (text: string) => page.evaluate((t) => navigator.clipboard.writeText(t), text);
+
+  await copy('0.00123456 BTC');
+  await d.getByRole('button', { name: 'Paste' }).click();
+  await expect(box).toHaveValue('0.0012 3456');
+  await expect(d.getByRole('button', { name: 'BTC', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await copy('12,345 sats');
+  await d.getByRole('button', { name: 'Paste' }).click();
+  await expect(box).toHaveValue('12,345');
+  await expect(d.getByRole('button', { name: 'sats', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await copy('no amount here');
+  await d.getByRole('button', { name: 'Paste' }).click();
+  await expect(d).toContainText('No amount on the clipboard.');
+  await expect(box).toHaveValue('12,345');
+});

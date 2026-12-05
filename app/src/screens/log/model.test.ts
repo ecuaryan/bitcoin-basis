@@ -1,6 +1,6 @@
 import { replay, type BuyEntry, type Entry } from '@bitcoin-basis/engine';
 import { describe, expect, it } from 'vitest';
-import { amountText, choosePicks, keepSavedPicks, localInputFor, lotsAvailable, parseAmount, trialReplay, zonedInstant } from './model.ts';
+import { amountText, choosePicks, keepSavedPicks, localInputFor, lotsAvailable, parseAmount, pastedAmount, trialReplay, zonedInstant } from './model.ts';
 
 const wallet: Entry = { id: 'w1', kind: 'wallet', at: '2024-01-01T00:00:00Z', tz: 'America/Boise', wallet: 'ex', name: 'Ex', type: 'exchange', defaultProof: '' };
 const buy = (id: string, at: string, sats: number, costCents: number): BuyEntry => ({ id, kind: 'buy', at, tz: 'America/Boise', wallet: 'ex', sats, costCents, tier: 'documented' });
@@ -21,6 +21,33 @@ describe('amounts', () => {
   it('an amount too large to represent at the price is no amount, never a crash', () => {
     expect(parseAmount('999999999999', 'usd', 1)).toBeNull();
     expect(amountText(2_100_000_000_000_000, 'usd', 100_000_000_000_000)).toBe('');
+  });
+});
+
+describe('pasted amounts', () => {
+  it('reads a plain BTC figure, with or without its unit', () => {
+    expect(pastedAmount('0.00123456', 'btc')).toEqual({ unit: 'btc', text: '0.00123456' });
+    expect(pastedAmount(' 0.00123456 BTC\n', 'usd')).toEqual({ unit: 'btc', text: '0.00123456' });
+    expect(pastedAmount('₿0.5', 'sats')).toEqual({ unit: 'btc', text: '0.5' });
+    expect(pastedAmount('.25', 'btc')).toEqual({ unit: 'btc', text: '0.25' });
+  });
+  it('takes sats and dollars by their unit, and drops grouping commas', () => {
+    expect(pastedAmount('12,345 sats', 'btc')).toEqual({ unit: 'sats', text: '12345' });
+    expect(pastedAmount('$1,250.00', 'btc')).toEqual({ unit: 'usd', text: '1250.00' });
+    expect(pastedAmount('50 USD', 'btc')).toEqual({ unit: 'usd', text: '50' });
+  });
+  it('picks the number that names its unit over the first one', () => {
+    expect(pastedAmount('Bought $123.45 of bitcoin: 0.0012 BTC', 'btc')).toEqual({ unit: 'usd', text: '123.45' });
+    expect(pastedAmount('Order 42 filled: 0.0012 BTC', 'usd')).toEqual({ unit: 'btc', text: '0.0012' });
+  });
+  it('reads an unmarked number with many decimals as BTC, else in the unit picked, and caps BTC at 8 decimals', () => {
+    expect(pastedAmount('0.001', 'usd')).toEqual({ unit: 'btc', text: '0.001' });
+    expect(pastedAmount('25', 'usd')).toEqual({ unit: 'usd', text: '25' });
+    expect(pastedAmount('0.123456789', 'btc')).toEqual({ unit: 'btc', text: '0.12345678' });
+  });
+  it('gives nothing when there is no number', () => {
+    expect(pastedAmount('', 'btc')).toBeNull();
+    expect(pastedAmount('hello', 'btc')).toBeNull();
   });
 });
 

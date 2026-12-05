@@ -80,6 +80,12 @@ export const ListIcon = (p: IconProps) => (
     <path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" />
   </Icon>
 );
+export const ClipboardIcon = (p: IconProps) => (
+  <Icon strokeWidth={1.9} {...p}>
+    <rect x="8" y="3" width="8" height="4" rx="1" />
+    <path d="M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2" />
+  </Icon>
+);
 export const WalletIcon = (p: IconProps) => (
   <Icon strokeWidth={1.9} {...p}>
     <path d="M17 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2" />

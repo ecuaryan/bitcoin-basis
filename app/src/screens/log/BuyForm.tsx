@@ -1,6 +1,6 @@
 import { averageCostPerBtc, localDate, parseDollars, uuidv7, type BuyEntry, type Entry, type Tier } from '@bitcoin-basis/engine';
 import { useSaving } from './saving.ts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatMoney, maskDigits } from '../../lib/format.ts';
 import { usePrefs } from '../../ui/prefs.tsx';
 import { TIER_HELP, TIER_LABEL } from '../../lib/origin.ts';
@@ -20,7 +20,7 @@ const ADD_LOAN = '__new-loan__';
 
 const TIERS: Tier[] = ['documented', 'reconstructed', 'estimated', 'unknown'];
 
-export function BuyForm({ initial, preset, onReview }: FormProps) {
+export function BuyForm({ initial, preset, onReview, onSwitch }: FormProps) {
   const saving = useSaving();
   const { entries, state, nowMs, tz } = useFormEnv();
   const edit = initial?.kind === 'buy' ? initial : null;
@@ -48,12 +48,19 @@ export function BuyForm({ initial, preset, onReview }: FormProps) {
   const newLoan = pending !== null && paidWith === pending.id ? pending : null;
 
   const wallets = usableWallets(state, edit?.wallet);
+  // A new purchase can also be in a retirement account: picking one opens that form, with what was entered so far.
+  const retirement = edit === null ? state.wallets.filter((x) => x.type === 'retirement' && !x.archived) : [];
   const w = state.wallets.find((x) => x.id === wallet);
   const usd = amount.unit === 'usd';
   const sats = amount.sats !== null && amount.sats > 0 ? amount.sats : null;
   const costCents = usd ? parseDollars(cleanNumber(amount.text)) : parseDollars(cleanNumber(paid));
   // Null (never a throw) when the figure is too large to represent.
   const perBtc = sats !== null && costCents !== null ? averageCostPerBtc(costCents, sats) : null;
+  const toRetirement = edit === null && state.wallets.some((x) => x.id === wallet && x.type === 'retirement');
+  useEffect(() => {
+    // Also when the wallet was just added here as a retirement one.
+    if (toRetirement) onSwitch('retirement-buy', { wallet, ...(sats === null ? {} : { sats }), ...(costCents === null ? {} : { costCents }) });
+  });
   const { masked } = usePrefs();
   const proofText = proof ?? w?.defaultProof ?? '';
 
@@ -120,7 +127,13 @@ export function BuyForm({ initial, preset, onReview }: FormProps) {
       }}
     >
       <AmountInput amount={amount} label="Amount" needsPrice error={tried ? errors.amount : null} />
-      <WalletSelect label="Wallet" value={wallet} onChange={setWallet} wallets={wallets} error={tried ? errors.wallet : null} />
+      <WalletSelect
+        label="Wallet"
+        value={wallet}
+        onChange={setWallet}
+        wallets={[...wallets, ...retirement.map((r) => ({ id: r.id, name: `${r.name} (retirement)` }))]}
+        error={tried ? errors.wallet : null}
+      />
       {usd ? (
         <p className="m-0 rounded-xl bg-bg px-3.5 py-3 text-[13px] text-muted" aria-live="polite">
           {sats !== null ? (

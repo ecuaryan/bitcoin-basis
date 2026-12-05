@@ -27,7 +27,7 @@ import {
   type LotPick,
   type Wallet,
 } from '@bitcoin-basis/engine';
-import { formatWhen } from '../../lib/format.ts';
+import { cleanDecimal, formatWhen } from '../../lib/format.ts';
 import { hasLosses } from '../../lib/losses.ts';
 
 // ---- Amounts ---------------------------------------------------------------------------
@@ -37,6 +37,30 @@ export type AmountUnit = 'btc' | 'sats' | 'usd';
 /** Strip spaces, commas and a dollar sign; `.5` becomes `0.5`. */
 export function cleanNumber(text: string): string {
   return text.replace(/[\s,$]/g, '').replace(/^\./, '0.');
+}
+
+/**
+ * An amount read from the clipboard: the first number written with a unit (0.0012 BTC, 12,345 sats, $50, ₿0.5),
+ * else the first number, as BTC when it has more than two decimals, else in the unit already picked.
+ * Null when there is no number in it.
+ */
+export function pastedAmount(raw: string, unit: AmountUnit): { unit: AmountUnit; text: string } | null {
+  const numbers = [...raw.matchAll(/\d[\d,]*(?:\.\d+)?|\.\d+/g)];
+  if (numbers.length === 0) return null;
+  const unitOf = (m: RegExpMatchArray): AmountUnit | null => {
+    const before = raw.slice(0, m.index).trimEnd();
+    const after = raw.slice((m.index ?? 0) + m[0].length).trimStart();
+    if (/^(sats?|satoshis?)\b/i.test(after)) return 'sats';
+    if (/^btc\b/i.test(after) || before.endsWith('₿')) return 'btc';
+    if (/^usd\b/i.test(after) || before.endsWith('$')) return 'usd';
+    return null;
+  };
+  const marked = numbers.find((m) => unitOf(m) !== null);
+  const m = marked ?? (numbers[0] as RegExpMatchArray);
+  const num = m[0].replace(/,/g, '').replace(/^\./, '0.');
+  const to = unitOf(m) ?? ((num.split('.')[1]?.length ?? 0) > 2 ? 'btc' : unit);
+  const text = to === 'sats' ? (num.split('.')[0] as string) : cleanDecimal(num, to === 'btc' ? 8 : 2);
+  return { unit: to, text };
 }
 
 /** Sats from what was typed in the chosen unit. USD needs a price (cents per BTC). Null when unreadable or zero-priced. */

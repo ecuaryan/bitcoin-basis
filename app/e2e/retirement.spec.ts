@@ -11,8 +11,9 @@ test('Retirement: log a purchase, see its gain, edit and remove it; Holdings sho
 
   await purchases.getByRole('button', { name: 'Log a purchase' }).click();
   const log = page.getByRole('dialog', { name: 'Log' });
-  await expect(log.getByRole('heading', { name: 'Log a retirement purchase' })).toBeVisible();
-  await expect(log.getByRole('tab')).toHaveCount(0);
+  // The same Log sheet as the + button: Bought, with this wallet picked.
+  await expect(log.getByRole('tab', { name: 'Bought' })).toHaveAttribute('aria-selected', 'true');
+  await expect(log.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-retirement');
   await log.getByLabel('Amount', { exact: true }).fill('0.01');
   await log.getByLabel('Total paid, including fees').fill('500');
   await expectNoViolations(page);
@@ -99,4 +100,31 @@ test('Retirement: a new wallet in the spreadsheet written as retirement purchase
   await status.getByRole('button', { name: /^Create wallets and add/ }).click();
   await expect(page.getByText(/Added 1 lot, 1 retirement purchase and 2 wallets/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Taxable and retirement' })).toContainText('Retirement');
+});
+
+test('Retirement: picking a retirement wallet under Bought opens its purchase form, keeping what was entered, and back', async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole('button', { name: 'Log', exact: true }).first().click();
+  const log = page.getByRole('dialog', { name: 'Log' });
+  await log.getByRole('tab', { name: 'Bought' }).click();
+  await log.getByLabel('Amount', { exact: true }).fill('0.01');
+  await log.getByLabel('Total paid, including fees').fill('500');
+  await log.getByLabel('Wallet', { exact: true }).selectOption({ label: 'Retirement account (retirement)' });
+
+  await expect(log.getByRole('tab', { name: 'Bought' })).toHaveAttribute('aria-selected', 'true');
+  await expect(log).toContainText('Kept apart from tax math.');
+  await expect(log.getByLabel('Amount', { exact: true })).toHaveValue('0.0100 0000');
+  await expect(log.getByLabel('Total paid, including fees')).toHaveValue('500.00');
+  await expectNoViolations(page);
+
+  await log.getByLabel('Wallet', { exact: true }).selectOption({ label: 'Strike' });
+  await expect(log).not.toContainText('Kept apart from tax math.');
+  await expect(log.getByLabel('Wallet', { exact: true })).toHaveValue('wallet-strike');
+  await expect(log.getByLabel('Amount', { exact: true })).toHaveValue('0.0100 0000');
+
+  await log.getByLabel('Wallet', { exact: true }).selectOption({ label: 'Retirement account (retirement)' });
+  await log.getByRole('button', { name: 'Save purchase' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await go(page, '/wallet/wallet-retirement');
+  await expect(page.getByRole('region', { name: 'Purchases' }).getByRole('listitem')).toHaveCount(4);
 });
