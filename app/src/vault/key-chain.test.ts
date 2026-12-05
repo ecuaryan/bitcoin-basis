@@ -454,13 +454,20 @@ describe('a fresh device', () => {
     const c = await makeDevice(server, phone);
     c.client.hangList = true;
     const unlocking = c.vault.unlockWithPasskey();
-    // Unlocks, then hangs in the first full sync (slower machines need more turns).
-    for (let i = 0; i < 50 && c.vault.status.state !== 'unlocked'; i++) await settle();
+    // Unlocks, then hangs in the first full sync. Wait by the clock, not by a count of turns: Web Crypto answers
+    // from another thread, and on a busy runner a fixed number of turns can pass before it does. A failed
+    // unlock stops the wait at once (it would leave the vault 'empty').
+    let failed: { e: unknown } | null = null;
+    unlocking.catch((e: unknown) => {
+      failed = { e };
+    });
+    const until = Date.now() + 10_000;
+    while (c.vault.status.state !== 'unlocked' && failed === null && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
+    if (failed !== null) throw (failed as { e: unknown }).e;
     expect(c.vault.status.state).toBe('unlocked');
     expect((await record(c))?.keyCheck?.unconfirmed).toBe(true);
     c.client.offline = true;
     await expect(c.vault.store.append(BOOK.slice(3, 4))).rejects.toMatchObject({ code: 'offline' });
-    void unlocking.catch(() => undefined);
   });
 
   test('the rule: no unreadable blob, or fewer than one in ten', () => {
