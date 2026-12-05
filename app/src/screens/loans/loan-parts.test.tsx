@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderApp, type Rendered } from '../../test/render.tsx';
 import { rateHistory } from './loan-details.tsx';
-import { HeroMoney, PayoffSats } from './loan-parts.tsx';
+import { CreditLine, HeroMoney, PayoffSats } from './loan-parts.tsx';
 
 let app: Rendered | null = null;
 beforeEach(() => window.localStorage.clear());
@@ -31,6 +31,28 @@ describe('The result after interest: cents, the same on the card and the loan pa
     app.unmount();
     app = await renderApp(<HeroMoney cents={68_873} plain={false} />, { hidden: true });
     expect(text()).toMatch(/^up \$/);
+  });
+});
+
+describe('Owed and available', () => {
+  it('shows both side by side, with the bar and the limit', async () => {
+    app = await renderApp(<CreditLine owed={400_964} available={599_036} limit={1_000_000} />);
+    expect(text()).toBe('Owed$4,009.64Available$5,990.36Limit $10,000.00');
+    expect(app.container.querySelector('.bg-accent')?.getAttribute('style')).toMatch(/width: 40\.09/);
+  });
+  it('over the limit: says by how much, in the loss colour, the bar full and red', async () => {
+    app = await renderApp(<CreditLine owed={1_050_000} available={-50_000} limit={1_000_000} />);
+    expect(text()).toBe('Owed$10,500.00Over the limit by$500.00Limit $10,000.00');
+    expect(app.container.querySelector('.text-loss')).not.toBeNull();
+    expect(app.container.querySelector('.bg-loss')?.getAttribute('style')).toContain('width: 100%');
+  });
+  it('a loan with no limit shows only what is owed', async () => {
+    app = await renderApp(<CreditLine owed={1_260_000} available={null} limit={null} />);
+    expect(text()).toBe('Owed$12,600.00');
+  });
+  it('hides the figures with Hide amounts', async () => {
+    app = await renderApp(<CreditLine owed={400_964} available={599_036} limit={1_000_000} />, { hidden: true });
+    expect(text()).not.toMatch(/\d/);
   });
 });
 

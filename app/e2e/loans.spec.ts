@@ -27,7 +27,10 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expect(card).toContainText('Home equity line');
   await expect(card).toContainText(`${formatAprPercent(expected.aprMillionths)} APR`);
   // Cents, as on the loan page: Owed plus Available is the credit limit exactly, and the break-even is never cut short.
-  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}${formatMoney(expected.availableCreditCents ?? 0)} available`);
+  // Owed and Available side by side, large, with the limit under the bar.
+  await expect(card.getByRole('group', { name: 'Owed and available' })).toHaveText(
+    `Owed${formatMoney(expected.principalOwedCents)}Available${formatMoney(expected.availableCreditCents ?? 0)}Limit ${formatMoney(expected.creditLimitCents ?? 0)}`,
+  );
   expect(expected.principalOwedCents + (expected.availableCreditCents ?? 0)).toBe(expected.creditLimitCents);
   await expect(card).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTC`);
   await expect(card).toContainText(`Interest paid${formatMoney(expected.interestPaidCents)}`);

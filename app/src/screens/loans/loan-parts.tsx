@@ -169,6 +169,45 @@ function BreakEvenGauge({ s, breakEven, masked, help }: { s: LoanSummary; breakE
   );
 }
 
+/**
+ * What is owed and what is left to draw, side by side and large, the two figures checked most often; the credit bar and
+ * the limit under them when the loan has one. Over the limit, the right side says by how much, in the loss colour.
+ */
+export function CreditLine({ owed, available, limit }: { owed: number; available: number | null; limit: number | null }) {
+  const used = limit === null || available === null || limit <= 0 ? null : Math.min(100, Math.max(0, ((limit - available) / limit) * 100));
+  const big = 'font-display text-[26px] font-semibold leading-none tracking-[-0.01em] tabular-nums @min-[40rem]:text-[30px]';
+  return (
+    <span role="group" aria-label="Owed and available" className="flex flex-col gap-2.5">
+      <span className="flex items-end justify-between gap-4">
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-xs text-muted @min-[40rem]:text-[13px]">Owed</span>
+          <span className={big}>
+            <PlainMoney cents={owed} />
+          </span>
+        </span>
+        {available === null || limit === null ? null : (
+          <span className="flex min-w-0 flex-col items-end gap-1.5 text-right">
+            <span className="text-xs text-muted @min-[40rem]:text-[13px]">{available < 0 ? 'Over the limit by' : 'Available'}</span>
+            <span className={cx(big, available < 0 ? 'text-loss' : 'text-text')}>
+              <PlainMoney cents={Math.abs(available)} />
+            </span>
+          </span>
+        )}
+      </span>
+      {used === null || limit === null ? null : (
+        <>
+          <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-line">
+            <span className={cx('block h-1.5 rounded-full', available !== null && available < 0 ? 'bg-loss' : 'bg-accent')} style={{ width: `${used}%` }} />
+          </span>
+          <span className="text-xs text-muted">
+            Limit <PlainMoney cents={limit} />
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** The loan page's additions to the top half: its "?"s (the card is one link, so it has none). */
 export interface LoanTopExtras {
   estimate: HelpParts;
@@ -214,7 +253,7 @@ export function ResultBreakdown({ s }: { s: LoanSummary }) {
 
 /**
  * The top half of a loan, the same on the Holdings card and the loan page: the whole result after interest (coins already
- * sold or spent included), price against break-even, and four labeled figures. Its math is behind the loan page's "?"
+ * sold or spent included), price against break-even, owed and available (`CreditLine`), and up to three labeled figures. Its math is behind the loan page's "?"
  * (`ResultBreakdown`), not written out under it. Put it in a container (`@container`): wide from 40rem of it.
  */
 export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras }) {
@@ -228,7 +267,6 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
   const limit = s.creditLimitCents;
   const available = s.availableCreditCents;
   const left = s.payoffLeftoverSats;
-  const used = limit === null || available === null || limit <= 0 ? null : Math.min(100, Math.max(0, ((limit - available) / limit) * 100));
   return (
     <>
       {bought ? (
@@ -257,32 +295,8 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
       {extras?.estimate.open ? <ResultBreakdown s={s} /> : null}
       {extras?.estimate.panel}
       {extras?.breakEven.panel}
-      <span className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[40rem]:grid-cols-4 @min-[40rem]:gap-0 @min-[40rem]:divide-x @min-[40rem]:divide-line @min-[40rem]:border-t @min-[40rem]:border-line @min-[40rem]:pt-4">
-        <Tile
-          label="Owed"
-          sub={
-            available === null || limit === null ? null : (
-              <>
-                {used === null ? null : (
-                  <span aria-hidden="true" className="mb-1.5 mt-0.5 block h-1 overflow-hidden rounded-full bg-line">
-                    <span className={cx('block h-1 rounded-full', available < 0 ? 'bg-loss' : 'bg-accent')} style={{ width: `${used}%` }} />
-                  </span>
-                )}
-                {available < 0 ? (
-                  <span className="text-loss">
-                    Over the limit by <PlainMoney cents={-available} />
-                  </span>
-                ) : (
-                  <>
-                    <PlainMoney cents={available} /> available
-                  </>
-                )}
-              </>
-            )
-          }
-        >
-          <PlainMoney cents={s.principalOwedCents} />
-        </Tile>
+      <CreditLine owed={s.principalOwedCents} available={available} limit={limit} />
+      <span className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[40rem]:grid-cols-3 @min-[40rem]:gap-0 @min-[40rem]:divide-x @min-[40rem]:divide-line @min-[40rem]:border-t @min-[40rem]:border-line @min-[40rem]:pt-4">
         {bought ? (
           <Tile label="Bitcoin held" sub={allHeld ? null : <>of <Amount sats={s.boughtSats} showUnit interactive={false} /> bought</>}>
             <Amount sats={s.heldSats} showUnit interactive={false} />
