@@ -14,6 +14,7 @@ const LOAN: BuyLoan = {
   breakEvenPriceCents: 86_666_67,
   principalOwedCents: 30_000_00,
   aprMillionths: 77_500, // 7.75%
+  dayCount: 'actual/365',
   availableCreditCents: 20_000_00,
 };
 const base: BuyRequest = { spendCents: 10_000_00, priceCents: 94_812_40, holdings: HOLDINGS, loan: null };
@@ -36,6 +37,13 @@ describe('planBuy', () => {
       interestPerMonth: { before: 193_75, after: 258_33 },
       available: { before: 20_000_00, after: 10_000_00 },
     });
+  });
+
+  test('a loan charged on a 360-day year: the month is the same as the loan page\'s (× 365 ÷ 360)', () => {
+    // $30,000 × 7.75% × 365 ÷ 360 ÷ 12 = $196.440… → $196.44; $40,000: $261.921… → $261.92.
+    const r = planBuy({ ...base, loan: { ...LOAN, dayCount: 'actual/360' } });
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.value.loan?.interestPerMonth).toEqual({ before: 196_44, after: 261_92 });
   });
 
   test('interest run up but not paid yet counts in the break-even after, as it does before', () => {

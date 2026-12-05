@@ -176,8 +176,18 @@ test('Buy: cash moves the average; a loan shows break-even, interest and the lim
   await page.getByLabel('Spend').fill('3000');
   await expect(loan).toContainText('$2,990.36');
   await expect(loan).not.toContainText('Over the limit');
+  // Nothing entered (letters don't go in): the loan and your Bitcoin as they stand today, nothing to log.
   await page.getByLabel('Spend').fill('abc');
-  await expect(page.getByRole('alert')).toContainText('dollars');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(loan).toContainText('today');
+  await expect(loan).toContainText('$65,068');
+  await expect(loan).not.toContainText('was');
+  // The same month as the loan page's Monthly interest.
+  await expect(loan).toContainText('$25.90 a month');
+  await expect(loan).toContainText('$5,990.36');
+  await expect(all).toContainText('Average cost');
+  await expect(all).not.toContainText('was');
+  await expect(page.getByRole('button', { name: 'I bought it, log it' })).toBeDisabled();
   await page.getByLabel('Spend').fill('5000');
   await page.getByRole('button', { name: 'I bought it, log it' }).click();
   const log = page.getByRole('dialog', { name: 'Log' });

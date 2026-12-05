@@ -1,6 +1,6 @@
 /** Buy planner: what a purchase at today's price would get, and how it would move your average cost and a loan's numbers. */
-import { MAX_ENTRY_CENTS, mulDivOrNull, mulDivRoundHalfUp, SATS_PER_BTC, type Cents, type Sats } from '../money.ts';
-import type { LoanSummary } from '../loans.ts';
+import { MAX_ENTRY_CENTS, mulDivOrNull, SATS_PER_BTC, type Cents, type Sats } from '../money.ts';
+import { monthlyInterest, type LoanSummary } from '../loans.ts';
 import { averageCostPerBtc } from '../reports.ts';
 import { err, ok } from '../result.ts';
 import type { Result } from '../types.ts';
@@ -8,7 +8,7 @@ import type { Result } from '../types.ts';
 /** The parts of a loan's summary the plan moves. */
 export type BuyLoan = Pick<
   LoanSummary,
-  'purchasesCostCents' | 'interestOnPurchasesCents' | 'unpaidInterestOnPurchasesCents' | 'proceedsCents' | 'recoveredCents' | 'heldSats' | 'breakEvenPriceCents' | 'principalOwedCents' | 'aprMillionths' | 'availableCreditCents'
+  'purchasesCostCents' | 'interestOnPurchasesCents' | 'unpaidInterestOnPurchasesCents' | 'proceedsCents' | 'recoveredCents' | 'heldSats' | 'breakEvenPriceCents' | 'principalOwedCents' | 'aprMillionths' | 'dayCount' | 'availableCreditCents'
 >;
 
 export interface BuyRequest {
@@ -35,7 +35,7 @@ export interface BuyPlan {
   readonly loan: {
     /** The price at which the loan's whole result is zero (see `LoanSummary.breakEvenPriceCents`). */
     readonly breakEven: Change<Cents | null>;
-    /** ESTIMATE: a month's interest on the principal owed at today's rate (APR ÷ 12), half-up. */
+    /** ESTIMATE: an average month's interest on the principal owed at today's rate (`monthlyInterest`). */
     readonly interestPerMonth: Change<Cents>;
     /** Null without a credit limit. Negative after: over the limit. */
     readonly available: Change<Cents> | null;
@@ -44,7 +44,6 @@ export interface BuyPlan {
 
 export type BuyError = { code: 'invalid-input'; message: string };
 
-const monthly = (owedCents: Cents, aprMillionths: number): Cents => mulDivRoundHalfUp(owedCents, aprMillionths, 12_000_000);
 const perBtc = (cents: Cents, sats: Sats): Cents | null => (cents > 0 ? mulDivOrNull(cents, SATS_PER_BTC, sats) : null);
 
 export function planBuy(r: BuyRequest): Result<BuyPlan, BuyError> {
@@ -67,7 +66,7 @@ export function planBuy(r: BuyRequest): Result<BuyPlan, BuyError> {
               before: loan.breakEvenPriceCents,
               after: perBtc(loan.purchasesCostCents + loan.interestOnPurchasesCents + loan.unpaidInterestOnPurchasesCents - loan.proceedsCents - loan.recoveredCents + r.spendCents, loan.heldSats + sats),
             },
-            interestPerMonth: { before: monthly(loan.principalOwedCents, loan.aprMillionths), after: monthly(loan.principalOwedCents + r.spendCents, loan.aprMillionths) },
+            interestPerMonth: { before: monthlyInterest(loan.principalOwedCents, loan.aprMillionths, loan.dayCount), after: monthlyInterest(loan.principalOwedCents + r.spendCents, loan.aprMillionths, loan.dayCount) },
             available: loan.availableCreditCents === null ? null : { before: loan.availableCreditCents, after: loan.availableCreditCents - r.spendCents },
           },
   });

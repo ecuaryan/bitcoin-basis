@@ -1,4 +1,4 @@
-import { allBitcoin, formatAprPercent, loanSummary, parseDollars, planBuy, type Change } from '@bitcoin-basis/engine';
+import { allBitcoin, averageCostPerBtc, formatAprPercent, loanSummary, parseDollars, planBuy } from '@bitcoin-basis/engine';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -15,18 +15,24 @@ import { Note } from './sell-parts.tsx';
 
 const CASH = '';
 
-/** One fact: the new number, with what it is now under it. */
-function Row({ label, after, before, last = false }: { label: string; after: ReactNode; before: ReactNode; last?: boolean }) {
+/** A figure as it stands, or after the purchase with what it is now (`before`). */
+type Shown<T> = { after: T; before?: T };
+
+/** One fact: the new number, with what it is now under it (no line under it when nothing is entered). */
+function Row({ label, after, before, last = false }: { label: string; after: ReactNode; before?: ReactNode; last?: boolean }) {
   return (
     <div className={cx('flex min-h-[56px] items-center justify-between gap-4 py-2.5', !last && 'border-b border-line')}>
       <dt className="text-[15px] text-soft">{label}</dt>
       <dd className="m-0 text-right text-[15px] font-semibold">
         {after}
-        <span className="block text-xs font-normal text-muted">was {before}</span>
+        {before === undefined ? null : <span className="block text-xs font-normal text-muted">was {before}</span>}
       </dd>
     </div>
   );
 }
+
+/** `money` for a `Shown` figure's after and (when there is one) before. */
+const both = <T,>(x: Shown<T>, show: (v: T) => ReactNode): { after: ReactNode; before?: ReactNode } => (x.before === undefined ? { after: show(x.after) } : { after: show(x.after), before: show(x.before) });
 
 const money = (cents: number | null, precision: 'dollars' | 'cents' = 'dollars', unit = '') =>
   cents === null ? (
@@ -50,7 +56,10 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-/** What if → Buy: what a purchase at today's price would get, and how it would move your average cost and, when a loan pays, that loan. */
+/**
+ * What if → Buy: what a purchase at today's price would get, and how it would move your average cost and, when a loan pays, that loan.
+ * With no amount entered, the same figures as they stand today.
+ */
 export function Buy() {
   const wide = useIsWide();
   const { open: openLog } = useLogSheet();
@@ -66,10 +75,12 @@ export function Buy() {
   const summary = useMemo(() => (loanId === CASH ? null : loanSummary(state, loanId, price, today)), [state, loanId, price, today]);
   const outcome = useMemo(() => {
     if (price === null) return { kind: 'wait' as const };
-    if (spendCents === null || spendCents <= 0) return { kind: 'bad' as const, message: 'Enter how much you would spend, in dollars.' };
+    // Nothing entered (or $0): the figures as they stand. Anything else that isn't an amount says so.
+    if (spend.trim() === '' || spendCents === 0) return { kind: 'now' as const };
+    if (spendCents === null) return { kind: 'bad' as const, message: 'Enter how much you would spend, in dollars.' };
     const r = planBuy({ spendCents, priceCents: price, holdings: allBitcoin(state, holdings, price).total, loan: summary });
     return r.ok ? { kind: 'plan' as const, plan: r.value } : { kind: 'bad' as const, message: r.error.message };
-  }, [price, spendCents, state, holdings, summary]);
+  }, [price, spend, spendCents, state, holdings, summary]);
 
   const inputs = (
     <section aria-label="Purchase" className="flex flex-col gap-3">
@@ -111,36 +122,47 @@ export function Buy() {
       </Card>
     );
   } else {
-    const { plan } = outcome;
-    const loan = plan.loan;
-    const avail: Change<number> | null = loan?.available ?? null;
+    // After the purchase with what it is now, or (nothing entered) as it stands.
+    const total = price === null ? null : allBitcoin(state, holdings, price).total;
+    const view =
+      outcome.kind === 'plan'
+        ? { loan: outcome.plan.loan, averageCost: outcome.plan.averageCost, totalSats: outcome.plan.totalSats as Shown<number> }
+        : {
+            loan: summary === null ? null : { breakEven: { after: summary.breakEvenPriceCents }, interestPerMonth: { after: summary.monthlyInterestCents }, available: summary.availableCreditCents === null ? null : { after: summary.availableCreditCents } },
+            averageCost: total === null || total.unknownCostSats > 0 ? null : { after: averageCostPerBtc(total.costCents, total.sats) },
+            totalSats: { after: total?.sats ?? 0 },
+          };
+    const loan: { breakEven: Shown<number | null>; interestPerMonth: Shown<number>; available: Shown<number> | null } | null = view.loan;
+    const averageCost: Shown<number | null> | null = view.averageCost;
+    const avail = loan?.available ?? null;
+    const btc = (sats: number) => <Amount sats={sats} showUnit alwaysBtc interactive={false} />;
     results = (
       <>
         {loan === null || summary === null ? null : (
-          <Section title={summary.name} aside={<>if you draw {money(spendCents)}</>}>
-            <Row label="Break-even" after={money(loan.breakEven.after)} before={money(loan.breakEven.before)} last={false} />
-            <Row label="Interest" after={money(loan.interestPerMonth.after, 'cents', ' a month')} before={money(loan.interestPerMonth.before, 'cents', ' a month')} last={avail === null} />
+          <Section title={summary.name} aside={outcome.kind === 'plan' ? <>if you draw {money(spendCents)}</> : 'today'}>
+            <Row label="Break-even" {...both(loan.breakEven, (c) => money(c))} last={false} />
+            <Row label="Interest" {...both(loan.interestPerMonth, (c) => money(c, 'cents', ' a month'))} last={avail === null} />
             {avail === null ? null : (
               <Row
                 label="Available"
-                after={
-                  avail.after < 0 ? (
+                {...both(avail, (c) =>
+                  c < 0 ? (
                     <span className="text-loss">
-                      Over the limit by <Money cents={-avail.after} />
+                      Over the limit by <Money cents={-c} />
                     </span>
                   ) : (
-                    <Money cents={avail.after} />
-                  )
-                }
-                before={<Money cents={Math.max(0, avail.before)} />}
+                    <Money cents={c} />
+                  ),
+                )}
+                {...(avail.before === undefined ? {} : { before: <Money cents={Math.max(0, avail.before)} /> })}
                 last
               />
             )}
           </Section>
         )}
         <Section title="All your Bitcoin">
-          {plan.averageCost === null ? null : <Row label="Average cost" after={money(plan.averageCost.after, 'dollars', ' per BTC')} before={money(plan.averageCost.before, 'dollars', ' per BTC')} />}
-          <Row label="Bitcoin" after={<Amount sats={plan.totalSats.after} showUnit alwaysBtc interactive={false} />} before={<Amount sats={plan.totalSats.before} showUnit alwaysBtc interactive={false} />} last />
+          {averageCost === null ? null : <Row label="Average cost" {...both(averageCost, (c) => money(c, 'dollars', ' per BTC'))} />}
+          <Row label="Bitcoin" {...both(view.totalSats, btc)} last />
         </Section>
         <PriceAgeLine className="-mt-1 self-end" />
       </>

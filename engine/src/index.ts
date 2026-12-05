@@ -25,6 +25,7 @@ export {
   loanInterestByYear,
   loanPurchases,
   loanSummary,
+  monthlyInterest,
   parseAprPercent,
   splitByWeights,
   suggestLoanPayment,

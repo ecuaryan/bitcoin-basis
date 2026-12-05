@@ -121,6 +121,14 @@ function windowWeights(loan: Loan, draws: readonly LoanDraw[], repayments: reado
 const denominator = (loan: Loan): bigint => MILLION * (loan.dayCount === 'actual/360' ? 360n : 365n);
 
 /** Interest for weights summed over draws: Σ ÷ (1,000,000 × 365 or 360), rounded once, half-up. */
+/**
+ * ESTIMATE: an average month's interest on `owedCents` at a rate: a day's interest × 365 ÷ 12 (APR ÷ 12 on actual/365;
+ * × 365 ÷ 360 on actual/360), summed exactly and rounded once, half-up.
+ */
+export function monthlyInterest(owedCents: Cents, aprMillionths: number, dayCount: Loan['dayCount']): Cents {
+  return Number(divRoundHalfUp(BigInt(owedCents) * BigInt(aprMillionths) * 365n, MILLION * (dayCount === 'actual/360' ? 360n : 365n) * 12n));
+}
+
 const interestOf = (loan: Loan, weights: readonly bigint[]): Cents => Number(divRoundHalfUp(weights.reduce((s, x) => s + x, 0n), denominator(loan)));
 
 const repaymentsOf = (payments: readonly LoanPayment[]): Flow[] => payments.filter((p) => p.principalCents > 0).map((p) => ({ date: p.date, cents: p.principalCents }));
@@ -578,7 +586,7 @@ export function loanSummary(state: LedgerState, loanId: LoanId, priceCents: Cent
     accruedBilledCents: allocation.accruedBilledCents,
     unpaidBilledInterestCents: allocation.unpaidBilledCents,
     dailyInterestCents: loan.closed ? 0 : Number(divRoundHalfUp(BigInt(principalOwedCents) * BigInt(aprOn(loan, onDate)), denominator(loan))),
-    monthlyInterestCents: loan.closed ? 0 : Number(divRoundHalfUp(BigInt(principalOwedCents) * BigInt(aprOn(loan, onDate)) * 365n, denominator(loan) * 12n)),
+    monthlyInterestCents: loan.closed ? 0 : monthlyInterest(principalOwedCents, aprOn(loan, onDate), loan.dayCount),
     owedNowCents,
     owedNowEstimated: allocation.accruedCents !== 0 || allocation.unpaidBilledCents !== 0,
     creditLimitCents: loan.creditLimitCents,
