@@ -120,6 +120,9 @@ test('a loan, a wallet and Settings refresh on a pull too, not just the main tab
   await openDemo(page);
   for (const path of ['/loans/loan-home-equity', '/wallet/wallet-strike', '/purchases', '/settings']) {
     await go(page, path);
+    // Each screen loads on first visit: pull once it is drawn (a touch on what the loading placeholder showed is lost with it).
+    await expect(page.getByTestId('loading-skeleton')).toHaveCount(0);
+    await expect(page.locator('main h1').first()).toBeVisible();
     await drag(page, { x: 200, y: 200 }, 300);
     await expect(page.getByTestId('pull-coin'), path).toBeVisible();
     await expect(page.getByText('Up to date'), path).toBeVisible();
