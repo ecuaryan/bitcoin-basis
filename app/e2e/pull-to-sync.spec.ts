@@ -3,6 +3,26 @@ import { setUp } from './fake.ts';
 import { go, openDemo } from './helpers.ts';
 
 async function drag(page: Page, from: { x: number; y: number }, dy: number): Promise<void> {
+  // A finger touches a page that is on screen and still: wait until nothing has changed for 200 ms (at most 3 s),
+  // then for a drawn frame. A touch that lands while the page is still being drawn is hit-tested against the old
+  // frame, and on a slow runner Chrome then gives the gesture to scrolling (pointercancel, no touchmoves).
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const finish = () => {
+          observer.disconnect();
+          clearTimeout(cap);
+          requestAnimationFrame(() => requestAnimationFrame(() => done()));
+        };
+        let quiet = setTimeout(finish, 200);
+        const cap = setTimeout(finish, 3000);
+        const observer = new MutationObserver(() => {
+          clearTimeout(quiet);
+          quiet = setTimeout(finish, 200);
+        });
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      }),
+  );
   const cdp = await page.context().newCDPSession(page);
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd',  y: number | null) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === null ? [] : [{ x: from.x, y }] });
   await send('touchStart', from.y);
@@ -120,7 +140,7 @@ test('a loan, a wallet and Settings refresh on a pull too, not just the main tab
   await openDemo(page);
   for (const path of ['/loans/loan-home-equity', '/wallet/wallet-strike', '/purchases', '/settings']) {
     await go(page, path);
-    // Each screen loads on first visit: pull once it is drawn (a touch on what the loading placeholder showed is lost with it).
+    // Each screen loads on first visit: pull once it is there.
     await expect(page.getByTestId('loading-skeleton')).toHaveCount(0);
     await expect(page.locator('main h1').first()).toBeVisible();
     await drag(page, { x: 200, y: 200 }, 300);
