@@ -3,7 +3,7 @@ import type { Loan, LoanSummary } from '@bitcoin-basis/engine';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fire, renderApp, type Rendered } from '../../test/render.tsx';
-import { DrawSlider, satsFor, whatIfBuyHref } from './draw-slider.tsx';
+import { DrawSlider, whatIfBuyHref } from './draw-slider.tsx';
 
 let app: Rendered | null = null;
 afterEach(() => {
@@ -67,10 +67,6 @@ describe('If you draw more', () => {
     expect(whatIfBuyHref('a b', 599_036)).toBe('/what-if?mode=buy&loan=a+b&spend=5990.36');
     expect(whatIfBuyHref('loan-home-equity', 0)).toBe('/what-if?mode=buy&loan=loan-home-equity');
   });
-  it('buys whole sats, rounded down, at the price', () => {
-    expect(satsFor(200_000, 9_481_240)).toBe(2_109_428);
-    expect(satsFor(100, 10_000_000)).toBe(1_000);
-    expect(satsFor(1, 30_000_000)).toBe(3);
-  });
+
 
 });

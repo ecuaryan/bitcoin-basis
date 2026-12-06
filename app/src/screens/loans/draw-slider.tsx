@@ -1,4 +1,4 @@
-import { monthlyInterest, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { monthlyInterest, planBuy, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -18,10 +18,8 @@ export function whatIfBuyHref(loanId: string, drawCents: number): string {
   return `/what-if?${q.toString()}`;
 }
 
-/** What a draw buys at this price: rounded down to whole sats, as What if › Buy does (never more than the money buys). */
-export function satsFor(drawCents: number, priceCents: number): number {
-  return Number((BigInt(drawCents) * 100_000_000n) / BigInt(priceCents));
-}
+const NO_HOLDINGS = { sats: 0, costCents: 0, unknownCostSats: 0 };
+const dash = <span className="font-normal text-muted">—</span>;
 
 /**
  * "If you draw more": slide from nothing to all of what is available and see what is owed, the monthly interest and
@@ -39,6 +37,10 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   const owedAfter = s.principalOwedCents + draw;
   const monthlyAfter = monthlyInterest(owedAfter, s.aprMillionths, loan.dayCount);
   const drawing = draw > 0;
+  // The draw spent on bitcoin at today's price: What if › Buy's own numbers (it needs no holdings for the loan's part).
+  const bought = drawing && price !== null && price > 0 ? planBuy({ spendCents: draw, priceCents: price, holdings: NO_HOLDINGS, loan: s }) : null;
+  const plan = bought?.ok === true ? bought.value : null;
+  const breakEvenAfter = plan?.loan?.breakEven.after ?? null;
   return (
     <Card as="section" aria-label="If you draw more" className="flex flex-col gap-3">
       <SectionHeader title="If you draw more" right={<span className="text-xs text-muted">Nothing is saved</span>} className="-mt-2" />
@@ -74,19 +76,43 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
         />
         <Row label="Available" now={<Money cents={available} />} after={drawing ? <Money cents={available - draw} /> : null} />
         {/* Always there (a dash until there is a draw and a price), so the card keeps its height. */}
-        <div className="flex items-baseline justify-between gap-4 pt-2.5">
-          <dt className="text-soft">Would buy</dt>
-          <dd className="m-0 text-right font-semibold">
-            {drawing && price !== null && price > 0 ? (
+        <Row
+          label="Would buy"
+          now={
+            plan === null ? (
+              dash
+            ) : (
               <>
                 <Approx />
-                <Amount sats={satsFor(draw, price)} showUnit alwaysBtc interactive={false} />
+                <Amount sats={plan.sats} showUnit alwaysBtc interactive={false} />
               </>
+            )
+          }
+          after={null}
+        />
+        {/* The loan's break-even if the draw buys that bitcoin: the price at which its whole result would be zero. */}
+        <Row
+          label="Break-even"
+          now={
+            s.breakEvenPriceCents === null ? (
+              dash
             ) : (
-              <span className="font-normal text-muted">—</span>
-            )}
-          </dd>
-        </div>
+              <>
+                {s.overallResultEstimated ? <Approx /> : null}
+                <Money cents={s.breakEvenPriceCents} />
+              </>
+            )
+          }
+          after={
+            breakEvenAfter === null ? null : (
+              <>
+                {s.overallResultEstimated ? <Approx /> : null}
+                <Money cents={breakEvenAfter} />
+              </>
+            )
+          }
+          last
+        />
       </dl>
       {/* Under the figures, so a thumb on it does not cover them. */}
       <input
@@ -109,9 +135,9 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
 }
 
 /** One figure: today's, then (while sliding) an arrow and what it would be, in bold. */
-function Row({ label, now, after }: { label: string; now: ReactNode; after: ReactNode }) {
+function Row({ label, now, after, last = false }: { label: string; now: ReactNode; after: ReactNode; last?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5">
+    <div className={last ? 'flex items-baseline justify-between gap-4 pt-2.5' : 'flex items-baseline justify-between gap-4 border-b border-line py-2.5'}>
       <dt className="text-soft">{label}</dt>
       <dd className="m-0 flex flex-wrap items-baseline justify-end gap-x-2 text-right">
         {after === null ? (

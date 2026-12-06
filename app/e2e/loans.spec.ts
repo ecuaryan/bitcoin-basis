@@ -1,8 +1,7 @@
-import { formatAprPercent, loanPurchases, loanSummary, replay } from '@bitcoin-basis/engine';
+import { formatAprPercent, loanPurchases, loanSummary, planBuy, replay } from '@bitcoin-basis/engine';
 import { expect, test, type Page } from '@playwright/test';
 import { buildDemoBook, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY } from '../src/demo/demo-data.ts';
 import { formatMoney, groupedBtc, shortBtc } from '../src/lib/format.ts';
-import { satsFor } from '../src/screens/loans/draw-slider.tsx';
 import { setUp } from './fake.ts';
 import { expectNoViolations, go, openDemo } from './helpers.ts';
 
@@ -470,7 +469,11 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await slider.fill('20');
   await expect(card).toContainText('$2,000 more');
   expect(await height(), 'the card keeps its height as the slider moves').toBe(atRest);
-  await expect(card).toContainText(`Would buy≈ about ${groupedBtc(satsFor(200_000, DEMO_PRICE_CENTS))} BTC`);
+  // What if › Buy's own numbers for $2,000 of bitcoin paid with this loan.
+  const plan = planBuy({ spendCents: 200_000, priceCents: DEMO_PRICE_CENTS, holdings: { sats: 0, costCents: 0, unknownCostSats: 0 }, loan: expected });
+  if (!plan.ok || plan.value.loan === null) throw new Error('no plan');
+  await expect(card).toContainText(`Would buy≈ about ${groupedBtc(plan.value.sats)} BTC`);
+  await expect(card).toContainText(`Break-even≈ about ${formatMoney(expected.breakEvenPriceCents ?? 0)}would be≈ about ${formatMoney(plan.value.loan.breakEven.after ?? 0)}`);
   await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}would be${formatMoney(expected.principalOwedCents + 200_000)}`);
   await expect(card).toContainText('Monthly interest≈ about $25.90would be≈ about $38.81');
   await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}would be${formatMoney((expected.availableCreditCents ?? 0) - 200_000)}`);
