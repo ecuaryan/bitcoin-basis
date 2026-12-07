@@ -39,7 +39,8 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   // "?" lists it).
   await expect(card).toContainText(`Gain or loss after interest`);
   await expect(card).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
-  await expect(card).not.toContainText('Worth $');
+  await expect(card).not.toContainText('− cost ');
+  await expect(card).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTCWorth ${formatMoney(expected.valueCents ?? 0)}`);
   expect((expected.valueCents ?? 0) + expected.proceedsCents + expected.recoveredCents - expected.purchasesCostCents - expected.interestOnPurchasesCents - expected.unpaidInterestOnPurchasesCents).toBe(expected.overallResultCents);
   expect(expected.overallResultCents).toBe(expected.gainIncludingInterestCents);
   // ≈: it counts the interest run up since the last payment, an estimate until it is billed.
@@ -56,7 +57,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   // The top of the page is the card's top half, figure for figure.
   const standing = page.getByRole('region', { name: 'Where it stands' });
   await expect(standing).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
-  await expect(standing).not.toContainText("Worth $");
+  await expect(standing).not.toContainText('− cost ');
   await expect(standing).toContainText(formatMoney(expected.principalOwedCents));
   // The loan's own facts, each said once: the figures above are not repeated.
   const theLoan = page.getByRole('region', { name: 'The loan' });
@@ -322,12 +323,12 @@ test('Loan settings, removing a payment, closing and reopening', async ({ page }
   await expect(page.getByText('This loan is closed.')).toHaveCount(0);
 });
 
-test('Loan page: Bitcoin held, then "of … bought" once some has left', async ({ page }) => {
+test('Loan page: Bitcoin held and what it is worth, then "of … bought" once some has left', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const standing = page.getByRole('region', { name: 'Where it stands' });
   // The demo's loan purchases are all still held: no "of … bought".
-  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTC`);
+  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTCWorth ${formatMoney(expected.valueCents ?? 0)}`);
   await expect(standing).not.toContainText(' bought');
   await page.getByRole('button', { name: 'What does paying it off today use?' }).click();
   await expect(standing).toContainText('interest not paid yet, billed or not');
@@ -350,7 +351,8 @@ test('Loan page: Bitcoin held, then "of … bought" once some has left', async (
   await page.getByRole('dialog').last().getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats - 100_000)} BTCof ${groupedBtc(expected.boughtSats)} BTC bought`);
+  await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats - 100_000)} BTCWorth `);
+  await expect(standing).toContainText(`of ${groupedBtc(expected.boughtSats)} BTC bought`);
   // The purchase it came from: the coins still held of what it bought, and their cost of what it cost.
   await expect(page.getByRole('region', { name: 'Purchases' }).getByRole('list', { name: 'Purchases' })).toContainText(/ held of \d\.\d{4} BTC/);
   await expectNoViolations(page);

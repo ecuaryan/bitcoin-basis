@@ -298,7 +298,26 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
       <CreditLine owed={s.principalOwedCents} available={available} limit={limit} />
       <span className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[40rem]:grid-cols-3 @min-[40rem]:gap-0 @min-[40rem]:divide-x @min-[40rem]:divide-line @min-[40rem]:border-t @min-[40rem]:border-line @min-[40rem]:pt-4">
         {bought ? (
-          <Tile label="Bitcoin held" sub={allHeld ? null : <>of <Amount sats={s.boughtSats} showUnit interactive={false} /> bought</>}>
+          <Tile
+            label="Bitcoin held"
+            sub={
+              s.valueCents === null && allHeld ? null : (
+                <>
+                  {/* What it is worth at today's price (the "?" breakdown's Worth now), then how much of what was bought is left. */}
+                  {s.valueCents === null ? null : (
+                    <span className="block">
+                      Worth <PlainMoney cents={s.valueCents} />
+                    </span>
+                  )}
+                  {allHeld ? null : (
+                    <span className="block">
+                      of <Amount sats={s.boughtSats} showUnit interactive={false} /> bought
+                    </span>
+                  )}
+                </>
+              )
+            }
+          >
             <Amount sats={s.heldSats} showUnit interactive={false} />
           </Tile>
         ) : null}
