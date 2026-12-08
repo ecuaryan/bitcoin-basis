@@ -20,7 +20,8 @@ describe('If you draw more', () => {
         <DrawSlider loan={loan()} s={summary()} />
       </MemoryRouter>,
     );
-    expect(app.container.textContent).toContain('Slide below to try a draw');
+    expect(app.container.querySelector<HTMLInputElement>('input[type="text"]')?.value).toBe('');
+    expect(app.container.textContent).toContain('more');
     expect(app.container.querySelector('input[type="range"]')?.getAttribute('max')).toBe('60');
   });
   it('is not there for a closed loan, one with no limit, or one with nothing left to draw', async () => {
@@ -48,11 +49,11 @@ describe('If you draw more', () => {
         <DrawSlider loan={loan()} s={summary({ availableCreditCents: 4_600_000 })} />
       </MemoryRouter>,
     );
+    const amount = () => app?.container.querySelector<HTMLInputElement>('input[type="text"]')?.value;
     await slideTo(456);
-    expect(app.container.textContent).toContain('$45,600 more');
+    expect(amount()).toBe('45,600');
     await slideTo(460);
-    expect(app.container.textContent).toContain('$46,000 more');
-    expect(app.container.textContent).not.toContain('$46,000.00 more');
+    expect(amount()).toBe('46,000');
     app.unmount();
     app = await renderApp(
       <MemoryRouter>
@@ -60,7 +61,51 @@ describe('If you draw more', () => {
       </MemoryRouter>,
     );
     await slideTo(60);
-    expect(app.container.textContent).toContain('$5,990.36 more');
+    expect(amount()).toBe('5,990.36');
+  });
+  it('takes a typed amount, keeps the slider and the box in step, and holds a typed amount to what is available', async () => {
+    app = await renderApp(
+      <MemoryRouter>
+        <DrawSlider loan={loan()} s={summary({ availableCreditCents: 4_600_000 })} />
+      </MemoryRouter>,
+    );
+    const slider = app.container.querySelector<HTMLInputElement>('input[type="range"]');
+    const box = app.container.querySelector<HTMLInputElement>('input[type="text"]');
+    if (!slider || !box) throw new Error('no slider or box');
+    const setValue = async (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      await fire(input, 'input', { bubbles: true });
+    };
+    expect(box.labels?.[0]?.textContent).toBe('Amount to draw, in dollars');
+    await setValue(box, '3125.5');
+    expect(app.container.textContent).toContain('$7,135.14'); // Owed: $4,009.64 + $3,125.50
+    expect(slider.value).toBe('31');
+    await setValue(slider, '20');
+    expect(box.value).toBe('2,000');
+    await setValue(box, '99999');
+    expect(app.container.textContent).toContain('$50,009.64'); // Owed: $4,009.64 + all $46,000 available, not $99,999
+    expect(slider.value).toBe('460');
+    await fire(box, 'focusout');
+    expect(box.value).toBe('46,000');
+    await setValue(box, '99999999999999999999');
+    expect(slider.value).toBe('460');
+    await fire(box, 'focusout');
+    expect(box.value).toBe('46,000');
+  });
+  it('hides the typed amount with Hide amounts, like every figure on the card', async () => {
+    app = await renderApp(
+      <MemoryRouter>
+        <DrawSlider loan={loan()} s={summary({ availableCreditCents: 4_600_000 })} />
+      </MemoryRouter>,
+      { hidden: true },
+    );
+    const slider = app.container.querySelector<HTMLInputElement>('input[type="range"]');
+    const box = app.container.querySelector<HTMLInputElement>('input[type="text"]');
+    if (!slider || !box) throw new Error('no slider or box');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(slider, '20');
+    await fire(slider, 'input', { bubbles: true });
+    expect(box.value).toBe('•••••');
+    expect(app.container.textContent).not.toContain('2,000');
   });
   it('links to What if › Buy with the loan, and the draw in dollars when there is one', () => {
     expect(whatIfBuyHref('loan-home-equity', 200_000)).toBe('/what-if?mode=buy&loan=loan-home-equity&spend=2000.00');

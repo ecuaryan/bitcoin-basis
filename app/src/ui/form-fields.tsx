@@ -16,6 +16,8 @@ interface FieldFrameProps {
   hint?: ReactNode;
   error?: string | null | undefined;
   className?: string | undefined;
+  /** Keep the label for screen readers only, where the control's place says what it is. */
+  hideLabel?: boolean | undefined;
   children: ReactNode;
 }
 
@@ -23,10 +25,10 @@ interface FieldFrameProps {
  * A label above a control, with an optional hint and error under it. Once an error has shown, its line stays reserved
  * (blank) after it is fixed, so typing the fix does not make the form below jump up.
  */
-export function FieldFrame({ label, id, hint, error, className, children }: FieldFrameProps) {
+export function FieldFrame({ label, id, hint, error, className, hideLabel = false, children }: FieldFrameProps) {
   return (
     <div className={cx('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-xs text-muted">
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-xs text-muted'}>
         {label}
       </label>
       {children}

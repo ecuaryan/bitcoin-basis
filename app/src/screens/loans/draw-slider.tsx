@@ -1,15 +1,23 @@
-import { monthlyInterest, planBuy, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { formatCents, monthlyInterest, parseDollars, planBuy, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../../data/price-provider.tsx';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
+import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { ArrowRightIcon } from '../../ui/icons.tsx';
+import { usePrefs } from '../../ui/prefs.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { Approx } from './loan-parts.tsx';
 
 /** The slider moves in $100 steps; its last step is all of what is available, to the cent. */
 const STEP_CENTS = 100_00;
+
+/** The box's text for a draw: `3100` for whole dollars, `45990.36` with cents, nothing for $0. */
+function drawText(cents: number): string {
+  if (cents <= 0) return '';
+  return cents % 100 === 0 ? String(cents / 100) : formatCents(cents);
+}
 
 /** What if › Buy paid with this loan, with the draw as the amount when there is one (else What if's own amount). */
 export function whatIfBuyHref(loanId: string, drawCents: number): string {
@@ -22,18 +30,24 @@ const NO_HOLDINGS = { sats: 0, costCents: 0, unknownCostSats: 0 };
 const dash = <span className="font-normal text-muted">—</span>;
 
 /**
- * "If you draw more": slide from nothing to all of what is available and see what is owed, the monthly interest and
- * what is left to draw change as it moves (today's rate, the loan's day count), and about how much bitcoin it would buy at
- * today's price. Only for looking: nothing is saved.
+ * "If you draw more": slide from nothing to all of what is available, or type an exact amount, and see what is owed, the
+ * monthly interest and what is left to draw change as it moves (today's rate, the loan's day count), and about how much
+ * bitcoin it would buy at today's price. Only for looking: nothing is saved.
  * Shown for an open loan with a credit limit and something left to draw.
  */
 export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
-  const [steps, setSteps] = useState(0);
+  // The amount as typed (plain number text); the slider writes it too, so the two always agree.
+  const [text, setText] = useState('');
   const price = usePrice().quote?.usdCents ?? null;
+  const { masked } = usePrefs();
   const available = s.availableCreditCents;
   if (loan.closed || available === null || available <= 0) return null;
   const max = Math.ceil(available / STEP_CENTS);
-  const draw = Math.min(available, Math.min(steps, max) * STEP_CENTS);
+  // More than is available counts as all of it (the box says so once you leave it), even a number too long to read.
+  const typed = parseDollars(text);
+  const draw = typed === null ? (/[0-9]/.test(text) ? available : 0) : Math.min(available, typed);
+  // A typed amount between steps puts the thumb on the nearest one; all of it is always the last.
+  const steps = draw >= available ? max : Math.min(max, Math.round(draw / STEP_CENTS));
   const owedAfter = s.principalOwedCents + draw;
   const monthlyAfter = monthlyInterest(owedAfter, s.aprMillionths, loan.dayCount);
   const drawing = draw > 0;
@@ -44,17 +58,6 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   return (
     <Card as="section" aria-label="If you draw more" className="flex flex-col gap-3">
       <SectionHeader title="If you draw more" right={<span className="text-xs text-muted">Nothing is saved</span>} className="-mt-2" />
-      {/* A fixed height, so the card does not grow the moment the slider moves. */}
-      <div className="h-7 font-display text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums" aria-live="polite">
-        {drawing ? (
-          <>
-            {/* Whole dollars, as the slider moves in $100 steps; cents only if the last step has some. */}
-            <Money cents={draw} precision={draw % 100 === 0 ? 'dollars' : 'cents'} /> <span className="text-base font-medium leading-none text-muted">more</span>
-          </>
-        ) : (
-          <span className="text-base font-medium leading-none text-muted">Slide below to try a draw</span>
-        )}
-      </div>
       <dl className="m-0 flex flex-col text-[14px] leading-5 tabular-nums">
         <Row label="Owed" now={<Money cents={s.principalOwedCents} />} after={drawing ? <Money cents={owedAfter} /> : null} />
         <Row
@@ -114,18 +117,36 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
           last
         />
       </dl>
-      {/* Under the figures, so a thumb on it does not cover them. */}
-      <input
-        type="range"
-        aria-label="Amount to draw"
-        aria-valuetext={drawing ? `${(draw / 100).toFixed(2)} dollars more` : 'Nothing more'}
-        min={0}
-        max={max}
-        step={1}
-        value={Math.min(steps, max)}
-        onChange={(e) => setSteps(Number(e.target.value))}
-        className="h-7 w-full accent-accent"
-      />
+      {/*
+        The controls sit under the figures, so neither a thumb on the slider nor the keyboard for the box covers them.
+        The box is the one place the amount is shown (whole dollars, cents only when there are some), full width so a
+        large amount fits; the slider writes into it.
+      */}
+      <div className="flex flex-col gap-2">
+        <input
+          type="range"
+          aria-label="Amount to draw"
+          aria-valuetext={drawing ? `${(draw / 100).toFixed(2)} dollars more` : 'Nothing more'}
+          min={0}
+          max={max}
+          step={1}
+          value={steps}
+          onChange={(e) => setText(drawText(Math.min(available, Number(e.target.value) * STEP_CENTS)))}
+          className="h-7 w-full accent-accent"
+        />
+        <MoneyInput
+          label="Amount to draw, in dollars"
+          hideLabel
+          value={text}
+          onChange={setText}
+          onBlur={() => setText(drawText(draw))}
+          enterKeyHint="done"
+          masked={masked}
+          large
+          placeholder="0"
+          trailing="more"
+        />
+      </div>
       {/* Always there, so nothing moves: average cost, break-even and holdings live on What if › Buy. */}
       <Link to={whatIfBuyHref(loan.id, draw)} className="self-start text-[13px] font-semibold text-link">
         More in What if

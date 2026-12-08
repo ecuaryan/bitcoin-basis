@@ -10,12 +10,12 @@ afterEach(() => {
   app = null;
 });
 
-function Harness({ kind }: { kind: 'money' | 'btc' | 'percent' }) {
+function Harness({ kind, masked = false }: { kind: 'money' | 'btc' | 'percent'; masked?: boolean }) {
   const [v, setV] = useState('');
   const C = kind === 'money' ? MoneyInput : kind === 'btc' ? BtcInput : PercentInput;
   return (
     <>
-      <C label="Box" value={v} onChange={setV} />
+      <C label="Box" value={v} onChange={setV} masked={masked} />
       <output>{v}</output>
     </>
   );
@@ -64,5 +64,20 @@ describe('formatted inputs', () => {
     expect(raw()).toBe('11.5');
     expect(app.container.textContent).toContain('%');
     await fire(box(), 'blur');
+  });
+  it('masked (Hide amounts): dots like <Money> and <Amount> once you leave, the digits while you type, nothing when empty', async () => {
+    app = await renderApp(<Harness kind="money" masked />);
+    expect(box().value).toBe('');
+    await typeInto(box(), '2345.67');
+    expect(box().value).toBe('2345.67');
+    await leave(box());
+    expect(box().value).toBe('•••••');
+    expect(raw()).toBe('2345.67');
+    app.unmount();
+    app = await renderApp(<Harness kind="btc" masked />);
+    await typeInto(box(), '0.5');
+    await leave(box());
+    expect(box().value).toBe('•.•••• ••••');
+    expect(raw()).toBe('0.5');
   });
 });

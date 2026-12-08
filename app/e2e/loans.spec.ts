@@ -461,7 +461,8 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const card = page.getByRole('region', { name: 'If you draw more' });
   const slider = card.getByRole('slider', { name: 'Amount to draw' });
-  await expect(card).toContainText('Slide below to try a draw');
+  const box = card.getByLabel('Amount to draw, in dollars');
+  await expect(box).toHaveValue('');
   await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}`);
   await expect(card).toContainText('Would buy—');
   const height = async () => (await card.boundingBox())?.height;
@@ -469,7 +470,7 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
 
   // $100 steps: 20 is $2,000 more. Interest on $6,009.64 at 7.75% is $38.81 a month (× 365 ÷ 365 ÷ 12, rounded once).
   await slider.fill('20');
-  await expect(card).toContainText('$2,000 more');
+  await expect(box).toHaveValue('2,000');
   expect(await height(), 'the card keeps its height as the slider moves').toBe(atRest);
   // What if › Buy's own numbers for $2,000 of bitcoin paid with this loan.
   const plan = planBuy({ spendCents: 200_000, priceCents: DEMO_PRICE_CENTS, holdings: { sats: 0, costCents: 0, unknownCostSats: 0 }, loan: expected });
@@ -483,12 +484,27 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
 
   // The last step is all of it, to the cent.
   await slider.fill(String(Math.ceil((expected.availableCreditCents ?? 0) / 100_00)));
-  await expect(card).toContainText(`${formatMoney(expected.availableCreditCents ?? 0)} more`);
+  await expect(box).toHaveValue(formatMoney(expected.availableCreditCents ?? 0).slice(1));
   await expect(card).toContainText(`Available${formatMoney(expected.availableCreditCents ?? 0)}would be$0.00`);
   expect(await height()).toBe(atRest);
 
   await slider.fill('0');
   await expect(card).toContainText('Would buy—');
+
+  // An exact amount can be typed; the slider follows, and the box follows the slider.
+  await box.fill('2345.67');
+  await expect(card).toContainText(`Owed${formatMoney(expected.principalOwedCents)}would be${formatMoney(expected.principalOwedCents + 234_567)}`);
+  await expect(slider).toHaveValue('23');
+  expect(await height(), 'typing keeps the height too').toBe(atRest);
+  await slider.fill('0');
+  await expect(box).toHaveValue('');
+  // Super large amounts fit: the box has its own row, as wide as the card. More than is available counts as all of it.
+  await box.fill('123456789.99');
+  const boxWidth = (await box.boundingBox())?.width ?? 0;
+  expect(await box.evaluate((el: HTMLInputElement) => el.scrollWidth), 'the whole amount fits').toBeLessThanOrEqual(Math.ceil(boxWidth));
+  await box.blur();
+  await expect(box).toHaveValue(new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format((expected.availableCreditCents ?? 0) / 100));
+  await slider.fill('0');
 
   await slider.fill('20');
   await card.getByRole('link', { name: 'More in What if' }).click();
