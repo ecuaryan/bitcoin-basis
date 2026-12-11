@@ -194,3 +194,46 @@ test('Buy: cash moves the average; a loan shows break-even, interest and the lim
   await expect(log.getByLabel('Total paid, including fees')).toHaveValue(/5,000\.00/);
   await expect(log.getByLabel('Paid with')).toHaveValue('loan-home-equity');
 });
+
+test('Bitcoin price: today’s to start, a typed one carries across Sell, Borrow and Buy, and goes back', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/what-if?mode=buy');
+  const box = page.getByRole('textbox', { name: 'Bitcoin price', exact: true });
+  const today = await box.inputValue();
+  expect(today).not.toBe('');
+  await expect(page.getByText(/Today’s price/)).toBeVisible();
+
+  // $1,000 at $50,000 is exactly 0.02 BTC.
+  await box.fill('50000');
+  await box.blur();
+  const purchase = page.getByRole('region', { name: 'Purchase' });
+  await expect(purchase).toContainText(/0\.0200 ?0000 BTC at \$50,000/);
+  await expect(page.getByText('Logging it fills in the BTC at your price, not today’s.')).toBeVisible();
+
+  // The same price on Borrow, called your price.
+  await page.getByRole('radio', { name: 'Borrow' }).click();
+  await expect(box).toHaveValue('50,000');
+  const ltv = page.getByRole('region', { name: 'Loan vs. coin value' });
+  await expect(ltv).toContainText('AT YOUR PRICE');
+  await expect(ltv).toContainText('Your price');
+  await expectNoViolations(page);
+  await page.getByRole('button', { name: 'Save this scenario' }).click();
+  await expect(page.getByRole('region', { name: 'Saved scenarios' })).toContainText('BTC at $50,000');
+
+  // Not a price: says so, and no plan.
+  await box.fill('0');
+  await expect(page.getByText('Enter the price of one bitcoin in dollars, like 95000.')).toBeVisible();
+  await expect(ltv).toHaveCount(0);
+
+  // Back to today's.
+  await box.fill('50000');
+  await page.getByRole('button', { name: 'Use today’s price' }).click();
+  await expect(ltv).toContainText('TODAY');
+  // A saved scenario brings its price back.
+  await page.getByRole('button', { name: 'Open scenario 1' }).click();
+  await expect(box).toHaveValue('50,000');
+  await page.getByRole('button', { name: 'Use today’s price' }).click();
+  await page.getByRole('radio', { name: 'Sell' }).click();
+  await expect(page.getByRole('region', { name: 'Amount to sell' })).not.toContainText('your price');
+  expect((await box.inputValue()).replaceAll(',', '')).toBe(today.replaceAll(',', ''));
+});

@@ -4,7 +4,6 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { hasLosses, staleLosses } from '../../lib/losses.ts';
 import { useLedger } from '../../data/ledger-provider.tsx';
-import { usePrice } from '../../data/price-provider.tsx';
 import { PriceAge } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { formatMoney, satsToCents } from '../../lib/format.ts';
@@ -13,7 +12,6 @@ import { useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { PlusIcon } from '../../ui/icons.tsx';
 import { Card } from '../../ui/Card.tsx';
-import { PriceUnavailable } from '../../ui/PriceProblem.tsx';
 import { NoIncomeNote, TaxProfilePrompt } from '../tax/TaxProfilePrompt.tsx';
 import { BtcInput } from '../../ui/formatted-inputs.tsx';
 import { ChevronDownIcon } from '../../ui/more-icons.tsx';
@@ -21,6 +19,7 @@ import { LotsUsedTable, Note, PlanCard, PlanChoice, Sentence } from './sell-part
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { useLotHelp } from '../../ui/Help.tsx';
 import { TERM_HELP } from '../../lib/terms.ts';
+import { NoPrice, useWhatIfPrice, WhatIfPriceField } from './what-if-price.tsx';
 import { PickCoinsSheet, PrepareSaleSheet, SaleReviewSheet, WalletSheet } from './sell-sheets.tsx';
 import { bestPills, defaultSats, documentationNote, needsBrokerInstruction, picksFromSelection, planFor, planForWallet, stepFor, summarize, type PlanKey } from './sell-logic.ts';
 
@@ -30,8 +29,7 @@ export function Sell() {
   const wide = useIsWide();
   const { open: openLog } = useLogSheet();
   const { state, holdings, today } = useLedger();
-  const { quote, status } = usePrice();
-  const price = quote?.usdCents ?? null;
+  const { price, custom, quote, status, bad } = useWhatIfPrice();
   const year = yearOf(today);
 
   const wallets = useMemo(() => holdings.wallets.filter((w) => !w.frozen && !w.archived && w.sats > 0), [holdings.wallets]);
@@ -101,6 +99,7 @@ export function Sell() {
 
   const controls = (
     <div className="flex flex-col gap-4">
+      <WhatIfPriceField />
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-muted">Selling from</span>
         <button
@@ -122,12 +121,12 @@ export function Sell() {
         </span>
         <span className="text-[15px] text-muted">
           {price === null ? (
-            status === 'error' ? 'Needs today’s price.' : 'Getting the price…'
+            bad ? 'Needs a Bitcoin price.' : status === 'error' ? 'Needs today’s price.' : 'Getting the price…'
           ) : (
             <>
-              ≈ <Money cents={satsToCents(amount, price)} /> at {quote?.source === 'manual' ? 'your price ' : ''}
+              ≈ <Money cents={satsToCents(amount, price)} /> at {custom || quote?.source === 'manual' ? 'your price ' : ''}
               {formatMoney(price, { precision: 'dollars' })}
-              <PriceAge quote={quote} />
+              {custom ? null : <PriceAge quote={quote} />}
             </>
           )}
         </span>
@@ -164,7 +163,7 @@ export function Sell() {
 
   let body;
   if (price === null) {
-    body = status === 'error' ? <PriceUnavailable need="Selling needs a price to estimate what you would get and the tax." /> : <Card className="text-[15px] text-muted">Getting the price…</Card>;
+    body = <NoPrice need="Selling needs a price to estimate what you would get and the tax." />;
   } else if (deferred <= 0) {
     body = <Card className="text-[15px] text-muted">Slide to choose how much to sell.</Card>;
   } else if (planned && !planned.plans.ok) {
@@ -299,6 +298,7 @@ export function Sell() {
           strategy={activeKey}
           handPicks={handPicks}
           priceCents={price}
+          feePriceCents={quote?.usdCents ?? price}
           year={year}
           exchanges={exchanges}
           onSaved={pickWallet}

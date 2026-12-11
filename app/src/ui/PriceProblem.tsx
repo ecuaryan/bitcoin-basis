@@ -17,7 +17,7 @@ export function yourPriceText(cents: number): string {
 }
 
 /** The highest price anyone could mean (the Worker accepts up to $100,000,000 per BTC). */
-const MAX_CENTS = 10_000_000_000;
+export const MAX_PRICE_CENTS = 10_000_000_000;
 
 /** Type a price for this session. Never stored; part of an entry only if one is saved with it. */
 export function ManualPriceSheet({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -33,7 +33,7 @@ function ManualPriceForm({ onDone }: { onDone(): void }) {
   const [text, setText] = useState(manualCents === null ? '' : String(manualCents / 100));
   const [tried, setTried] = useState(false);
   const cents = parseDollars(text);
-  const error = cents === null || cents <= 0 || cents > MAX_CENTS ? 'Enter the price of one bitcoin in dollars, like 95000.' : null;
+  const error = cents === null || cents <= 0 || cents > MAX_PRICE_CENTS ? 'Enter the price of one bitcoin in dollars, like 95000.' : null;
   return (
     <form
       className="flex flex-col gap-4 pb-2"

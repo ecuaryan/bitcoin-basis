@@ -277,6 +277,7 @@ export function PrepareSaleSheet({
   strategy,
   handPicks,
   priceCents,
+  feePriceCents = priceCents,
   year,
   exchanges,
   onSaved,
@@ -287,7 +288,10 @@ export function PrepareSaleSheet({
   sats: number;
   strategy: PlanKey;
   handPicks: readonly LotPick[] | undefined;
+  /** Price that picks the lots (What if's). */
   priceCents: number;
+  /** Price the move's fee is valued at: today's, since the move is logged now. Defaults to `priceCents`. */
+  feePriceCents?: number;
   year: number;
   exchanges: readonly WalletHolding[];
   onSaved(destination: string): void;
@@ -308,9 +312,9 @@ export function PrepareSaleSheet({
     const plans = planForWallet(state, state.settings, { wallet: walletId, sats: total, priceCents, onDate: today, year, ...(handPicks && feeSats === 0 ? { handPicks } : {}) }).plans;
     if (!plans.ok) return null;
     const plan: SalePlan = planFor(plans.value, strategy === 'hand-picked' && feeSats !== 0 ? 'lowest-tax' : strategy);
-    const draft = planPrepareSale(state, { fromWallet: walletId, toWallet: dest, picks: plan.picks, feeSats, feeValueCents: satsToCents(feeSats, priceCents) });
+    const draft = planPrepareSale(state, { fromWallet: walletId, toWallet: dest, picks: plan.picks, feeSats, feeValueCents: satsToCents(feeSats, feePriceCents) });
     return draft.ok ? { draft: draft.value, plan } : null;
-  }, [state, walletId, dest, sats, feeSats, priceCents, today, year, strategy, handPicks]);
+  }, [state, walletId, dest, sats, feeSats, priceCents, feePriceCents, today, year, strategy, handPicks]);
 
   const submit = useSubmit(async () => {
     if (result === null) return;

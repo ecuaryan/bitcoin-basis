@@ -56,6 +56,8 @@ export interface SavedScenario {
   rate: string;
   marginCall: string;
   liquidation: string;
+  /** The Bitcoin price typed in What if when it was saved; none when it used today's. */
+  price?: string;
 }
 
 const KEY = 'borrow.scenarios';

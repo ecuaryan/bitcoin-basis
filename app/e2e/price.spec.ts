@@ -177,3 +177,28 @@ test('the chart loads its daily history in one request; a server without it fall
   expect(Number(await slider.getAttribute('aria-valuemax'))).toBeLessThan(20);
   await expect(card.getByTestId('chart-high-label')).toHaveCount(0);
 });
+
+test('no price: What if plans at a price typed in its own box, and asks again once the box is empty', async ({ page }) => {
+  await setUp(page);
+  await priceDown(page, true);
+  await addWallet(page, 'Kraken');
+  await logPurchase(page);
+
+  await go(page, '/what-if');
+  const box = page.getByRole('textbox', { name: 'Bitcoin price', exact: true });
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Price', exact: true })).toContainText('Can’t load today’s Bitcoin price.');
+
+  await box.fill('80000');
+  await box.blur();
+  await expect(page.getByRole('region', { name: 'Amount to sell' })).toContainText('at your price $80,000');
+  await expect(page.getByText('Your price for these plans. Not saved.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Price', exact: true })).toHaveCount(0);
+  // Only What if uses it: the rest of the app still has no price.
+  await expect(page.getByRole('region', { name: 'Your price' })).toHaveCount(0);
+  await expectNoViolations(page);
+
+  await box.fill('');
+  await box.blur();
+  await expect(page.getByRole('region', { name: 'Price', exact: true })).toContainText('Can’t load today’s Bitcoin price.');
+});

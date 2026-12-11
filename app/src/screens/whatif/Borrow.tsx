@@ -3,7 +3,6 @@ import { TaxTableNotice } from '../../ui/TaxTableNotice.tsx';
 import { NoIncomeNote } from '../tax/TaxProfilePrompt.tsx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
-import { usePrice } from '../../data/price-provider.tsx';
 import { PriceAgeLine } from '../../ui/PriceFreshness.tsx';
 import { cx } from '../../lib/cx.ts';
 import { formatMoney } from '../../lib/format.ts';
@@ -12,7 +11,6 @@ import { useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { PlusIcon } from '../../ui/icons.tsx';
 import { Card } from '../../ui/Card.tsx';
-import { PriceUnavailable } from '../../ui/PriceProblem.tsx';
 import { BtcInput, MoneyInput, PercentInput } from '../../ui/formatted-inputs.tsx';
 import { SelectBox } from '../../ui/Field.tsx';
 import { useToast } from '../../ui/Toast.tsx';
@@ -21,6 +19,7 @@ import { hasLosses } from '../../lib/losses.ts';
 import { Note } from './sell-parts.tsx';
 import { percentFromBp, rangeLabel, taxEffectLabel } from './sell-logic.ts';
 import { useHelp } from '../../ui/Help.tsx';
+import { NoPrice, useWhatIfPrice, useWhatIfPriceBox, WhatIfPriceField } from './what-if-price.tsx';
 
 /**
  * Where each price label goes under the bar: at its own mark (anchored at its start near the left edge, its end near the
@@ -38,12 +37,12 @@ export function placeLabels<T extends { at: number }>(markers: readonly T[]): { 
   return { rows: Math.max(1, lastAt.length), labels };
 }
 
-function Bar({ plan, todayCents }: { plan: { liquidationPriceCents: number; marginCallPriceCents: number }; todayCents: number }) {
+function Bar({ plan, todayCents, todayLabel = 'Today' }: { plan: { liquidationPriceCents: number; marginCallPriceCents: number }; todayCents: number; todayLabel?: string }) {
   const s = priceScale(plan, todayCents);
   const markers = [
     { key: 'liq', label: 'Lender sells', cents: plan.liquidationPriceCents, at: s.liquidation },
     { key: 'mc', label: 'Margin call', cents: plan.marginCallPriceCents, at: s.marginCall },
-    { key: 'now', label: 'Today', cents: todayCents, at: s.today },
+    { key: 'now', label: todayLabel, cents: todayCents, at: s.today },
   ].sort((a, b) => a.cents - b.cents);
   const aria = `Bitcoin price scale: ${markers.map((m) => `${m.label.toLowerCase()} at ${formatMoney(m.cents, { precision: 'dollars' })}`).join(', ')}`;
   const lo = Math.min(s.liquidation, s.marginCall);
@@ -84,8 +83,8 @@ export function Borrow() {
   const { open: openLog } = useLogSheet();
   const toast = useToast();
   const { state, holdings, today } = useLedger();
-  const { quote, status } = usePrice();
-  const price = quote?.usdCents ?? null;
+  const { price, custom } = useWhatIfPrice();
+  const priceBox = useWhatIfPriceBox();
   const year = yearOf(today);
 
   const wallets = useMemo(() => holdings.wallets.filter((w) => !w.frozen && !w.archived && w.sats > 0), [holdings.wallets]);
@@ -131,7 +130,8 @@ export function Borrow() {
   function save() {
     if (wallet === null) return;
     const id = `${Date.now().toString(36)}-${saved.length}`;
-    const next = [...saved, { id, wallet: wallet.wallet, loan, pledge, rate, marginCall, liquidation }];
+    const typedPrice = custom && price !== null && priceBox?.typed != null ? { price: priceBox.typed } : {};
+    const next = [...saved, { id, wallet: wallet.wallet, loan, pledge, rate, marginCall, liquidation, ...typedPrice }];
     setSaved(next);
     saveScenarios(next);
     toast.show('Scenario saved until you lock.', { success: true });
@@ -143,6 +143,7 @@ export function Borrow() {
     setRate(s.rate);
     setMarginCall(s.marginCall);
     setLiquidation(s.liquidation);
+    priceBox?.setTyped(s.price ?? null);
   }
   function remove(id: string) {
     const next = saved.filter((s) => s.id !== id);
@@ -164,6 +165,7 @@ export function Borrow() {
 
   const inputs = (
     <section aria-label="Loan" className="flex flex-col gap-2.5">
+      <WhatIfPriceField />
       <div className="grid grid-cols-2 gap-2.5">
         <MoneyInput label="Borrow" value={loan} onChange={setLoan} />
         <BtcInput label="Put up" value={pledge} onChange={setPledge} trailing="BTC" />
@@ -187,7 +189,7 @@ export function Borrow() {
 
   let results;
   if (outcome.kind === 'wait') {
-    results = status === 'error' ? <PriceUnavailable need="Borrowing against your Bitcoin needs a price to work out how much is safe." /> : <Card className="text-[15px] text-muted">Getting the price…</Card>;
+    results = <NoPrice need="Borrowing against your Bitcoin needs a price to work out how much is safe." />;
   } else if (outcome.kind === 'bad') {
     results = (
       <Card role="alert" className="text-[15px] text-loss">
@@ -221,7 +223,7 @@ export function Borrow() {
         <section aria-label="Loan vs. coin value" className="flex flex-col gap-3.5 rounded-[20px] border border-line bg-surface p-4 lg:p-5">
           <div className="flex items-end justify-between">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs normal-nums tracking-[0.06em] text-muted">LOAN VS. COIN VALUE TODAY</span>
+              <span className="text-xs normal-nums tracking-[0.06em] text-muted">LOAN VS. COIN VALUE {custom ? 'AT YOUR PRICE' : 'TODAY'}</span>
               <span className="font-display text-[34px] font-semibold leading-[1.1]">{percentFromBp(plan.ltvBp)}</span>
             </div>
             {room.kind === 'sells' ? (
@@ -237,8 +239,8 @@ export function Borrow() {
             )}
           </div>
           {room.kind === 'room' && room.marginCallNow ? <p className="m-0 text-[13px] font-semibold text-amber">Already past the margin call: the lender would ask you to add coins or pay some back.</p> : null}
-          <Bar plan={plan} todayCents={price} />
-          <PriceAgeLine className="-mt-2 self-end" />
+          <Bar plan={plan} todayCents={price} todayLabel={custom ? 'Your price' : 'Today'} />
+          {custom ? null : <PriceAgeLine className="-mt-2 self-end" />}
         </section>
         <section aria-label="Costs" className="rounded-[20px] border border-line bg-surface px-4 py-0.5">
           <dl className="m-0">
@@ -277,7 +279,15 @@ export function Borrow() {
                 <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2">
                   <span className="min-w-0 text-sm">
                     <Money cents={parseDollars(s.loan) ?? 0} precision="dollars" /> against <Amount sats={parseBtc(s.pledge) ?? 0} showUnit interactive={false} /> at {s.rate}%
-                    <span className="block text-xs text-muted">{state.wallets.find((w) => w.id === s.wallet)?.name ?? 'Unknown wallet'} · limits {s.marginCall}% and {s.liquidation}%</span>
+                    <span className="block text-xs text-muted">
+                      {state.wallets.find((w) => w.id === s.wallet)?.name ?? 'Unknown wallet'} · limits {s.marginCall}% and {s.liquidation}%
+                      {s.price === undefined ? null : (
+                        <>
+                          {' · BTC at '}
+                          <Money cents={parseDollars(s.price) ?? 0} precision="dollars" />
+                        </>
+                      )}
+                    </span>
                   </span>
                   <span className="flex gap-1.5">
                     <Button onClick={() => load(s)} aria-label={`Open scenario ${i + 1}`}>

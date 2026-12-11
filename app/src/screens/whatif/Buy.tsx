@@ -2,7 +2,6 @@ import { allBitcoin, averageCostPerBtc, formatAprPercent, loanSummary, parseDoll
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
-import { usePrice } from '../../data/price-provider.tsx';
 import { cx } from '../../lib/cx.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { useIsWide, useLogSheet } from '../../ui/AppShell.tsx';
@@ -11,8 +10,8 @@ import { Card } from '../../ui/Card.tsx';
 import { SelectBox } from '../../ui/Field.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { PriceAgeLine } from '../../ui/PriceFreshness.tsx';
-import { PriceUnavailable } from '../../ui/PriceProblem.tsx';
 import { Note } from './sell-parts.tsx';
+import { NoPrice, useWhatIfPrice, WhatIfPriceField } from './what-if-price.tsx';
 
 const CASH = '';
 
@@ -58,15 +57,14 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
 }
 
 /**
- * What if → Buy: what a purchase at today's price would get, and how it would move your average cost and, when a loan pays, that loan.
+ * What if → Buy: what a purchase at What if's price (today's unless you typed one) would get, and how it would move your average cost and, when a loan pays, that loan.
  * With no amount entered, the same figures as they stand today.
  */
 export function Buy() {
   const wide = useIsWide();
   const { open: openLog } = useLogSheet();
   const { state, holdings, today } = useLedger();
-  const { quote, status } = usePrice();
-  const price = quote?.usdCents ?? null;
+  const { price, custom } = useWhatIfPrice();
   const loans = useMemo(() => state.loans.filter((l) => !l.closed), [state.loans]);
   // A loan page's "If you draw more" opens here with its draw (if any) and that loan.
   const [params] = useSearchParams();
@@ -87,6 +85,7 @@ export function Buy() {
 
   const inputs = (
     <section aria-label="Purchase" className="flex flex-col gap-3">
+      <WhatIfPriceField />
       <MoneyInput label="Spend" value={spend} onChange={setSpend} />
       {outcome.kind === 'plan' && price !== null ? (
         <p className="m-0 text-sm text-muted">
@@ -117,7 +116,7 @@ export function Buy() {
 
   let results: ReactNode;
   if (outcome.kind === 'wait') {
-    results = status === 'error' ? <PriceUnavailable need="Planning a purchase needs today's price." /> : <Card className="text-[15px] text-muted">Getting the price…</Card>;
+    results = <NoPrice need="Planning a purchase needs today's price." />;
   } else if (outcome.kind === 'bad') {
     results = (
       <Card role="alert" className="text-[15px] text-loss">
@@ -167,7 +166,7 @@ export function Buy() {
           {averageCost === null ? null : <Row label="Average cost" {...both(averageCost, (c) => money(c, 'dollars', ' per BTC'))} />}
           <Row label="Bitcoin" {...both(view.totalSats, btc)} last />
         </Section>
-        <PriceAgeLine className="-mt-1 self-end" />
+        {custom ? null : <PriceAgeLine className="-mt-1 self-end" />}
       </>
     );
   }
@@ -177,7 +176,10 @@ export function Buy() {
       <div className="flex flex-col gap-3">{inputs}</div>
       <div className="flex flex-col gap-3">
         {results}
-        <Note>Planning only. Nothing is saved until you log the purchase.{loanId === CASH ? '' : ' Interest uses today’s rate.'}</Note>
+        <Note tone={custom ? 'warn' : 'plain'}>
+          Planning only. Nothing is saved until you log the purchase.{loanId === CASH ? '' : ' Interest uses today’s rate.'}
+          {custom ? ' Logging it fills in the BTC at your price, not today’s.' : ''}
+        </Note>
         <Button
           variant="primary"
           size="big"
