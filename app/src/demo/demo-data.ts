@@ -368,7 +368,7 @@ function demoLoan(coins: readonly Entry[]): Entry[] {
     clock = atMs;
     out.push({ id: nextId(), at: iso(atMs), tz, ...e } as unknown as Entry);
   };
-  add(at('2025-07-01', 16), { kind: 'loan', loan: DEMO_LOAN_ID, name: 'Home equity line', opened: '2025-07-01', aprMillionths: 82_500, creditLimitCents: 1_000_000, statementDay: 31 });
+  add(at('2025-07-01', 16), { kind: 'loan', loan: DEMO_LOAN_ID, name: 'Home equity line', opened: '2025-07-01', aprMillionths: 82_500, creditLimitCents: 1_000_000, statementDay: 31, interestOnlyUntil: '2035-06-30' });
   // The four largest Strike purchases from July to October 2025, oldest first.
   const picked = coins
     .filter((e): e is BuyEntry => e.kind === 'buy' && e.wallet === W.strike && e.at >= '2025-07-01' && e.at < '2025-11-01')
@@ -389,6 +389,8 @@ function demoLoan(coins: readonly Entry[]): Entry[] {
   const owed = replay([...coins, ...out]).loans.find((l) => l.id === DEMO_LOAN_ID);
   const drawn = (owed?.draws ?? []).reduce((n, d) => n + d.cents, 0) - (owed?.payments ?? []).reduce((n, p) => n + p.principalCents, 0);
   add(at('2026-10-31', 20), { kind: 'loan-statement', loan: DEMO_LOAN_ID, balanceCents: drawn });
+  // Made-up household numbers for "Can you keep it?" (income is the demo's yearly wages ÷ 12).
+  add(at('2026-11-20', 18), { kind: 'settings', patch: { situation: { incomeCents: 1_083_333, otherDebtCents: 260_000, billsCents: 720_000, savingsCents: 3_100_000 } } });
   return out;
 }
 

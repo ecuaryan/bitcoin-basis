@@ -1,4 +1,4 @@
-import { formatAprPercent, loanPurchases, loanSummary, planBuy, replay } from '@bitcoin-basis/engine';
+import { formatAprPercent, household, interestOnlyEnd, loanPurchases, loanSummary, planBuy, replay } from '@bitcoin-basis/engine';
 import { expect, test, type Page } from '@playwright/test';
 import { buildDemoBook, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY } from '../src/demo/demo-data.ts';
 import { formatMoney, groupedBtc, shortBtc } from '../src/lib/format.ts';
@@ -512,4 +512,48 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await expect(page.getByLabel('Spend')).toHaveValue('2,000.00');
   await expect(page.getByLabel('Paid with')).toHaveValue(DEMO_LOAN_ID);
   await expect(page.getByText('$38.81 a month')).toBeVisible();
+});
+
+test('Can you keep it?: the engine’s figures for the demo, steadiness sets the savings to aim for, the bills sheet starts from what was saved, and Hide amounts masks it', async ({ page }) => {
+  const state = replay(buildDemoBook().entries);
+  const h = household(state, DEMO_TODAY);
+  const end = interestOnlyEnd(state, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY);
+  if (h === null || end === null || h.debtToIncomeBp === null || h.cushionTenths === null || end.breakEvenThenCents === null || end.growthPerYearTenths === null) throw new Error('the demo has no household numbers or loan end');
+  // ($2,600 + $25.90) ÷ $10,833.33 = 24.24% → 25%; $31,000 ÷ $7,200 = 4.30 months.
+  expect(Math.ceil(h.debtToIncomeBp / 100)).toBe(25);
+  expect(h.cushionTenths).toBe(43);
+  await openDemo(page);
+  await go(page, `/loans/${DEMO_LOAN_ID}`);
+  const card = page.getByRole('region', { name: 'Can you keep it?' });
+  await expect(card).toContainText('Debt payments25% of incomeGuideline: 36% or less');
+  await expect(card).toContainText('Savings cover4.3 months of billsAn “okay” income wants 6');
+  await expect(card).toContainText('All dueJun 30, 2035');
+  await expect(card).toContainText(`If you refinance≈ about ${formatMoney(Math.ceil(end.paymentThenCents / 100) * 100, { precision: 'dollars' })} a month20 years at today’s rate25% of income`);
+  const g = end.growthPerYearTenths;
+  await expect(card).toContainText(`Break-even by then≈ about ${formatMoney(Math.ceil(end.breakEvenThenCents / 100) * 100, { precision: 'dollars' })}With interest to 2035${Math.floor(g / 10)}.${g % 10}% a year from today`);
+  await expectNoViolations(page);
+
+  await card.getByRole('radio', { name: 'Steady' }).click();
+  await expect(card).toContainText('Enough for a “steady” income (3)');
+  await expect(card.getByRole('radio', { name: 'Steady' })).toHaveAttribute('aria-checked', 'true');
+
+  await card.getByRole('button', { name: /Bills and savings as of Nov 20, 2026/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Can you keep it?' });
+  await expect(sheet.getByLabel('Income now, per month')).toHaveValue('10,833.33');
+  await expect(sheet.getByLabel('All bills, per month')).toHaveValue('7,200.00');
+  await expectNoViolations(page);
+  await sheet.getByLabel('All bills, per month').fill('0');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toContainText('Bills can’t be $0.');
+  await sheet.getByLabel('All bills, per month').fill('6200');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+  // $31,000 ÷ $6,200 = 5.0 months, dated today.
+  await expect(card).toContainText('Savings cover5.0 months of bills');
+  await expect(card).toContainText(`Bills and savings as of ${new Date(`${DEMO_TODAY}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`);
+
+  await page.getByRole('button', { name: 'Hide amounts' }).click();
+  await expect(card).toContainText('Debt payments••% of income');
+  await expect(card).toContainText('Savings cover•.• months of bills');
+  await expect(card).toContainText('With interest to 2035••% a year from today');
 });

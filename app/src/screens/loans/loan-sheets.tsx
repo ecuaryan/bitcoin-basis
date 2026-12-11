@@ -198,6 +198,13 @@ const DAY_COUNT_OPTIONS: readonly { value: DayCount; label: string }[] = [
   { value: 'actual/360', label: '360 days' },
 ];
 
+type Then = 'due' | 'repay';
+const THEN_OPTIONS: readonly { value: Then; label: string }[] = [
+  { value: 'due', label: 'All due' },
+  { value: 'repay', label: 'Paid over time' },
+];
+const REPAY_YEARS = Array.from({ length: 40 }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1 year' : `${i + 1} years` }));
+
 export function LoanSettingsSheet({ loan, open, onClose, onCloseLoan }: { loan: Loan; open: boolean; onClose(): void; onCloseLoan(): void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Loan settings">
@@ -213,6 +220,9 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
   const [limit, setLimit] = useState(loan.creditLimitCents === null ? '' : centsText(loan.creditLimitCents));
   const [day, setDay] = useState(loan.statementDay === null ? '' : String(loan.statementDay));
   const [dayCount, setDayCount] = useState<DayCount>(loan.dayCount);
+  const [ioUntil, setIoUntil] = useState(loan.interestOnlyUntil ?? '');
+  const [then, setThen] = useState<Then>(loan.repayYears === null ? 'due' : 'repay');
+  const [years, setYears] = useState(String(loan.repayYears ?? 20));
   const [tried, setTried] = useState(false);
   const save = useSave((n) => {
     toast.show(n === 0 ? 'Nothing changed.' : 'Saved.', { success: n > 0 });
@@ -223,7 +233,12 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
   const errors = {
     name: name.trim() === '' ? 'Give it a name.' : taken ? `You already have a loan called ${name.trim()}.` : null,
     limit: limit !== '' && limitCents === null ? 'Enter a dollar amount.' : loan.creditLimitCents !== null && limit === '' ? 'Enter the limit (it can change, not go away).' : null,
+    ioUntil: ioUntil !== '' && !isValidLocalDate(ioUntil) ? 'Enter a date.' : ioUntil !== '' && ioUntil <= loan.opened ? `Pick a day after the loan opened (${shortDate(loan.opened)}).` : null,
   };
+  // The loan's terms: no date, or a date and then all due (no years) or paid over some years.
+  const termsUntil = ioUntil === '' ? null : ioUntil;
+  const termsYears = termsUntil === null || then === 'due' ? null : Number(years);
+  const termsChanged = termsUntil !== loan.interestOnlyUntil || termsYears !== loan.repayYears;
 
   function drafts(): LoanDraft[] {
     const patch = {
@@ -232,14 +247,19 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
       ...(day !== '' && Number(day) !== loan.statementDay ? { statementDay: Number(day) } : {}),
     };
     const out: LoanDraft[] = Object.keys(patch).length > 0 ? [{ draft: { kind: 'loan-update', loan: loan.id, ...patch } }] : [];
-    if (dayCount !== loan.dayCount) {
-      // How interest is counted lives on the loan record itself: a new version of it, with a reason.
+    const countChanged = dayCount !== loan.dayCount;
+    if (countChanged || termsChanged) {
+      // How interest is counted and the loan's terms live on the loan record itself: a new version of it, with a reason.
       const record = loanRecordToEdit(entries, loan.id);
       if (record !== null) {
-        const { id, at, tz, ...rest } = record.head;
+        const { id, at, tz, interestOnlyUntil, repayYears, ...rest } = record.head;
         void at;
         void tz;
-        out.push({ draft: { ...rest, dayCount, replaces: id, reason: 'Changed how interest is counted' }, keep: record.keep });
+        void interestOnlyUntil;
+        void repayYears;
+        const terms = { ...(termsUntil === null ? {} : { interestOnlyUntil: termsUntil }), ...(termsYears === null ? {} : { repayYears: termsYears }) };
+        const reason = countChanged && termsChanged ? 'Changed the loan’s terms and how interest is counted' : countChanged ? 'Changed how interest is counted' : 'Changed the loan’s terms';
+        out.push({ draft: { ...rest, ...(countChanged ? { dayCount } : {}), ...terms, replaces: id, reason }, keep: record.keep });
       }
     }
     return out;
@@ -249,7 +269,7 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
       problems={save.problems}
       onSubmit={() => {
         setTried(true);
-        if (errors.name === null && errors.limit === null) void save.run(drafts());
+        if (errors.name === null && errors.limit === null && errors.ioUntil === null) void save.run(drafts());
       }}
       footer={
         <>
@@ -265,6 +285,16 @@ function SettingsBody({ loan, onClose, onCloseLoan }: { loan: Loan; onClose(): v
       <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" error={tried ? errors.name : null} />
       <MoneyInput label="Credit limit" value={limit} onChange={setLimit} error={tried ? errors.limit : null} />
       <SelectField label="Statement closing day" value={day} onChange={(e) => setDay(e.target.value)} options={day === '' ? [{ value: '', label: 'Not set' }, ...STATEMENT_DAYS] : STATEMENT_DAYS} hint="The “closing date” on your monthly statement. A change applies from today." />
+      <div className="flex flex-col gap-2">
+        <TextField label="Interest-only until" type="date" value={ioUntil} min={loan.opened} onChange={(e) => setIoUntil(e.target.value)} hint="Your agreement calls these the draw and repayment periods. Optional." error={tried ? errors.ioUntil : null} />
+        {ioUntil === '' ? null : (
+          <>
+            <span className="text-xs text-muted">Then</span>
+            <Segmented<Then> label="Then" value={then} onChange={setThen} options={THEN_OPTIONS} />
+            {then === 'repay' ? <SelectField label="Paid over" value={years} onChange={(e) => setYears(e.target.value)} options={REPAY_YEARS} /> : null}
+          </>
+        )}
+      </div>
       <details className="rounded-2xl border border-line px-3.5 py-1" open={dayCount !== 'actual/365'}>
         <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-soft">Advanced</summary>
         <div className="flex flex-col gap-2 pb-3">

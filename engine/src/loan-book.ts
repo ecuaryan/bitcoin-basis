@@ -35,7 +35,7 @@ function createLoan(loans: Map<LoanId, Work>, e: LoanEntry): Problem | null {
   if (nameTaken(loans, e.name, null)) return nameTakenProblem(e.name);
   const statementDays: LoanStatementDay[] = e.statementDay === undefined ? [] : [{ entryId: e.id, from: e.opened, day: e.statementDay }];
   loans.set(e.loan, {
-    loan: { id: e.loan, name: e.name.trim(), opened: e.opened, dayCount: e.dayCount ?? 'actual/365', creditLimitCents: e.creditLimitCents ?? null, statementDay: e.statementDay ?? null, statementDays, closed: false, rates: [{ entryId: e.id, from: e.opened, aprMillionths: e.aprMillionths }], draws: [], payments: [], statements: [] },
+    loan: { id: e.loan, name: e.name.trim(), opened: e.opened, dayCount: e.dayCount ?? 'actual/365', creditLimitCents: e.creditLimitCents ?? null, statementDay: e.statementDay ?? null, statementDays, interestOnlyUntil: e.interestOnlyUntil ?? null, repayYears: e.repayYears ?? null, closed: false, rates: [{ entryId: e.id, from: e.opened, aprMillionths: e.aprMillionths }], draws: [], payments: [], statements: [] },
     rawThrough: new Map(),
   });
   return null;

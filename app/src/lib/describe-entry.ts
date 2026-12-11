@@ -35,6 +35,8 @@ const SETTING_LABELS: Record<string, string> = {
   carryforwardLtCents: 'long-term losses from past years',
   carryforwardYear: 'year of losses from past years',
   timeZone: 'time zone',
+  situation: 'income, bills and savings',
+  incomeSteadiness: 'how steady income is',
 };
 /** One changed setting in words, e.g. `Time zone America/Boise`. */
 export function describeSettingChange(key: string, value: unknown): string {

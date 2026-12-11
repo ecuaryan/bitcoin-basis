@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   carryforwardLtCents: 0,
   carryforwardByYear: {},
   timeZone: DEFAULT_TIME_ZONE,
+  situation: null,
+  incomeSteadiness: 'okay',
 };
 
 function flagAppraisals(state: LedgerState): void {

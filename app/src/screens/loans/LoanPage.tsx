@@ -1,6 +1,6 @@
-import { isValidLocalDate, loanPurchases, loanSummary, parseDollars, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { household, isValidLocalDate, loanPurchases, loanSummary, parseDollars, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { DetailHeader } from '../../ui/DetailHeader.tsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -29,6 +29,7 @@ import { Purchases } from './loan-purchases.tsx';
 import { CloseLoanSheet, LoanSettingsSheet, PaymentSheet, RateSheet, useReopen } from './loan-sheets.tsx';
 import { ManagePurchasesSheet } from './LoanSetup.tsx';
 import { DrawSlider } from './draw-slider.tsx';
+import { KeepIt } from './keep-it.tsx';
 import { useLoanWriter } from './loan-writer.ts';
 
 
@@ -311,6 +312,9 @@ export function LoanPage() {
   const price = quote?.usdCents ?? null;
   const s = useMemo(() => (loan ? loanSummary(state, loan.id, price, today) : null), [state, loan, price, today]);
   const purchases = useMemo(() => (loan ? loanPurchases(state, loan.id, price, today) : []), [state, loan, price, today]);
+  // Can you keep it?'s figures as if this loan owed `drawCents` more (for "If you draw more").
+  const loanId = loan?.id;
+  const householdWith = useCallback((drawCents: number) => household(state, today, loanId === undefined || drawCents <= 0 ? undefined : { loanId, cents: drawCents }), [state, today, loanId]);
   useTitle(ready ? (loan?.name ?? 'Loan') : null);
   useEffect(() => {
     if (params.get('pay') === '1') setParams({}, { replace: true });
@@ -331,7 +335,9 @@ export function LoanPage() {
   const close = () => setSheet(null);
   const standing = <Standing s={s} />;
   // Right under what is owed and available: on a phone after the top card, on desktop at the top of the left column.
-  const draw = <DrawSlider loan={loan} s={s} />;
+  const draw = <DrawSlider loan={loan} s={s} household={householdWith} />;
+  // Whether income and savings can carry it, just above "If you draw more" (which shows the same two figures moving).
+  const keep = <KeepIt loan={loan} s={s} onSettings={() => setSheet('settings')} />;
   const details = <TheLoan loan={loan} s={s} onRate={() => setSheet('rate')} onSettings={() => setSheet('settings')} />;
   const purchaseList = <Purchases loan={loan} s={s} purchases={purchases} onManage={() => setSheet('purchases')} onOpen={setEntry} />;
   const payments = <Payments loan={loan} onPay={() => setSheet('pay')} onOpen={setEntry} />;
@@ -345,6 +351,7 @@ export function LoanPage() {
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-5">
           {/* The short cards on the left, the long purchase list on the right, so the columns end near each other. */}
           <div className="flex flex-col gap-5">
+            {keep}
             {draw}
             {details}
             {check}
@@ -354,6 +361,7 @@ export function LoanPage() {
         </div>
       ) : (
         <>
+          {keep}
           {draw}
           {details}
           {purchaseList}

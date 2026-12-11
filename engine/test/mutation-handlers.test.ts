@@ -192,15 +192,15 @@ describe('wallet names and retired giving records', () => {
 describe('settings patches', () => {
   const s = { ...DEFAULT_SETTINGS, carryforwardStCents: 5, carryforwardLtCents: 7 };
   test('a patch with no carryforward fields leaves the by-year table alone', () => {
-    const next = applySettingsPatch({ ...s, carryforwardYear: 2024, carryforwardByYear: { '2024': { st: 1, lt: 2 } } }, { wagesCents: 9 }, 2025);
+    const next = applySettingsPatch({ ...s, carryforwardYear: 2024, carryforwardByYear: { '2024': { st: 1, lt: 2 } } }, { wagesCents: 9 }, 2025, '2025-06-01');
     expect(next.wagesCents).toBe(9);
     expect(next.carryforwardByYear).toEqual({ '2024': { st: 1, lt: 2 } });
     expect(next.carryforwardYear).toBe(2024);
   });
   test('any one carryforward field writes its year, defaulting to the saved year and then the entry year', () => {
-    expect(applySettingsPatch(s, { carryforwardStCents: 11 }, 2025)).toMatchObject({ carryforwardYear: 2025, carryforwardByYear: { '2025': { st: 11, lt: 7 } } });
-    expect(applySettingsPatch(s, { carryforwardLtCents: 13 }, 2025)).toMatchObject({ carryforwardYear: 2025, carryforwardByYear: { '2025': { st: 5, lt: 13 } } });
-    expect(applySettingsPatch(s, { carryforwardYear: 2022 }, 2025)).toMatchObject({ carryforwardYear: 2022, carryforwardByYear: { '2022': { st: 5, lt: 7 } } });
-    expect(applySettingsPatch({ ...s, carryforwardYear: 2023 }, { carryforwardLtCents: 1 }, 2025)).toMatchObject({ carryforwardYear: 2023, carryforwardByYear: { '2023': { st: 5, lt: 1 } } });
+    expect(applySettingsPatch(s, { carryforwardStCents: 11 }, 2025, '2025-06-01')).toMatchObject({ carryforwardYear: 2025, carryforwardByYear: { '2025': { st: 11, lt: 7 } } });
+    expect(applySettingsPatch(s, { carryforwardLtCents: 13 }, 2025, '2025-06-01')).toMatchObject({ carryforwardYear: 2025, carryforwardByYear: { '2025': { st: 5, lt: 13 } } });
+    expect(applySettingsPatch(s, { carryforwardYear: 2022 }, 2025, '2025-06-01')).toMatchObject({ carryforwardYear: 2022, carryforwardByYear: { '2022': { st: 5, lt: 7 } } });
+    expect(applySettingsPatch({ ...s, carryforwardYear: 2023 }, { carryforwardLtCents: 1 }, 2025, '2025-06-01')).toMatchObject({ carryforwardYear: 2023, carryforwardByYear: { '2023': { st: 5, lt: 1 } } });
   });
 });

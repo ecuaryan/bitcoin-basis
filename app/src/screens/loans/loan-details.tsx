@@ -138,6 +138,15 @@ export function TheLoan({ loan, s, onRate, onSettings }: { loan: Loan; s: LoanSu
           },
         ]
       : []),
+    ...(loan.interestOnlyUntil === null
+      ? []
+      : [
+          {
+            k: loan.interestOnlyUntil < today ? 'Interest-only ended' : 'Interest-only until',
+            v: shortDate(loan.interestOnlyUntil),
+            sub: loan.repayYears === null ? (loan.interestOnlyUntil < today ? 'All of it was due then' : 'Then all of it is due') : `Then paid over ${loan.repayYears} ${loan.repayYears === 1 ? 'year' : 'years'}`,
+          },
+        ]),
     ...(s.frozenSats > 0 ? [{ k: 'In a frozen wallet', v: <Amount sats={s.frozenSats} short showUnit interactive={false} />, sub: 'Not counted in what it is worth' }] : []),
     { k: 'Statement closes', v: day === 'Not set' || day.startsWith('Last') ? day : `${day} of each month` },
     { k: 'Loan settings', v: null, onOpen: onSettings },

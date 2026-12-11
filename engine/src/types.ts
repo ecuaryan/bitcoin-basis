@@ -206,6 +206,13 @@ export interface LoanEntry extends EntryBase<'loan'> {
   readonly creditLimitCents?: Cents;
   /** Day of the month each billing cycle ends (statement closing date), 1-31; 31 means the month's last day. */
   readonly statementDay?: number;
+  /**
+   * Last day of the interest-only (draw) period, from the loan agreement. After it the balance is all due (a balloon)
+   * or, with `repayYears`, paid off in equal monthly payments over that many years. Tracking only; see docs/loans-spec.md.
+   */
+  readonly interestOnlyUntil?: LocalDate;
+  /** Years the balance is paid over after `interestOnlyUntil` (1-40). Absent: all of it is due then. */
+  readonly repayYears?: number;
 }
 /**
  * Rename, change the credit limit, close/reopen, record a rate change from `rateFrom`, or change the statement day
@@ -312,6 +319,26 @@ export type StateTaxSetting =
   | { readonly kind: 'flat'; readonly state: string }
   | { readonly kind: 'custom'; readonly rate: number; readonly state?: string };
 
+/** How steady the household's income feels: how many months of bills savings should cover (9, 6 or 3). */
+export type IncomeSteadiness = 'shaky' | 'okay' | 'steady';
+export const INCOME_STEADINESS: readonly IncomeSteadiness[] = ['shaky', 'okay', 'steady'];
+
+/** The household's money each month, for "Can you keep it?" (docs/loans-spec.md). Positive cents. */
+export interface SituationInput {
+  /** Household income now, a month, before tax. */
+  readonly incomeCents: Cents;
+  /** Debt payments a month other than loans tracked here (mortgage, car, cards). */
+  readonly otherDebtCents: Cents;
+  /** Everything the household needs a month, debt payments included. */
+  readonly billsCents: Cents;
+  /** Cash the household could live on (not Bitcoin). */
+  readonly savingsCents: Cents;
+}
+export interface Situation extends SituationInput {
+  /** The local date of the settings entry that saved it. */
+  readonly asOf: LocalDate;
+}
+
 export interface Settings {
   readonly filingStatus: FilingStatus;
   readonly wagesCents: Cents;
@@ -328,6 +355,9 @@ export interface Settings {
   readonly carryforwardByYear: Readonly<Record<string, CarryforwardAmounts>>;
   /** Default time zone for new entries. */
   readonly timeZone: string;
+  /** Income, debt payments, bills and savings, as last saved (null: never). */
+  readonly situation: Situation | null;
+  readonly incomeSteadiness: IncomeSteadiness;
 }
 /**
  * Settings older versions wrote (the giving feature and "dollars you put in before using this app"). Still accepted in
@@ -341,7 +371,8 @@ export interface RetiredSettings {
   readonly earlierMoneyInCents?: Cents;
 }
 export const RETIRED_SETTINGS: readonly (keyof RetiredSettings)[] = ['givingEnabled', 'givingName', 'givingPercentBp', 'givingMode', 'earlierMoneyInCents'];
-export type SettingsPatch = Partial<Settings> & RetiredSettings;
+/** A settings entry's patch: the fields it changes (`situation` without its date: replay dates it by the entry). */
+export type SettingsPatch = Partial<Omit<Settings, 'situation'>> & { readonly situation?: SituationInput } & RetiredSettings;
 export interface CarryforwardAmounts {
   readonly st: Cents;
   readonly lt: Cents;
@@ -692,6 +723,10 @@ export interface Loan {
   statementDay: number | null;
   /** Statement day history, sorted by `from`. */
   statementDays: LoanStatementDay[];
+  /** Last day of the interest-only period (see `LoanEntry`), or null if not given. */
+  interestOnlyUntil: LocalDate | null;
+  /** Years paid over after it; null: all due then. */
+  repayYears: number | null;
   closed: boolean;
   /** Sorted by `from`; the first is the rate at opening. */
   rates: LoanRate[];

@@ -1,5 +1,5 @@
-import { formatCents, monthlyInterest, parseDollars, planBuy, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
-import { useState, type ReactNode } from 'react';
+import { formatCents, monthlyInterest, parseDollars, planBuy, type Household, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../../data/price-provider.tsx';
 import { Amount, Money } from '../../ui/Amount.tsx';
@@ -8,7 +8,9 @@ import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { ArrowRightIcon } from '../../ui/icons.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
+import { MonthsText, overGuideline, PercentText } from './keep-it.tsx';
 import { Approx } from './loan-parts.tsx';
+import { cx } from '../../lib/cx.ts';
 
 /** The slider moves in $100 steps; its last step is all of what is available, to the cent. */
 const STEP_CENTS = 100_00;
@@ -35,17 +37,21 @@ const dash = <span className="font-normal text-muted">—</span>;
  * bitcoin it would buy at today's price. Only for looking: nothing is saved.
  * Shown for an open loan with a credit limit and something left to draw.
  */
-export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
+export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan; s: LoanSummary; household?: ((drawCents: number) => Household | null) | undefined }) {
   // The amount as typed (plain number text); the slider writes it too, so the two always agree.
   const [text, setText] = useState('');
   const price = usePrice().quote?.usdCents ?? null;
   const { masked } = usePrefs();
   const available = s.availableCreditCents;
+  // More than is available counts as all of it (the box says so once you leave it), even a number too long to read.
+  const room = Math.max(0, available ?? 0);
+  const typed = parseDollars(text);
+  const draw = typed === null ? (/[0-9]/.test(text) ? room : 0) : Math.min(room, typed);
+  // Can you keep it?'s two figures, now and with this draw (none until income, bills and savings are saved).
+  const household = useMemo(() => householdAfter?.(0) ?? null, [householdAfter]);
+  const after = useMemo(() => (draw > 0 ? (householdAfter?.(draw) ?? null) : null), [householdAfter, draw]);
   if (loan.closed || available === null || available <= 0) return null;
   const max = Math.ceil(available / STEP_CENTS);
-  // More than is available counts as all of it (the box says so once you leave it), even a number too long to read.
-  const typed = parseDollars(text);
-  const draw = typed === null ? (/[0-9]/.test(text) ? available : 0) : Math.min(available, typed);
   // A typed amount between steps puts the thumb on the nearest one; all of it is always the last.
   const steps = draw >= available ? max : Math.min(max, Math.round(draw / STEP_CENTS));
   const owedAfter = s.principalOwedCents + draw;
@@ -55,6 +61,12 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   const bought = drawing && price !== null && price > 0 ? planBuy({ spendCents: draw, priceCents: price, holdings: NO_HOLDINGS, loan: s }) : null;
   const plan = bought?.ok === true ? bought.value : null;
   const breakEvenAfter = plan?.loan?.breakEven.after ?? null;
+  // Can you keep it? with the draw: its extra interest goes on the debt payments and the bills.
+  const shareNow = household?.debtToIncomeBp ?? null;
+  const shareAfter = drawing ? (after?.debtToIncomeBp ?? null) : null;
+  const coverNow = household?.cushionTenths ?? null;
+  const coverAfter = drawing ? (after?.cushionTenths ?? null) : null;
+  const target = (household?.cushionTargetMonths ?? 0) * 10;
   return (
     <Card as="section" aria-label="If you draw more" className="flex flex-col gap-3">
       <SectionHeader title="If you draw more" right={<span className="text-xs text-muted">Nothing is saved</span>} className="-mt-2" />
@@ -114,8 +126,25 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
               </>
             )
           }
-          last
+          last={household === null}
         />
+        {household === null ? null : (
+          <>
+            <Row
+              label="Debt, of income"
+              now={shareNow === null ? dash : <PercentText bp={shareNow} />}
+              after={shareAfter === null ? null : <PercentText bp={shareAfter} />}
+              tone={toneOf(shareAfter ?? shareNow, (bp) => !overGuideline(bp))}
+            />
+            <Row
+              label="Savings cover"
+              now={coverNow === null ? dash : <><MonthsText tenths={coverNow} /> months</>}
+              after={coverAfter === null ? null : <><MonthsText tenths={coverAfter} /> months</>}
+              tone={toneOf(coverAfter ?? coverNow, (t) => t >= target)}
+              last
+            />
+          </>
+        )}
       </dl>
       {/*
         The controls sit under the figures, so neither a thumb on the slider nor the keyboard for the box covers them.
@@ -155,21 +184,26 @@ export function DrawSlider({ loan, s }: { loan: Loan; s: LoanSummary }) {
   );
 }
 
-/** One figure: today's, then (while sliding) an arrow and what it would be, in bold. */
-function Row({ label, now, after, last = false }: { label: string; now: ReactNode; after: ReactNode; last?: boolean }) {
+/** Green when a figure is fine, amber when it is not (none for no figure). */
+function toneOf(value: number | null, fine: (v: number) => boolean): string | undefined {
+  return value === null ? undefined : fine(value) ? 'text-gain' : 'text-amber';
+}
+
+/** One figure: today's, then (while sliding) an arrow and what it would be, in bold (`tone` colors the bold one). */
+function Row({ label, now, after, tone, last = false }: { label: string; now: ReactNode; after: ReactNode; tone?: string | undefined; last?: boolean }) {
   return (
     <div className={last ? 'flex items-baseline justify-between gap-4 pt-2.5' : 'flex items-baseline justify-between gap-4 border-b border-line py-2.5'}>
-      <dt className="text-soft">{label}</dt>
+      <dt className="flex-none text-soft">{label}</dt>
       <dd className="m-0 flex flex-wrap items-baseline justify-end gap-x-2 text-right">
         {after === null ? (
-          <span className="font-semibold">{now}</span>
+          <span className={cx('font-semibold', tone)}>{now}</span>
         ) : (
           <>
             <span className="text-muted">{now}</span>
             {/* An icon, not the → character: a fallback font for it can make the row a few pixels taller. */}
             <ArrowRightIcon size={14} strokeWidth={2} className="self-center text-muted" />
             <span className="sr-only">would be</span>
-            <span className="font-semibold">{after}</span>
+            <span className={cx('font-semibold', tone)}>{after}</span>
           </>
         )}
       </dd>

@@ -6,7 +6,7 @@ import { instantMs, isValidInstant, isValidLocalDate, isValidTimeZone } from './
 import { STATE_RATES, US_STATES } from './tax/tables/state.ts';
 import { MAX_ENTRY_CENTS, MAX_ENTRY_SATS } from './money.ts';
 import { err, ok } from './result.ts';
-import { DAY_COUNTS, FILING_STATUSES, LOST_CAUSES, TIERS, WALLET_TYPES, type Entry, type EntryKind, type Result } from './types.ts';
+import { DAY_COUNTS, FILING_STATUSES, INCOME_STEADINESS, LOST_CAUSES, TIERS, WALLET_TYPES, type Entry, type EntryKind, type Result } from './types.ts';
 
 type Check = (v: unknown) => boolean;
 type Field = readonly [check: Check, required: boolean];
@@ -103,6 +103,8 @@ const isSettingsPatch = matches({
   givingMode: opt(oneOf(['before-tax', 'after-tax'])),
   earlierMoneyInCents: opt(isCents),
   timeZone: opt(isTimeZone),
+  situation: opt(matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), billsCents: req(isCents), savingsCents: req(isCents) })),
+  incomeSteadiness: opt(oneOf(INCOME_STEADINESS)),
 });
 
 const wallet = req(isText);
@@ -133,7 +135,7 @@ const KIND_SCHEMAS: Readonly<Record<EntryKind, Schema>> = {
   'close-year': { year: req(isYear) },
   'unlock-year': { year: req(isYear), reason: req(isText) },
   'giving-paid': { year: req(isYear), cents },
-  loan: { loan, name: req(isText), opened: req(isDate), aprMillionths: req(isApr), dayCount: opt(oneOf(DAY_COUNTS)), creditLimitCents: opt(isCents), statementDay: opt(isStatementDay) },
+  loan: { loan, name: req(isText), opened: req(isDate), aprMillionths: req(isApr), dayCount: opt(oneOf(DAY_COUNTS)), creditLimitCents: opt(isCents), statementDay: opt(isStatementDay), interestOnlyUntil: opt(isDate), repayYears: opt(intIn(1, 40)) },
   'loan-update': { loan, name: opt(isText), creditLimitCents: opt(isCents), statementDay: opt(isStatementDay), closed: opt(isBoolean), aprMillionths: opt(isApr), rateFrom: opt(isDate) },
   'loan-draw': { loan, cents: req(intIn(1, MAX_ENTRY_CENTS)) },
   'loan-link': { loan, lot: req(isId), alsoLots: opt((v) => Array.isArray(v) && v.length > 0 && v.length <= 1_000 && v.every(isId)), drawCents: opt(isCents), drawDate: opt(isDate) },
@@ -159,6 +161,8 @@ function crossFieldError(e: Entry): string | null {
   if (e.replaces === e.id) return 'an entry cannot replace itself';
   if ((e.kind === 'close-year' || e.kind === 'unlock-year') && e.replaces !== undefined) return 'closing or unlocking a year cannot be edited';
   if (e.kind === 'loan-update' && e.rateFrom !== undefined && e.aprMillionths === undefined) return 'a rate date needs a rate';
+  if (e.kind === 'loan' && e.repayYears !== undefined && e.interestOnlyUntil === undefined) return 'years to pay over need the date interest-only ends';
+  if (e.kind === 'loan' && e.interestOnlyUntil !== undefined && e.interestOnlyUntil <= e.opened) return 'interest-only must end after the loan opened';
   if (e.kind === 'loan-payment' && e.interestCents + e.principalCents === 0) return 'a payment needs an amount';
   if (e.kind === 'move' && e.from === e.to) return 'a move needs two different wallets';
   if (e.kind === 'move' && e.feeSats === 0 && e.feeValueCents !== 0) return 'fee value without fee sats';

@@ -37,6 +37,7 @@ import type {
   MoveEntry,
   OpeningLotEntry,
   ReceiveEntry,
+  RetiredSettings,
   RetirementBuyEntry,
   Recovery,
   SellEntry,
@@ -295,10 +296,12 @@ export function applyRetirementBuy(book: Book, e: RetirementBuyEntry, date: Loca
  * `carryforwardLtCents`, `carryforwardYear`) write their year too: the patch's year, else the year already saved, else
  * the entry's own year (`entryYear`), so a figure saved for one year never changes another year's.
  */
-export function applySettingsPatch(settings: Settings, patch: SettingsPatch, entryYear: number): Settings {
+export function applySettingsPatch(settings: Settings, patch: SettingsPatch, entryYear: number, entryDate: LocalDate): Settings {
   // Older versions' settings (RETIRED_SETTINGS) are accepted and ignored.
-  const kept = Object.fromEntries(Object.entries(patch).filter(([k]) => !(RETIRED_SETTINGS as readonly string[]).includes(k))) as Partial<Settings>;
-  const next = { ...settings, ...kept, carryforwardByYear: { ...settings.carryforwardByYear, ...patch.carryforwardByYear } };
+  const kept = Object.fromEntries(Object.entries(patch).filter(([k]) => !(RETIRED_SETTINGS as readonly string[]).includes(k))) as Omit<SettingsPatch, keyof RetiredSettings>;
+  // Income, bills and savings are dated by the entry that saved them.
+  const situation = patch.situation === undefined ? settings.situation : { ...patch.situation, asOf: entryDate };
+  const next = { ...settings, ...kept, situation, carryforwardByYear: { ...settings.carryforwardByYear, ...patch.carryforwardByYear } };
   if (patch.carryforwardStCents === undefined && patch.carryforwardLtCents === undefined && patch.carryforwardYear === undefined) return next;
   const year = next.carryforwardYear ?? entryYear;
   return { ...next, carryforwardYear: year, carryforwardByYear: { ...next.carryforwardByYear, [String(year)]: { st: next.carryforwardStCents, lt: next.carryforwardLtCents } } };
@@ -360,7 +363,7 @@ export function applyEntry(book: Book, e: CoinEntry, date: LocalDate): Problem |
     case 'retirement-buy':
       return applyRetirementBuy(book, e, date);
     case 'settings':
-      book.state.settings = applySettingsPatch(book.state.settings, e.patch, yearOf(date));
+      book.state.settings = applySettingsPatch(book.state.settings, e.patch, yearOf(date), date);
       return null;
     case 'giving-paid': // older versions' giving records: accepted, ignored
     case 'close-year':
