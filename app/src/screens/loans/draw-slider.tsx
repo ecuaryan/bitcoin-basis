@@ -73,7 +73,7 @@ export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan;
   const coverAfter = drawing ? (after?.cushionTenths ?? null) : null;
   const target = (household?.cushionTargetMonths ?? 0) * 10;
   return (
-    // Opened from the loan's "Draw more?" button, in a sheet titled so: no card or title of its own.
+    // Opened from the loan's "Try a draw" button, in a sheet titled so: no card or title of its own.
     <section aria-label="If you draw more" className="flex flex-col gap-3">
       <p className="m-0 text-[13px] text-muted">Try an amount. Nothing is saved.</p>
       <dl className="m-0 flex flex-col text-[14px] leading-5 tabular-nums">

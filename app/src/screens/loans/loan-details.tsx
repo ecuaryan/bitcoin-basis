@@ -166,7 +166,7 @@ export function TheLoan({ loan, s, onRate, onPay, onDraw, onSettings, children }
           </Button>
           {onDraw === null ? null : (
             <Button variant="secondary" aria-haspopup="dialog" onClick={onDraw} className="whitespace-nowrap px-1 text-[14px]">
-              Draw more?
+              Try a draw
             </Button>
           )}
           <Button variant="secondary" aria-haspopup="dialog" onClick={onRate} className="whitespace-nowrap px-1 text-[14px]">

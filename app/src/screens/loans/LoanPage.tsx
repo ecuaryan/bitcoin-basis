@@ -416,7 +416,7 @@ export function LoanPage() {
           {settings}
         </>
       )}
-      <Sheet open={sheet === 'draw'} onClose={close} title="Draw more?">
+      <Sheet open={sheet === 'draw'} onClose={close} title="Try a draw">
         {sheet === 'draw' ? <DrawSlider loan={loan} s={s} household={householdWith} /> : null}
       </Sheet>
       <PaymentSheet loan={loan} open={sheet === 'pay'} onClose={close} />

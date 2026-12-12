@@ -64,7 +64,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   const theLoan = page.getByRole('region', { name: 'The loan' });
   await expect(theLoan).toContainText(`Owed${formatMoney(expected.principalOwedCents)}`);
   await expect(standing).not.toContainText('Owed');
-  for (const name of ['Log payment', 'Draw more?', 'New rate']) await expect(theLoan.getByRole('button', { name })).toBeVisible();
+  for (const name of ['Log payment', 'Try a draw', 'New rate']) await expect(theLoan.getByRole('button', { name })).toBeVisible();
   await expect(theLoan).toContainText(`Rate${formatAprPercent(expected.aprMillionths)} APRVariable · since`);
   await expect(theLoan).toContainText(`Borrowed in all${formatMoney(expected.drawnCents)}${formatMoney(expected.principalRepaidCents)} paid back`);
   await expect(theLoan).not.toContainText('Owed now');
@@ -479,9 +479,9 @@ test('the loan says about what a month of interest costs on today\'s balance, an
 test('If you draw more: the slider shows what is owed, the monthly interest, what is left and what it would buy as it moves, and the card keeps its height; More in What if opens Buy with that draw', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  // A sheet from the loan card's "Draw more?", so the page shows each figure once.
-  await page.getByRole('region', { name: 'The loan' }).getByRole('button', { name: 'Draw more?' }).click();
-  const card = page.getByRole('dialog', { name: 'Draw more?' }).getByRole('region', { name: 'If you draw more' });
+  // A sheet from the loan card's "Try a draw", so the page shows each figure once.
+  await page.getByRole('region', { name: 'The loan' }).getByRole('button', { name: 'Try a draw' }).click();
+  const card = page.getByRole('dialog', { name: 'Try a draw' }).getByRole('region', { name: 'If you draw more' });
   const slider = card.getByRole('slider', { name: 'Amount to draw' });
   const box = card.getByLabel('Amount to draw, in dollars');
   await expect(box).toHaveValue('');
