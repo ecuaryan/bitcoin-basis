@@ -256,7 +256,8 @@ export function ResultBreakdown({ s }: { s: LoanSummary }) {
  * sold or spent included), price against break-even, owed and available (`CreditLine`), and up to three labeled figures. Its math is behind the loan page's "?"
  * (`ResultBreakdown`), not written out under it. Put it in a container (`@container`): wide from 40rem of it.
  */
-export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras }) {
+/** `credit: false` leaves out what is owed and available, for the loan page, where its loan card shows them. */
+export function LoanTop({ s, extras, credit = true }: { s: LoanSummary; extras?: LoanTopExtras; credit?: boolean }) {
   const { masked } = usePrefs();
   const plain = extras === undefined;
   const bought = s.purchaseCount > 0;
@@ -295,7 +296,7 @@ export function LoanTop({ s, extras }: { s: LoanSummary; extras?: LoanTopExtras 
       {extras?.estimate.open ? <ResultBreakdown s={s} /> : null}
       {extras?.estimate.panel}
       {extras?.breakEven.panel}
-      <CreditLine owed={s.principalOwedCents} available={available} limit={limit} />
+      {credit ? <CreditLine owed={s.principalOwedCents} available={available} limit={limit} /> : null}
       <span className="grid grid-cols-2 gap-x-3.5 gap-y-4 @min-[40rem]:grid-cols-3 @min-[40rem]:gap-0 @min-[40rem]:divide-x @min-[40rem]:divide-line @min-[40rem]:border-t @min-[40rem]:border-line @min-[40rem]:pt-4">
         {bought ? (
           <Tile

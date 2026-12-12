@@ -1,6 +1,6 @@
 import { household, isValidLocalDate, loanPurchases, loanSummary, parseDollars, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { DetailHeader } from '../../ui/DetailHeader.tsx';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -16,66 +16,106 @@ import { Callout, TextField } from '../../ui/form-fields.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { useHelp } from '../../ui/Help.tsx';
 import { ChevronRightIcon, PlusIcon } from '../../ui/icons.tsx';
+import { ChevronDownIcon } from '../../ui/more-icons.tsx';
+import { Segmented } from '../../ui/Segmented.tsx';
+import { ChangeIcon } from '../../ui/WorthLine.tsx';
+import { Sheet } from '../../ui/Sheet.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
-import { EmptyLine, SectionCount, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
+import { EmptyLine, ShowMore } from '../../ui/SectionHeader.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useSubmit } from '../../ui/use-submit.ts';
 import { useTitle } from '../../ui/use-title.ts';
 import { EntrySheet } from '../entry-parts.tsx';
 import { cleanNumber } from '../log/model.ts';
-import { TheLoan } from './loan-details.tsx';
-import { BREAK_EVEN_HELP, LOAN_RESULT_HELP, LoanTop, PAYOFF_HELP } from './loan-parts.tsx';
+import { LoanSettingsRow, TheLoan } from './loan-details.tsx';
+import { Approx, BREAK_EVEN_HELP, LOAN_RESULT_HELP, LoanTop, PAYOFF_HELP } from './loan-parts.tsx';
 import { Purchases } from './loan-purchases.tsx';
 import { CloseLoanSheet, LoanSettingsSheet, PaymentSheet, RateSheet, useReopen } from './loan-sheets.tsx';
 import { ManagePurchasesSheet } from './LoanSetup.tsx';
-import { DrawSlider } from './draw-slider.tsx';
+import { canDrawMore, DrawSlider } from './draw-slider.tsx';
 import { KeepIt } from './keep-it.tsx';
 import { useLoanWriter } from './loan-writer.ts';
 
 
-type SheetName = 'pay' | 'rate' | 'settings' | 'close' | 'purchases';
+type SheetName = 'pay' | 'rate' | 'settings' | 'close' | 'purchases' | 'draw';
 
 const runOf = (item: EntryItem): EntryRun => ({ item, count: 1, items: [item], net: null });
 
-// ---- Where it stands -------------------------------------------------------------------------
+// ---- Is it paying off? --------------------------------------------------------------------------
 
-/** The top of the page: the Holdings card's top half (`LoanTop`), with its "?"s. */
-function Standing({ s }: { s: LoanSummary }) {
+/** The Bitcoin side: the Holdings card's top half (`LoanTop`) without what is owed (the loan card shows it), with its "?"s. */
+function PayingOff({ s }: { s: LoanSummary }) {
   const estimate = useHelp('What is in this number?', LOAN_RESULT_HELP);
   const breakEven = useHelp('What is in the break-even price?', BREAK_EVEN_HELP);
   const payoff = useHelp('What does paying it off today use?', PAYOFF_HELP);
   return (
-    <Card as="section" aria-label="Where it stands" className="@container flex flex-col gap-4 lg:gap-5 lg:px-6 lg:py-5">
-      <LoanTop s={s} extras={{ estimate, breakEven, payoff }} />
+    <Card as="section" id="paying-off" aria-label="Is it paying off?" className="@container flex scroll-mt-4 flex-col gap-4 lg:gap-5 lg:px-6 lg:py-5">
+      <h2 className="m-0 text-[15px] font-semibold">Is it paying off?</h2>
+      <LoanTop s={s} extras={{ estimate, breakEven, payoff }} credit={false} />
+    </Card>
+  );
+}
+
+/** Under the title: the gain after interest, one tap from its card (on a phone the loan card fills the first screen). */
+function GainPeek({ s }: { s: LoanSummary }) {
+  if (s.purchaseCount === 0 || s.overallResultCents === null) return undefined;
+  const cents = s.overallResultCents;
+  return (
+    <button
+      type="button"
+      data-testid="gain-peek"
+      onClick={() => document.getElementById('paying-off')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      className="flex min-h-7 w-fit items-center gap-1 bg-transparent p-0 text-left text-[13px] text-muted"
+    >
+      <span className={cx('font-semibold tabular-nums', cents < 0 ? 'text-loss' : 'text-gain')}>
+        {s.overallResultEstimated ? <Approx /> : null}
+        {cents === 0 ? null : <ChangeIcon down={cents < 0} className="mr-0.5 text-[0.75em]" />}
+        <span className="sr-only">{cents < 0 ? 'down ' : cents > 0 ? 'up ' : ''}</span>
+        {/* Plain: a hidden amount here is not its own hold-to-show button inside this one. */}
+        <PlainMoney cents={Math.abs(cents)} />
+      </span>
+      after interest
+      <ChevronDownIcon size={14} />
+    </button>
+  );
+}
+
+// ---- History ------------------------------------------------------------------------------------
+
+type HistoryTab = 'purchases' | 'payments';
+
+/** Purchases and payments in one card, a tab each: purchases first, where the gain is. */
+function History({ loan, purchases, payments }: { loan: Loan; purchases: { count: number; node: ReactNode }; payments: ReactNode }) {
+  const [tab, setTab] = useState<HistoryTab>(purchases.count === 0 && loan.payments.length > 0 ? 'payments' : 'purchases');
+  return (
+    <Card as="section" aria-label="History" className="flex flex-col gap-3">
+      <h2 className="m-0 text-[15px] font-semibold">History</h2>
+      <Segmented<HistoryTab>
+        label="Show"
+        value={tab}
+        onChange={setTab}
+        className="grid grid-cols-2"
+        options={[
+          { value: 'purchases' as const, label: `Purchases · ${purchases.count}` },
+          { value: 'payments' as const, label: `Payments · ${loan.payments.length}` },
+        ]}
+      />
+      {tab === 'purchases' ? purchases.node : payments}
     </Card>
   );
 }
 
 // ---- Payments ---------------------------------------------------------------------------------
 
-function Payments({ loan, onPay, onOpen }: { loan: Loan; onPay(): void; onOpen(item: EntryItem): void }) {
+/** A tab of the History card: each payment, newest first (logging one is the loan card's "Log payment"). */
+function Payments({ loan, onOpen }: { loan: Loan; onOpen(item: EntryItem): void }) {
   const { entries } = useLedger();
   const [all, setAll] = useState(false);
   const items = useMemo(() => new Map(buildItems(entries).map((i) => [i.current.id, i])), [entries]);
   const list = useMemo(() => [...loan.payments].sort((a, b) => (a.date === b.date ? (a.entryId < b.entryId ? 1 : -1) : a.date < b.date ? 1 : -1)), [loan.payments]);
   const shown = all ? list : list.slice(0, 4);
   return (
-    <Card as="section" aria-label="Payments" className="flex flex-col">
-      {/* The action in the header, as "+ Log a purchase" and "+ Add" are; the count only where no "Show all" says it. */}
-      <SectionHeader
-        title="Payments"
-        right={
-          !loan.closed ? (
-            <button type="button" onClick={onPay} className="press-soft flex min-h-11 flex-none items-center gap-1 bg-transparent px-1 text-[13px] quiet-action">
-              <PlusIcon size={14} />
-              Log a payment
-            </button>
-          ) : list.length > shown.length ? null : (
-            <SectionCount>{countOf(list.length, 'payment')}</SectionCount>
-          )
-        }
-        className="-mt-2"
-      />
+    <section aria-label="Payments" className="flex flex-col">
       {list.length === 0 ? <EmptyLine>No payments logged yet.</EmptyLine> : null}
       <ul className="m-0 flex list-none flex-col p-0">
         {shown.map((p, i) => (
@@ -110,7 +150,7 @@ function Payments({ loan, onPay, onOpen }: { loan: Loan; onPay(): void; onOpen(i
         ))}
       </ul>
       {list.length > shown.length ? <ShowMore onClick={() => setAll(true)}>Show all {countOf(list.length, 'payment')}</ShowMore> : null}
-    </Card>
+    </section>
   );
 }
 
@@ -177,7 +217,7 @@ function StatementCheck({ loan, s, onPay }: { loan: Loan; s: LoanSummary; onPay(
 
   if (checked && !different && gap === null) {
     return (
-      <Card as="section" aria-label="Statement check" className="flex flex-col items-start gap-0.5 py-2.5">
+      <section aria-label="Statement check" className="flex flex-col items-start gap-0.5 border-t border-line pt-3">
         <span className="text-sm text-soft">
           <span aria-hidden="true" className="mr-1.5 text-gain">
             ✓
@@ -187,11 +227,11 @@ function StatementCheck({ loan, s, onPay }: { loan: Loan; s: LoanSummary; onPay(
         <button type="button" onClick={() => setDifferent(true)} className="min-h-11 bg-transparent p-0 text-sm quiet-action">
           Check another statement
         </button>
-      </Card>
+      </section>
     );
   }
   return (
-    <Card as="section" aria-label="Statement check" className="flex flex-col gap-3">
+    <section aria-label="Statement check" className="flex flex-col gap-3 border-t border-line pt-4">
       {ask.owedCents < 0 ? (
         <p className="m-0 text-[15px] leading-snug">
           Your records show <strong className="font-semibold"><Money cents={-ask.owedCents} /></strong> more paid than drawn by {shortDate(ask.date)}: nothing owed, and a credit.
@@ -278,7 +318,7 @@ function StatementCheck({ loan, s, onPay }: { loan: Loan; s: LoanSummary; onPay(
         </div>
       ) : null}
       {gap === null && last !== undefined && !last.matches ? <p className="m-0 text-xs text-amber">The last check did not match.</p> : null}
-    </Card>
+    </section>
   );
 }
 
@@ -333,42 +373,52 @@ export function LoanPage() {
     );
   }
   const close = () => setSheet(null);
-  const standing = <Standing s={s} />;
-  // Right under what is owed and available: on a phone after the top card, on desktop at the top of the left column.
-  const draw = <DrawSlider loan={loan} s={s} household={householdWith} />;
-  // Whether income and savings can carry it, just above "If you draw more" (which shows the same two figures moving).
+  // The order answers, in turn: the loan (owed, available, the rate, what to do), whether the Bitcoin it bought is
+  // paying off, whether income and savings can carry it, then its history and settings.
+  const theLoan = (
+    <TheLoan loan={loan} s={s} onPay={() => setSheet('pay')} onRate={() => setSheet('rate')} onDraw={canDrawMore(loan, s) ? () => setSheet('draw') : null} onSettings={() => setSheet('settings')}>
+      <StatementCheck key={`${loan.id}-${s.statements.length}`} loan={loan} s={s} onPay={() => setSheet('pay')} />
+    </TheLoan>
+  );
+  const payingOff = <PayingOff s={s} />;
   const keep = <KeepIt loan={loan} s={s} onSettings={() => setSheet('settings')} />;
-  const details = <TheLoan loan={loan} s={s} onRate={() => setSheet('rate')} onSettings={() => setSheet('settings')} />;
-  const purchaseList = <Purchases loan={loan} s={s} purchases={purchases} onManage={() => setSheet('purchases')} onOpen={setEntry} />;
-  const payments = <Payments loan={loan} onPay={() => setSheet('pay')} onOpen={setEntry} />;
-  const check = <StatementCheck key={`${loan.id}-${s.statements.length}`} loan={loan} s={s} onPay={() => setSheet('pay')} />;
+  const history = (
+    <History
+      loan={loan}
+      purchases={{ count: purchases.length, node: <Purchases loan={loan} s={s} purchases={purchases} onManage={() => setSheet('purchases')} onOpen={setEntry} /> }}
+      payments={<Payments loan={loan} onOpen={setEntry} />}
+    />
+  );
+  const settings = <LoanSettingsRow onOpen={() => setSheet('settings')} />;
   return (
     <div className="flex flex-col gap-5">
-      <DetailHeader title={loan.name} />
+      <DetailHeader title={loan.name} sub={<GainPeek s={s} />} />
       {loan.closed ? <ClosedNote loan={loan} /> : null}
-      {standing}
       {wide ? (
+        // The loan and the plan on the left; the Bitcoin and the wide purchase list on the right.
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-5">
-          {/* The short cards on the left, the long purchase list on the right, so the columns end near each other. */}
           <div className="flex flex-col gap-5">
+            {theLoan}
             {keep}
-            {draw}
-            {details}
-            {check}
-            {payments}
+            {settings}
           </div>
-          <div className="flex flex-col gap-5">{purchaseList}</div>
+          <div className="flex flex-col gap-5">
+            {payingOff}
+            {history}
+          </div>
         </div>
       ) : (
         <>
+          {theLoan}
+          {payingOff}
           {keep}
-          {draw}
-          {details}
-          {purchaseList}
-          {payments}
-          {check}
+          {history}
+          {settings}
         </>
       )}
+      <Sheet open={sheet === 'draw'} onClose={close} title="Draw more?">
+        {sheet === 'draw' ? <DrawSlider loan={loan} s={s} household={householdWith} /> : null}
+      </Sheet>
       <PaymentSheet loan={loan} open={sheet === 'pay'} onClose={close} />
       <RateSheet loan={loan} rate={s.aprMillionths} open={sheet === 'rate'} onClose={close} />
       <LoanSettingsSheet loan={loan} open={sheet === 'settings'} onClose={close} onCloseLoan={() => setSheet('close')} />

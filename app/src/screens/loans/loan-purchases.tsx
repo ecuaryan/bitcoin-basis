@@ -6,9 +6,8 @@ import { buildItems, type EntryItem } from '../../lib/entry-list.ts';
 import { countOf, shortDate } from '../../lib/format.ts';
 import { Amount } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
-import { Card } from '../../ui/Card.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
-import { EmptyLine, SectionHeader, ShowMore } from '../../ui/SectionHeader.tsx';
+import { EmptyLine, ShowMore } from '../../ui/SectionHeader.tsx';
 import { Approx } from './loan-parts.tsx';
 import { Change } from '../../ui/WorthLine.tsx';
 import { fromParts } from '../../lib/worth-now.ts';
@@ -178,8 +177,8 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
   const shown = all ? newest : newest.slice(0, LOAN_PURCHASES_SHOWN);
   const hidden = purchases.length - shown.length;
   return (
-    <Card as="section" aria-label="Purchases" className="@container flex flex-col">
-      <SectionHeader title="Purchases, newest first" className="-mt-2" />
+    // A tab of the loan's History card: no card or title of its own (newest first, as the dates show).
+    <section aria-label="Purchases" className="@container flex flex-col">
       {purchases.length === 0 ? (
         <EmptyLine>Nothing linked yet. Add the purchases {loan.name} paid for.</EmptyLine>
       ) : (
@@ -230,6 +229,6 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
           {purchases.length === 0 ? 'Add purchases' : 'Add or remove purchases'}
         </Button>
       ) : null}
-    </Card>
+    </section>
   );
 }

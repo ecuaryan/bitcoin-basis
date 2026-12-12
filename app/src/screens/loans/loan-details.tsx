@@ -7,7 +7,8 @@ import { statementDayText } from '../../lib/loans-view.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { ChevronRightIcon } from '../../ui/icons.tsx';
-import { Approx } from './loan-parts.tsx';
+import { Button } from '../../ui/Button.tsx';
+import { Approx, CreditLine } from './loan-parts.tsx';
 
 /** One fact: a label, its value on the right, an optional line under the value; `onOpen` makes the row a button. */
 export type Fact = { k: string; v: ReactNode; sub?: ReactNode; onOpen?: () => void };
@@ -103,11 +104,14 @@ function monthlyFact(s: LoanSummary): Fact[] {
 }
 
 /**
- * The loan's own facts, each said once (the figures above are not repeated): the rate (opens its history and a new
- * rate), about a month's interest on today's balance, what was borrowed, the interest left out of the result when some went to other things, coins in a frozen
- * wallet, the statement day, and the loan's settings.
+ * The loan, all in one card: what is owed and available, the things you do to it (log a payment, try a draw, a new
+ * rate), then its own facts, each said once: the rate (opens its history and a new rate), about a month's interest on
+ * today's balance, what was borrowed, the interest left out of the result when some went to other things, the
+ * interest-only date, coins in a frozen wallet, the statement day, and `children` (the statement check) last.
  */
-export function TheLoan({ loan, s, onRate, onSettings }: { loan: Loan; s: LoanSummary; onRate(): void; onSettings(): void }) {
+export function TheLoan({ loan, s, onRate, onPay, onDraw, onSettings, children }: { loan: Loan; s: LoanSummary; onRate(): void; onPay(): void; onDraw: (() => void) | null; onSettings(): void; children?: ReactNode }) {
+  // The interest-only date and the statement day open the settings they are changed in.
+  const settings = loan.closed ? {} : { onOpen: onSettings };
   const { today } = useLedger();
   const day = statementDayText(loan.statementDay);
   const other = s.interestNotOnPurchasesCents;
@@ -145,19 +149,47 @@ export function TheLoan({ loan, s, onRate, onSettings }: { loan: Loan; s: LoanSu
             k: loan.interestOnlyUntil < today ? 'Interest-only ended' : 'Interest-only until',
             v: shortDate(loan.interestOnlyUntil),
             sub: loan.repayYears === null ? (loan.interestOnlyUntil < today ? 'All of it was due then' : 'Then all of it is due') : `Then paid over ${loan.repayYears} ${loan.repayYears === 1 ? 'year' : 'years'}`,
+            ...settings,
           },
         ]),
     ...(s.frozenSats > 0 ? [{ k: 'In a frozen wallet', v: <Amount sats={s.frozenSats} short showUnit interactive={false} />, sub: 'Not counted in what it is worth' }] : []),
-    { k: 'Statement closes', v: day === 'Not set' || day.startsWith('Last') ? day : `${day} of each month` },
-    { k: 'Loan settings', v: null, onOpen: onSettings },
+    { k: 'Statement closes', v: day === 'Not set' || day.startsWith('Last') ? day : `${day} of each month`, ...settings },
   ];
   return (
-    <Card as="section" aria-label="The loan" className="flex flex-col pb-2 lg:pb-2.5">
-      <h2 className="m-0 mb-1 text-[15px] font-semibold">The loan</h2>
-      <ul className="m-0 flex list-none flex-col p-0">
+    <Card as="section" aria-label="The loan" className="@container flex flex-col gap-4">
+      <h2 className="sr-only">The loan</h2>
+      <CreditLine owed={s.principalOwedCents} available={s.availableCreditCents} limit={s.creditLimitCents} />
+      {loan.closed ? null : (
+        <div className={cx('grid gap-2', onDraw === null ? 'grid-cols-2' : 'grid-cols-3')}>
+          <Button variant="primary" onClick={onPay} className="whitespace-nowrap px-1 text-[14px]">
+            Log payment
+          </Button>
+          {onDraw === null ? null : (
+            <Button variant="secondary" aria-haspopup="dialog" onClick={onDraw} className="whitespace-nowrap px-1 text-[14px]">
+              Draw more?
+            </Button>
+          )}
+          <Button variant="secondary" aria-haspopup="dialog" onClick={onRate} className="whitespace-nowrap px-1 text-[14px]">
+            New rate
+          </Button>
+        </div>
+      )}
+      <ul className="m-0 flex list-none flex-col border-t border-line p-0">
         {facts.map((f, i) => (
           <FactRow key={f.k} f={f} last={i === facts.length - 1} />
         ))}
+      </ul>
+      {children}
+    </Card>
+  );
+}
+
+/** The loan's settings (name, statement day, day count, the interest-only date, closing it), last on the page. */
+export function LoanSettingsRow({ onOpen }: { onOpen(): void }) {
+  return (
+    <Card className="py-0 lg:py-0">
+      <ul className="m-0 list-none p-0">
+        <FactRow f={{ k: 'Loan settings', v: null, onOpen }} last />
       </ul>
     </Card>
   );

@@ -3,11 +3,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../../data/price-provider.tsx';
 import { Amount, Money } from '../../ui/Amount.tsx';
-import { Card } from '../../ui/Card.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { ArrowRightIcon } from '../../ui/icons.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
-import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { MonthsText, overGuideline, PercentText } from './keep-it.tsx';
 import { Approx } from './loan-parts.tsx';
 import { cx } from '../../lib/cx.ts';
@@ -37,6 +35,12 @@ const dash = <span className="font-normal text-muted">—</span>;
  * bitcoin it would buy at today's price. Only for looking: nothing is saved.
  * Shown for an open loan with a credit limit and something left to draw.
  */
+/** Whether there is anything to try: an open loan with a credit limit, something left to draw, and draws still allowed. */
+export function canDrawMore(loan: Loan, s: LoanSummary): boolean {
+  const drawPeriodOver = loan.interestOnlyUntil !== null && loan.interestOnlyUntil < s.asOf;
+  return !loan.closed && !drawPeriodOver && s.availableCreditCents !== null && s.availableCreditCents > 0;
+}
+
 export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan; s: LoanSummary; household?: ((drawCents: number) => Household | null) | undefined }) {
   // The amount as typed (plain number text); the slider writes it too, so the two always agree.
   const [text, setText] = useState('');
@@ -51,8 +55,7 @@ export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan;
   const household = useMemo(() => householdAfter?.(0) ?? null, [householdAfter]);
   const after = useMemo(() => (draw > 0 ? (householdAfter?.(draw) ?? null) : null), [householdAfter, draw]);
   // Once the draw period is over, most lines allow no more draws.
-  const drawPeriodOver = loan.interestOnlyUntil !== null && loan.interestOnlyUntil < s.asOf;
-  if (loan.closed || drawPeriodOver || available === null || available <= 0) return null;
+  if (!canDrawMore(loan, s) || available === null) return null;
   const max = Math.ceil(available / STEP_CENTS);
   // A typed amount between steps puts the thumb on the nearest one; all of it is always the last.
   const steps = draw >= available ? max : Math.min(max, Math.round(draw / STEP_CENTS));
@@ -70,8 +73,9 @@ export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan;
   const coverAfter = drawing ? (after?.cushionTenths ?? null) : null;
   const target = (household?.cushionTargetMonths ?? 0) * 10;
   return (
-    <Card as="section" aria-label="If you draw more" className="flex flex-col gap-3">
-      <SectionHeader title="If you draw more" right={<span className="text-xs text-muted">Nothing is saved</span>} className="-mt-2" />
+    // Opened from the loan's "Draw more?" button, in a sheet titled so: no card or title of its own.
+    <section aria-label="If you draw more" className="flex flex-col gap-3">
+      <p className="m-0 text-[13px] text-muted">Try an amount. Nothing is saved.</p>
       <dl className="m-0 flex flex-col text-[14px] leading-5 tabular-nums">
         <Row label="Owed" now={<Money cents={s.principalOwedCents} />} after={drawing ? <Money cents={owedAfter} /> : null} />
         <Row
@@ -182,7 +186,7 @@ export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan;
       <Link to={whatIfBuyHref(loan.id, draw)} className="self-start text-[13px] font-semibold text-link">
         More in What if
       </Link>
-    </Card>
+    </section>
   );
 }
 

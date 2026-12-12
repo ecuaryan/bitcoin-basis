@@ -54,13 +54,17 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expectNoViolations(page);
   await card.getByRole('link', { name: /Home equity line/ }).click();
   await expect(page.getByRole('heading', { name: 'Home equity line', level: 1 })).toBeVisible();
-  // The top of the page is the card's top half, figure for figure.
-  const standing = page.getByRole('region', { name: 'Where it stands' });
-  await expect(standing).toContainText(`${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`);
+  // The gain under the title, a tap from its card; the card is the Holdings card's top half, figure for figure.
+  const gain = `${(expected.overallResultCents ?? 0) < 0 ? 'down' : 'up'} ${formatMoney(Math.abs(expected.overallResultCents ?? 0))}`;
+  await expect(page.getByTestId('gain-peek')).toContainText(gain);
+  const standing = page.getByRole('region', { name: 'Is it paying off?' });
+  await expect(standing).toContainText(gain);
   await expect(standing).not.toContainText('− cost ');
-  await expect(standing).toContainText(formatMoney(expected.principalOwedCents));
-  // The loan's own facts, each said once: the figures above are not repeated.
+  // The loan card first: owed and available, what to do, then the loan's own facts, each said once.
   const theLoan = page.getByRole('region', { name: 'The loan' });
+  await expect(theLoan).toContainText(`Owed${formatMoney(expected.principalOwedCents)}`);
+  await expect(standing).not.toContainText('Owed');
+  for (const name of ['Log payment', 'Draw more?', 'New rate']) await expect(theLoan.getByRole('button', { name })).toBeVisible();
   await expect(theLoan).toContainText(`Rate${formatAprPercent(expected.aprMillionths)} APRVariable · since`);
   await expect(theLoan).toContainText(`Borrowed in all${formatMoney(expected.drawnCents)}${formatMoney(expected.principalRepaidCents)} paid back`);
   await expect(theLoan).not.toContainText('Owed now');
@@ -80,7 +84,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   for (const p of purchases) expect(p.gainIncludingInterestCents).toBe((p.upDownCents ?? 0) - p.interestShareCents - p.unpaidInterestShareCents);
   const totalRow = list.getByRole('group', { name: 'Total' });
   for (const cents of [expected.heldCostCents, expected.valueCents ?? 0]) await expect(totalRow).toContainText(formatMoney(cents));
-  await expect(page.getByRole('region', { name: 'Statement check' })).toContainText(`Matches your Oct 31, 2026 statement`);
+  await expect(theLoan.getByRole('region', { name: 'Statement check' })).toContainText(`Matches your Oct 31, 2026 statement`);
   await expectNoViolations(page);
 });
 
@@ -96,12 +100,15 @@ test('Hide amounts masks every loan figure in one fixed shape', async ({ page })
   expect(await card.innerText()).not.toMatch(/\d%(?! APR)/);
   await expect(card.getByTestId('gauge-dot')).toHaveCount(0);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  const standing = page.getByRole('region', { name: 'Where it stands' });
+  const standing = page.getByRole('region', { name: 'Is it paying off?' });
   await expect(standing).toContainText('$•••••');
   await expect(standing).toContainText(/Price is ••% (above|below) break-even/);
-  for (const name of ['Where it stands', 'The loan', 'Purchases', 'Payments', 'Statement check']) {
+  await expect(page.getByTestId('gain-peek')).toContainText('$•••••');
+  for (const name of ['Is it paying off?', 'The loan', 'Can you keep it?', 'Purchases', 'Statement check']) {
     expect((await page.getByRole('region', { name }).innerText()).replace(/Price now \$[\d,]+/, ''), name).not.toMatch(/\$\d|\d\.\d{4}/);
   }
+  await page.getByRole('radio', { name: /^Payments/ }).click();
+  expect(await page.getByRole('region', { name: 'Payments' }).innerText()).not.toMatch(/\$\d/);
   await expectNoViolations(page);
 });
 
@@ -130,7 +137,7 @@ test('Set up a loan, link purchases, log a payment, check the statement, change 
   await expect(page.getByRole('region', { name: 'Purchases' })).toContainText('2 purchases');
 
   // A payment: interest part and the rest, which lowers what is owed.
-  await page.getByRole('button', { name: 'Log a payment' }).click();
+  await page.getByRole('button', { name: 'Log payment', exact: true }).click();
   const pay = page.getByRole('dialog', { name: 'Log a payment' });
   await expect(pay.getByLabel('Interest part')).toBeVisible();
   await expectNoViolations(page);
@@ -139,7 +146,8 @@ test('Set up a loan, link purchases, log a payment, check the statement, change 
   await expect(pay.getByLabel('After this payment')).toContainText('$80.00');
   await pay.getByRole('button', { name: 'Save payment' }).click();
   await expect(page.getByText('Payment saved.')).toBeVisible();
-  // The header holds "+ Log a payment"; the one payment is the list.
+  // History: purchases first, the payments a tab away.
+  await page.getByRole('radio', { name: 'Payments · 1' }).click();
   await expect(page.getByRole('region', { name: 'Payments' }).getByRole('listitem')).toHaveCount(1);
 
   // The statement: a difference, then a match.
@@ -166,6 +174,10 @@ test('Set up a loan, link purchases, log a payment, check the statement, change 
   await expectNoViolations(page);
   await rate.getByRole('button', { name: 'Save new rate' }).click();
   await expect(theLoan).toContainText('8.25% APR');
+  // "New rate" opens the same sheet.
+  await theLoan.getByRole('button', { name: 'New rate' }).click();
+  await expect(page.getByRole('dialog', { name: 'Rate' })).toContainText('8.25% APR now');
+  await page.getByRole('dialog', { name: 'Rate' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(theLoan).toContainText('Variable · since');
 
   // Loan records stay out of the everyday list; Kind = Loan shows them.
@@ -245,7 +257,7 @@ test('Bought: a loan added from the form is not saved if the purchase is not', a
 test('Loan payment sheet: typing and errors never move the Save button', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  await page.getByRole('button', { name: 'Log a payment' }).click();
+  await page.getByRole('button', { name: 'Log payment', exact: true }).click();
   const pay = page.getByRole('dialog', { name: 'Log a payment' });
   const save = pay.getByRole('button', { name: 'Save payment' });
   await expect(save).toBeVisible();
@@ -286,7 +298,7 @@ test('Loan settings, removing a payment, closing and reopening', async ({ page }
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
   const theLoan = page.getByRole('region', { name: 'The loan' });
-  await theLoan.getByRole('button', { name: 'Loan settings' }).click();
+  await page.getByRole('button', { name: 'Loan settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Loan settings' });
   await settings.getByLabel('Name').fill('HELOC');
   await settings.getByText('Advanced').click();
@@ -294,12 +306,17 @@ test('Loan settings, removing a payment, closing and reopening', async ({ page }
   await expectNoViolations(page);
   await settings.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('heading', { name: 'HELOC', level: 1 })).toBeVisible();
-  await theLoan.getByRole('button', { name: 'Loan settings' }).click();
+  await page.getByRole('button', { name: 'Loan settings' }).click();
   await expect(settings.getByRole('radio', { name: '360 days' })).toBeChecked();
   await settings.getByRole('button', { name: 'Cancel' }).click();
   await expect(settings).toHaveCount(0);
+  // The interest-only date opens the settings it is changed in.
+  await theLoan.getByRole('button', { name: /^Interest-only until/ }).click();
+  await expect(settings.getByLabel('Interest-only until')).toBeVisible();
+  await settings.getByRole('button', { name: 'Cancel' }).click();
 
   // A payment opens like any entry, and can be removed with a reason.
+  await page.getByRole('radio', { name: 'Payments · 15' }).click();
   const payments = page.getByRole('region', { name: 'Payments' });
   await payments.getByRole('button', { name: /Nov 15/ }).click();
   const entry = page.getByRole('dialog', { name: 'Loan payment' });
@@ -312,10 +329,12 @@ test('Loan settings, removing a payment, closing and reopening', async ({ page }
   await expect(payments).toContainText('14 payments');
 
   // Close this loan lives in Loan settings.
-  await theLoan.getByRole('button', { name: 'Loan settings' }).click();
+  await page.getByRole('button', { name: 'Loan settings' }).click();
   await settings.getByRole('button', { name: 'Close this loan' }).click();
   await page.getByRole('dialog', { name: 'Close HELOC?' }).getByRole('button', { name: 'Close loan' }).click();
   await expect(page.getByText('This loan is closed.')).toBeVisible();
+  // A closed loan has nothing to do: no payment, draw or rate buttons.
+  await expect(theLoan.getByRole('button', { name: 'Log payment' })).toHaveCount(0);
   await go(page, '/');
   await expect(page.getByRole('region', { name: 'Loans' })).toHaveCount(0);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
@@ -326,7 +345,7 @@ test('Loan settings, removing a payment, closing and reopening', async ({ page }
 test('Loan page: Bitcoin held and what it is worth, then "of … bought" once some has left', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  const standing = page.getByRole('region', { name: 'Where it stands' });
+  const standing = page.getByRole('region', { name: 'Is it paying off?' });
   // The demo's loan purchases are all still held: no "of … bought".
   await expect(standing).toContainText(`Bitcoin held${groupedBtc(expected.heldSats)} BTCWorth ${formatMoney(expected.valueCents ?? 0)}`);
   await expect(standing).not.toContainText(' bought');
@@ -398,7 +417,7 @@ test('Loan purchases: a long wallet name, a purchase partly given away and Show 
 test('loan page: the "?" by the result lists what is in it, and the list adds up', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  const where = page.getByRole('region', { name: 'Where it stands' });
+  const where = page.getByRole('region', { name: 'Is it paying off?' });
   await expect(where.getByRole('list', { name: 'What is in the result' }).or(where.locator('dl[aria-label="What is in the result"]'))).toHaveCount(0);
   await where.getByRole('button', { name: 'What is in this number?' }).click();
   const list = where.locator('dl[aria-label="What is in the result"]');
@@ -428,9 +447,10 @@ test('interest billed on a statement and not paid yet shows as "of it billed", t
 
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  const standing = page.getByRole('region', { name: 'Where it stands' });
+  const standing = page.getByRole('region', { name: 'Is it paying off?' });
   // The demo pays every statement: nothing billed is waiting.
   await expect(standing).not.toContainText('of it billed');
+  await page.getByRole('radio', { name: /^Payments/ }).click();
   await page.getByRole('region', { name: 'Payments' }).getByRole('button', { name: /Nov 15/ }).click();
   await page.getByRole('dialog', { name: 'Loan payment' }).getByRole('button', { name: 'Remove this payment' }).click();
   const remove = page.getByRole('dialog', { name: 'Remove this payment?' });
@@ -459,7 +479,9 @@ test('the loan says about what a month of interest costs on today\'s balance, an
 test('If you draw more: the slider shows what is owed, the monthly interest, what is left and what it would buy as it moves, and the card keeps its height; More in What if opens Buy with that draw', async ({ page }) => {
   await openDemo(page);
   await go(page, `/loans/${DEMO_LOAN_ID}`);
-  const card = page.getByRole('region', { name: 'If you draw more' });
+  // A sheet from the loan card's "Draw more?", so the page shows each figure once.
+  await page.getByRole('region', { name: 'The loan' }).getByRole('button', { name: 'Draw more?' }).click();
+  const card = page.getByRole('dialog', { name: 'Draw more?' }).getByRole('region', { name: 'If you draw more' });
   const slider = card.getByRole('slider', { name: 'Amount to draw' });
   const box = card.getByLabel('Amount to draw, in dollars');
   await expect(box).toHaveValue('');
