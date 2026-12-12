@@ -104,7 +104,8 @@ Household income before tax is dated, so a raise, a cut, a new job or no work co
 
 - **In effect on a day** (`yearlyIncomeOn`): the latest change on or before it, else `wagesCents`. A month (`monthlyIncomeOn`) = that ÷ 12, half-up. "Can you keep it?" uses today's.
 - **Of a tax year** (`incomeForYear`): Σ each yearly amount × the days of the year it applied ÷ the days in the year (365 or 366), exact, rounded once half-up. Tax estimates (`taxContext`, the Tax screen and the CPA summary) use it for "wages". Example: $136,800 to Nov 30, 2026, then $123,120: (13,680,000 × 334 + 12,312,000 × 31) ÷ 365 → $135,638.14.
-- Settings shows the income before any change, each change as a row that opens it ("From Dec 1, 2026 · $123,120 a year": change the amount or the day, or remove it), "+ Income changed", and, when a change falls in this year, "For 2026 taxes: $…, each amount for the days it applied."
+- **Actual income of a year** (`incomeByYear`, `{ "2026": cents }`): the total from the year's W-2s (box 1) and 1099s (contract work: profit after expenses), entered once the forms come. It replaces the estimate everywhere that year's income is used; a patch sets years by name and `null` goes back to the estimate (`estimatedIncomeForYear`).
+- Settings shows the income before any change, each change as a row that opens it ("From Dec 1, 2026 · $123,120 a year": change the amount or the day, or remove it), "+ Income changed", then a row per tax year: last year always ("2025 for taxes · $… · Estimate: add your W-2 total ›"), this year when a change falls in it, and any year with its actual saved ("From your W-2s and 1099s"). A row opens the year: the estimate, the actual to enter, and "Use the estimate instead".
 
 ## Outputs
 

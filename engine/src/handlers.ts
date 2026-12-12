@@ -309,10 +309,12 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch, ent
         ? { otherDebtCents: p.otherDebtCents, livingCents: Math.max(0, p.billsCents - p.otherDebtCents), savingsCents: p.savingsCents, asOf: entryDate }
         : { otherDebtCents: p.otherDebtCents, livingCents: p.livingCents, savingsCents: p.savingsCents, asOf: entryDate };
   // Income changes: one per date, in date order; a removal first, so one entry can move a change to another date.
-  const { incomeChange, removeIncomeChange, ...plain } = kept;
+  const { incomeChange, removeIncomeChange, incomeByYear: years, ...plain } = kept;
+  // A year's actual income: set or cleared (null) year by year.
+  const incomeByYear = Object.fromEntries(Object.entries({ ...settings.incomeByYear, ...years }).filter((e): e is [string, number] => e[1] !== null));
   const changes = settings.incomeChanges.filter((c) => c.from !== removeIncomeChange && c.from !== incomeChange?.from);
   const incomeChanges = incomeChange === undefined ? changes : [...changes, incomeChange].sort((a, b) => (a.from < b.from ? -1 : 1));
-  const next = { ...settings, ...plain, situation, incomeChanges, carryforwardByYear: { ...settings.carryforwardByYear, ...patch.carryforwardByYear } };
+  const next = { ...settings, ...plain, situation, incomeChanges, incomeByYear, carryforwardByYear: { ...settings.carryforwardByYear, ...patch.carryforwardByYear } };
   if (patch.carryforwardStCents === undefined && patch.carryforwardLtCents === undefined && patch.carryforwardYear === undefined) return next;
   const year = next.carryforwardYear ?? entryYear;
   return { ...next, carryforwardYear: year, carryforwardByYear: { ...next.carryforwardByYear, [String(year)]: { st: next.carryforwardStCents, lt: next.carryforwardLtCents } } };

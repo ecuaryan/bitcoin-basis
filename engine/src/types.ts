@@ -356,6 +356,8 @@ export interface Settings {
   readonly wagesCents: Cents;
   /** Changes to that income, one per date, in date order. */
   readonly incomeChanges: readonly IncomeChange[];
+  /** A tax year's actual income (W-2s and 1099s, `"2026": cents`), in place of the estimate from the amounts above. */
+  readonly incomeByYear: Readonly<Record<string, Cents>>;
   readonly state: StateTaxSetting;
   /** The latest losses from past years saved (positive cents) and the year they are for; also kept in `carryforwardByYear`. */
   readonly carryforwardStCents: Cents;
@@ -386,12 +388,14 @@ export interface RetiredSettings {
 }
 export const RETIRED_SETTINGS: readonly (keyof RetiredSettings)[] = ['givingEnabled', 'givingName', 'givingPercentBp', 'givingMode', 'earlierMoneyInCents'];
 /** A settings entry's patch: the fields it changes (`situation` without its date: replay dates it by the entry). */
-export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges'>> & {
+export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges' | 'incomeByYear'>> & {
   readonly situation?: SituationInput | OldSituationInput;
   /** Adds a change, or replaces the one on its date. */
   readonly incomeChange?: IncomeChange;
   /** Removes the change on this date (applied before `incomeChange`, so one entry can move a change). */
   readonly removeIncomeChange?: LocalDate;
+  /** Sets the years it names (null: back to the estimate); other years keep theirs. */
+  readonly incomeByYear?: Readonly<Record<string, Cents | null>>;
 } & RetiredSettings;
 export interface CarryforwardAmounts {
   readonly st: Cents;

@@ -89,6 +89,8 @@ const isStateTax = taggedUnion('kind', {
 const isCarryforwardByYear: Check = (v) =>
   isRecord(v) && Object.entries(v).every(([year, amounts]) => /^\d{4}$/.test(year) && isYear(Number(year)) && matches({ st: req(isCents), lt: req(isCents) })(amounts));
 
+const isIncomeByYear: Check = (v) => isRecord(v) && Object.entries(v).every(([year, cents]) => /^\d{4}$/.test(year) && isYear(Number(year)) && (cents === null || isCents(cents)));
+
 const isSettingsPatch = matches({
   filingStatus: opt(oneOf(FILING_STATUSES)),
   wagesCents: opt(isCents),
@@ -113,6 +115,7 @@ const isSettingsPatch = matches({
   incomeSteadiness: opt(oneOf(INCOME_STEADINESS)),
   incomeChange: opt(matches({ from: req(isDate), yearlyCents: req(isCents) })),
   removeIncomeChange: opt(isDate),
+  incomeByYear: opt(isIncomeByYear),
 });
 
 const wallet = req(isText);

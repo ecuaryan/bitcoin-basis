@@ -39,6 +39,7 @@ const SETTING_LABELS: Record<string, string> = {
   incomeSteadiness: 'how steady income is',
   incomeChange: 'income',
   removeIncomeChange: 'income change removed',
+  incomeByYear: 'a year’s actual income',
 };
 /** One changed setting in words, e.g. `Time zone America/Boise`. */
 export function describeSettingChange(key: string, value: unknown): string {

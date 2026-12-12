@@ -1,4 +1,4 @@
-import { incomeForYear, isValidLocalDate, parseDollars, type IncomeChange } from '@bitcoin-basis/engine';
+import { estimatedIncomeForYear, incomeForYear, isValidLocalDate, parseDollars, type IncomeChange } from '@bitcoin-basis/engine';
 import { useState } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { shortDate } from '../../lib/format.ts';
@@ -17,14 +17,17 @@ import { FormFooter } from '../log/parts.tsx';
 import { FactRow } from '../loans/loan-details.tsx';
 
 /**
- * Under the income field: each change as a row that opens it, "+ Income changed", and this year's income for taxes
- * when a change falls in it (each amount by the days it applied).
+ * Under the income field: each change as a row that opens it, "+ Income changed", then each tax year that needs it
+ * as a row: last year (to add the actual from W-2s and 1099s), this year when a change falls in it, and any year
+ * with its actual saved.
  */
 export function IncomeChanges({ year }: { year: number }) {
   const { state } = useLedger();
   const s = state.settings;
   const [open, setOpen] = useState<IncomeChange | 'new' | null>(null);
-  const inYear = s.incomeChanges.some((c) => c.from.startsWith(String(year)) && c.from !== `${String(year)}-01-01`);
+  const [openYear, setOpenYear] = useState<number | null>(null);
+  const changesIn = (y: number) => s.incomeChanges.some((c) => c.from.startsWith(String(y)) && c.from !== `${String(y)}-01-01`);
+  const years = [...new Set([year - 1, ...(changesIn(year) ? [year] : []), ...Object.keys(s.incomeByYear).map(Number)])].sort((a, b) => a - b);
   return (
     <div className="-mt-1 flex flex-col">
       {s.incomeChanges.length > 0 ? (
@@ -38,15 +41,25 @@ export function IncomeChanges({ year }: { year: number }) {
           ))}
         </ul>
       ) : null}
-      {inYear ? (
-        <p className="m-0 py-2 text-[13px] text-muted">
-          For {year} taxes: <Money cents={incomeForYear(s, year)} />, each amount for the days it applied.
-        </p>
-      ) : null}
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen('new')} className="press-soft flex min-h-11 w-fit items-center gap-1 bg-transparent px-1 text-[13px] quiet-action">
         <PlusIcon size={14} />
         Income changed
       </button>
+      <ul className="m-0 flex list-none flex-col border-t border-line p-0" aria-label="Income for taxes, by year">
+        {years.map((y, i) => {
+          const actual = s.incomeByYear[String(y)] !== undefined;
+          return (
+            <FactRow
+              key={y}
+              f={{ k: `${y} for taxes`, v: <Money cents={incomeForYear(s, y)} />, sub: actual ? 'From your W-2s and 1099s' : changesIn(y) ? 'Estimate, each pay for its days' : 'Estimate: add your W-2 total', onOpen: () => setOpenYear(y) }}
+              last={i === years.length - 1}
+            />
+          );
+        })}
+      </ul>
+      <Sheet open={openYear !== null} onClose={() => setOpenYear(null)} title={`${openYear ?? ''} income`}>
+        {openYear !== null ? <YearForm year={openYear} onClose={() => setOpenYear(null)} /> : null}
+      </Sheet>
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={open === 'new' ? 'Income changed' : 'Income change'}>
         {open !== null ? <ChangeForm change={open === 'new' ? null : open} onClose={() => setOpen(null)} /> : null}
       </Sheet>
@@ -94,6 +107,64 @@ function ChangeForm({ change, onClose }: { change: IncomeChange | null; onClose(
       {change !== null ? (
         <Button variant="danger" onClick={() => void remove.run()} disabled={remove.busy} className="self-start">
           Remove this change
+        </Button>
+      ) : null}
+      <FormFooter>
+        <Button variant="secondary" onClick={onClose} size="big">
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={save.busy} size="big" className="flex-1">
+          {save.busy ? 'Saving…' : 'Save'}
+        </Button>
+      </FormFooter>
+    </form>
+  );
+}
+
+/** A tax year's actual income, from the W-2s and 1099s; or back to the estimate. */
+function YearForm({ year, onClose }: { year: number; onClose(): void }) {
+  const { state } = useLedger();
+  const { masked } = usePrefs();
+  const write = useWriter();
+  const toast = useToast();
+  const saved = state.settings.incomeByYear[String(year)];
+  const [amount, setAmount] = useState(saved === undefined ? '' : centsText(saved));
+  const [tried, setTried] = useState(false);
+  const cents = parseDollars(cleanNumber(amount));
+  const error = amount.trim() === '' ? 'Enter the total (0 if none).' : cents === null ? 'Enter a dollar amount.' : null;
+  const save = useSubmit(async () => {
+    if ((await write({ kind: 'settings', patch: { incomeByYear: { [String(year)]: cents as number } } })) === null) return;
+    toast.show('Saved.', { success: true });
+    onClose();
+  });
+  const clear = useSubmit(async () => {
+    if ((await write({ kind: 'settings', patch: { incomeByYear: { [String(year)]: null } } })) === null) return;
+    toast.show('Back to the estimate.', { success: true });
+    onClose();
+  });
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setTried(true);
+        if (error === null) void save.run();
+      }}
+    >
+      <p className="m-0 text-sm text-soft">
+        Estimate from your pay: <Money cents={estimatedIncomeForYear(state.settings, year)} />
+      </p>
+      <MoneyInput
+        label={`${year} income, from your W-2s and 1099s`}
+        value={amount}
+        onChange={setAmount}
+        masked={masked}
+        hint="Box 1 of each W-2, plus 1099 income (contract work: profit after business expenses). Leave out Bitcoin income you log here: it is added for you."
+        error={tried ? error : null}
+      />
+      {saved !== undefined ? (
+        <Button variant="secondary" onClick={() => void clear.run()} disabled={clear.busy} className="self-start">
+          Use the estimate instead
         </Button>
       ) : null}
       <FormFooter>

@@ -7,7 +7,7 @@ import { dayNumber } from './dates.ts';
 import { divRoundHalfUp, type Cents } from './money.ts';
 import type { LocalDate, Settings } from './types.ts';
 
-type Income = Pick<Settings, 'wagesCents' | 'incomeChanges'>;
+type Income = Pick<Settings, 'wagesCents' | 'incomeChanges' | 'incomeByYear'>;
 
 /** The yearly income in effect on `date`: the latest change on or before it, else the income before any change. */
 export function yearlyIncomeOn(s: Income, date: LocalDate): Cents {
@@ -21,11 +21,16 @@ export function monthlyIncomeOn(s: Income, date: LocalDate): Cents {
   return Number(divRoundHalfUp(BigInt(yearlyIncomeOn(s, date)), 12n));
 }
 
-/**
- * The income of tax year `year`: each yearly amount × the days of the year it was in effect ÷ the days in the year,
- * added up exactly and rounded once, half-up. With no change in the year, the amount in effect all year.
- */
+/** The income of tax year `year`: its actual income when entered, else the estimate (`estimatedIncomeForYear`). */
 export function incomeForYear(s: Income, year: number): Cents {
+  return s.incomeByYear[String(year)] ?? estimatedIncomeForYear(s, year);
+}
+
+/**
+ * The estimated income of tax year `year`: each yearly amount × the days of the year it was in effect ÷ the days in
+ * the year, added up exactly and rounded once, half-up. With no change in the year, the amount in effect all year.
+ */
+export function estimatedIncomeForYear(s: Income, year: number): Cents {
   const start = dayNumber(`${String(year)}-01-01`);
   const end = dayNumber(`${String(year + 1)}-01-01`);
   let total = 0n;

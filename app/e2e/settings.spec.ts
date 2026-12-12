@@ -160,7 +160,7 @@ test('Income changed: a pay cut from a date, the year’s income for taxes by da
   await expect(taxes.getByLabel('Wages and other income (a year), before Nov 1, 2026')).toHaveValue('130,000');
   await expect(taxes).toContainText('From Nov 1, 2026$117,000 a year');
   // 304 days at $130,000 + 61 at $117,000, ÷ 365 = $127,827.397… → $127,827.40.
-  await expect(taxes).toContainText('For 2026 taxes: $127,827.40, each amount for the days it applied.');
+  await expect(taxes.getByRole('button', { name: /2026 for taxes\s*\$127,827\.40\s*Estimate, each pay for its days/ })).toBeVisible();
 
   // Today's pay, $117,000 ÷ 12 = $9,750: ($2,600 + $25.90) ÷ $9,750 = 26.9% → 27%.
   await go(page, '/loans/loan-home-equity');
@@ -179,5 +179,26 @@ test('Income changed: a pay cut from a date, the year’s income for taxes by da
   await edit.getByRole('button', { name: 'Remove this change' }).click();
   await expect(edit).toBeHidden();
   await expect(taxes.getByLabel('Wages and other income (a year)')).toHaveValue('130,000');
-  await expect(taxes).not.toContainText('For 2026 taxes');
+  await expect(taxes).not.toContainText('2026 for taxes');
+});
+
+test('a year’s actual income from W-2s and 1099s replaces its estimate, and can go back to it', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/settings');
+  const taxes = page.getByRole('region', { name: 'Filing and income' });
+  await taxes.getByRole('button', { name: /2025 for taxes\s*\$130,000\.00\s*Estimate: add your W-2 total/ }).click();
+  const sheet = page.getByRole('dialog', { name: '2025 income' });
+  await expect(sheet).toContainText('Estimate from your pay: $130,000.00');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toContainText('Enter the total (0 if none).');
+  await sheet.getByLabel('2025 income, from your W-2s and 1099s').fill('131250.75');
+  await expectNoViolations(page);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(taxes.getByRole('button', { name: /2025 for taxes\s*\$131,250\.75\s*From your W-2s and 1099s/ })).toBeVisible();
+  await taxes.getByRole('button', { name: /2025 for taxes/ }).click();
+  await expect(sheet.getByLabel('2025 income, from your W-2s and 1099s')).toHaveValue('131,250.75');
+  await sheet.getByRole('button', { name: 'Use the estimate instead' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(taxes.getByRole('button', { name: /2025 for taxes\s*\$130,000\.00\s*Estimate: add your W-2 total/ })).toBeVisible();
 });

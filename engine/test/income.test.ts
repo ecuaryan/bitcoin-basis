@@ -1,6 +1,6 @@
 /** Income as dated changes (docs/tax-spec.md, "Income"). Expected figures worked out by hand; all data made up. */
 import { describe, expect, test } from 'vitest';
-import { incomeForYear, monthlyIncomeOn, yearlyIncomeOn } from '../src/income.ts';
+import { estimatedIncomeForYear, incomeForYear, monthlyIncomeOn, yearlyIncomeOn } from '../src/income.ts';
 import { taxContext } from '../src/planner/context.ts';
 import { replay } from '../src/replay.ts';
 import type { IncomeChange, SettingsEntry } from '../src/types.ts';
@@ -8,7 +8,7 @@ import { parseEntry } from '../src/validate.ts';
 import { cents, noon, TZ } from './helpers.ts';
 
 const set = (id: string, date: string, patch: SettingsEntry['patch']): SettingsEntry => ({ id, kind: 'settings', at: noon(date), tz: TZ, patch });
-const income = (wages: number, changes: IncomeChange[] = []) => ({ wagesCents: wages, incomeChanges: changes });
+const income = (wages: number, changes: IncomeChange[] = [], byYear: Record<string, number> = {}) => ({ wagesCents: wages, incomeChanges: changes, incomeByYear: byYear });
 const CUT: IncomeChange = { from: '2026-12-01', yearlyCents: cents('123120') };
 
 describe('income in effect on a day', () => {
@@ -39,6 +39,25 @@ describe('income of a tax year', () => {
     expect(incomeForYear(s, 2026)).toBe(cents('27200'));
     expect(incomeForYear(income(0), 2026)).toBe(0);
   });
+});
+
+test('a year’s actual income (W-2s and 1099s) replaces its estimate; set and cleared year by year', () => {
+  const s = income(cents('136800'), [CUT], { '2026': cents('137250.50') });
+  expect(incomeForYear(s, 2026)).toBe(cents('137250.50'));
+  expect(estimatedIncomeForYear(s, 2026)).toBe(cents('135638.14'));
+  expect(incomeForYear(s, 2027)).toBe(cents('123120'));
+  const state = replay([
+    set('S1', '2026-01-02', { wagesCents: cents('136800'), incomeChange: CUT }),
+    set('S2', '2027-02-01', { incomeByYear: { '2026': cents('137250.50'), '2025': cents('120000') } }),
+    set('S3', '2027-02-02', { incomeByYear: { '2025': null } }),
+  ]);
+  expect(state.errors).toEqual([]);
+  expect(state.settings.incomeByYear).toEqual({ '2026': cents('137250.50') });
+  expect(taxContext(state, state.settings, 2026, '2026-12-20').wagesCents).toBe(cents('137250.50'));
+  expect(taxContext(state, state.settings, 2025, '2025-12-20').wagesCents).toBe(cents('136800'));
+  expect(parseEntry(set('S', '2027-02-01', { incomeByYear: { '2026': null } })).ok).toBe(true);
+  expect(parseEntry(set('S', '2027-02-01', { incomeByYear: { '26': 1 } })).ok).toBe(false);
+  expect(parseEntry(set('S', '2027-02-01', { incomeByYear: { '2026': -1 } })).ok).toBe(false);
 });
 
 test('tax estimates use the year’s income: a sale in 2026 sees the cut for December only, one in 2027 all year', () => {
