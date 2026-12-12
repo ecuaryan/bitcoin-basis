@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { replay } from '../src/replay.ts';
-import { addMonths, amortizedPayment, household, interestOnlyEnd, paceOf, requiredPayment, wholeMonthsBetween } from '../src/staying-power.ts';
+import { addMonths, amortizedPayment, dueDateOf, household, interestOnlyEnd, paceOf, requiredPayment, wholeMonthsBetween } from '../src/staying-power.ts';
 import type { Entry, LoanEntry, SettingsEntry, SituationInput } from '../src/types.ts';
 import { parseEntry } from '../src/validate.ts';
 import { buy, cents, noon, sats, sell, TZ, wallet } from './helpers.ts';
@@ -74,8 +74,8 @@ describe('household rows', () => {
     expect(h.situation).toEqual({ ...SITUATION, asOf: '2026-12-01' });
     expect(h.debtPaymentsCents).toBe(cents('1822.92'));
     expect(h.debtToIncomeBp).toBe(2_701);
-    // 24,000 ÷ 5,200 = 4.615… months → 46 tenths.
-    expect(h.cushionTenths).toBe(46);
+    // Bills are saved without the loans tracked here: 24,000 ÷ (5,200 + 322.92) = 4.345… months → 43 tenths.
+    expect(h.cushionTenths).toBe(43);
     expect(h.cushionTargetMonths).toBe(6);
   });
 
@@ -85,8 +85,10 @@ describe('household rows', () => {
     // $60,000 → $387.50 a month: $64.58 more.
     expect(h.debtPaymentsCents).toBe(cents('1887.50'));
     expect(h.debtToIncomeBp).toBe(2_797);
-    // 24,000 ÷ 5,264.58 = 4.558… → 45 tenths.
-    expect(h.cushionTenths).toBe(45);
+    // 24,000 ÷ (5,200 + 387.50) = 4.295… → 42 tenths: the same as after really drawing it.
+    expect(h.cushionTenths).toBe(42);
+    const drawn = replay(ledger(undefined, [{ id: 'D9', kind: 'loan-draw', at: noon(TODAY), tz: TZ, loan: 'h', cents: cents('10000') }]));
+    expect(must(household(drawn, TODAY))).toMatchObject({ debtPaymentsCents: h.debtPaymentsCents, debtToIncomeBp: h.debtToIncomeBp, cushionTenths: h.cushionTenths });
     expect(must(household(state, TODAY, { loanId: 'nope', cents: cents('10000') })).debtPaymentsCents).toBe(cents('1822.92'));
   });
 
@@ -94,7 +96,10 @@ describe('household rows', () => {
     const none = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...SITUATION, incomeCents: 0, billsCents: 0 }, incomeSteadiness: 'shaky' })]));
     const h = must(household(none, TODAY));
     expect(h.debtToIncomeBp).toBeNull();
-    expect(h.cushionTenths).toBeNull();
+    // The loan's payment is still a bill: 24,000 ÷ 322.92 = 74.3 months.
+    expect(h.cushionTenths).toBe(743);
+    const nothing = replay([settings('S1', '2026-12-01', { situation: { ...SITUATION, billsCents: 0 } })]);
+    expect(must(household(nothing, TODAY)).cushionTenths).toBeNull();
     expect(h.cushionTargetMonths).toBe(9);
     expect(h.situation.asOf).toBe('2026-12-05');
     // Changing only the steadiness keeps the figures and their date.
@@ -158,23 +163,49 @@ describe('interestOnlyEnd', () => {
     expect(end.debtToIncomeThenBp).toBe(2_831);
   });
 
-  test('paid over time, paying down at a pace: less owed then and less interest', () => {
+  test('paid over time, paying down: the pace is only a note; the payment and break-even assume no paydown', () => {
     const more = [payment('Y1', 'h', '2026-09-01', '320', '600'), payment('Y2', 'h', '2026-10-01', '320', '600')];
     const state = replay(ledger({ interestOnlyUntil: '2035-07-01', repayYears: 15 }, more));
     const end = must(interestOnlyEnd(state, 'h', PRICE, TODAY));
     expect(end.paceCents).toBe(cents('200'));
     expect(end.owedThenCents).toBe(cents('48800') - 102 * cents('200'));
-    expect(end.paymentYears).toBe(15);
-    expect(end.paymentThenCents).toBe(amortizedPayment(end.owedThenCents, 77_500, 'actual/365', 180));
-    const flat = must(interestOnlyEnd(replay(ledger({ interestOnlyUntil: '2035-07-01', repayYears: 15 }, more.map((p) => ({ ...p, principalCents: 0, interestCents: 92_000 })))), 'h', PRICE, TODAY));
-    expect(must(end.breakEvenThenCents)).toBeLessThan(must(flat.breakEvenThenCents));
+    expect(end).toMatchObject({ refinance: false, paymentYears: 15, dueDate: '2050-07-01', overdue: false });
+    expect(end.paymentThenCents).toBe(amortizedPayment(cents('48800'), 77_500, 'actual/365', 180));
+    // A one-off $30,000 paydown would make a pace of $5,000 a month: it changes nothing but the note.
+    const lump = must(interestOnlyEnd(replay(ledger(undefined, [payment('Y1', 'h', '2026-11-01', '300', '30000')])), 'h', PRICE, TODAY));
+    expect(lump.owedThenCents).toBe(0);
+    expect(lump.paymentThenCents).toBe(amortizedPayment(cents('20000'), 77_500, 'actual/365', 240));
   });
 
-  test('a pace that pays it all off stops the interest', () => {
-    const state = replay(ledger(undefined, [payment('Y1', 'h', '2026-12-01', '300', '49000')]));
+  test('the pace is the net fall in the balance: drawing while paying is not paying down', () => {
+    const state = replay(
+      ledger(undefined, [
+        { id: 'D1', kind: 'loan-draw', at: noon('2026-08-01'), tz: TZ, loan: 'h', cents: cents('3000') },
+        payment('Y1', 'h', '2026-09-01', '300', '500'),
+        payment('Y2', 'h', '2026-10-01', '300', '500'),
+      ]),
+    );
+    expect(paceOf(must(state.loans[0]), TODAY)).toBe(0);
+    const paid = replay(ledger(undefined, [payment('Y1', 'h', '2026-09-01', '300', '3000'), { id: 'D1', kind: 'loan-draw', at: noon('2026-10-01'), tz: TZ, loan: 'h', cents: cents('600') }]));
+    expect(paceOf(must(paid.loans[0]), TODAY)).toBe(cents('400'));
+  });
+
+  test('the yearly rise only with a year or more to go; the rise needed always (Decimal: 96.4% for the example)', () => {
+    expect(must(interestOnlyEnd(replay(ledger()), 'h', PRICE, TODAY)).riseNeededTenths).toBe(964);
+    for (const until of ['2026-12-11', '2026-12-12', '2027-01-10', '2027-12-10']) {
+      const end = must(interestOnlyEnd(replay(ledger({ interestOnlyUntil: until })), 'h', PRICE, TODAY));
+      expect(end.growthPerYearTenths).toBeNull();
+      expect(Number.isFinite(end.riseNeededTenths)).toBe(true);
+    }
+    expect(must(interestOnlyEnd(replay(ledger({ interestOnlyUntil: '2027-12-11' })), 'h', PRICE, TODAY)).growthPerYearTenths).not.toBeNull();
+  });
+
+  test('past the end of the repayment years: past due, interest only, a refinance', () => {
+    const state = replay(ledger({ interestOnlyUntil: '2025-06-30', repayYears: 1 }).map((e) => (e.kind === 'loan' ? { ...e, opened: '2025-01-02' } : e)));
+    expect(requiredPayment(must(state.loans[0]), TODAY)).toBe(cents('322.92'));
     const end = must(interestOnlyEnd(state, 'h', PRICE, TODAY));
-    expect(end.owedThenCents).toBe(0);
-    expect(end.paymentThenCents).toBe(0);
+    expect(end).toMatchObject({ dueDate: '2026-06-30', overdue: true, refinance: true, paymentYears: 20 });
+    expect(end.paymentThenCents).toBe(cents('410.47'));
   });
 
   test('interest on money drawn for other things is left out (repaid first)', () => {
@@ -212,6 +243,12 @@ describe('interestOnlyEnd', () => {
     const bare = replay(ledger().filter((e) => e.kind !== 'settings'));
     expect(must(interestOnlyEnd(bare, 'h', PRICE, TODAY)).debtToIncomeThenBp).toBeNull();
   });
+});
+
+test('dueDateOf: none, the balloon date, or the end of the repayment years', () => {
+  expect(dueDateOf(must(replay(ledger({})).loans[0]))).toBeNull();
+  expect(dueDateOf(must(replay(ledger()).loans[0]))).toBe('2035-07-01');
+  expect(dueDateOf(must(replay(ledger({ interestOnlyUntil: '2036-02-29', repayYears: 20 })).loans[0]))).toBe('2056-02-29');
 });
 
 describe('validation', () => {

@@ -64,10 +64,17 @@ function principalOn(loan: Loan, date: LocalDate): Cents {
   return Math.max(0, net);
 }
 
+/** The day the whole balance is due: the end of interest-only for a balloon, else the end of the repayment years. */
+export function dueDateOf(loan: Loan): LocalDate | null {
+  if (loan.interestOnlyUntil === null) return null;
+  return loan.repayYears === null ? loan.interestOnlyUntil : addMonths(loan.interestOnlyUntil, loan.repayYears * 12);
+}
+
 /**
  * ESTIMATE: the monthly payment the loan requires on `today` with `extraCents` more owed: a month's interest during the
- * interest-only period (or when no end is given, or a balloon is past due); in a repayment period, the equal payment
- * that pays what is owed off over the months left. A closed loan requires nothing. Voluntary principal is not counted.
+ * interest-only period (or when no end is given, or once the balance is past due); in a repayment period, the equal
+ * payment that pays what is owed off over the months left. A closed loan requires nothing. Voluntary principal is not
+ * counted.
  */
 export function requiredPayment(loan: Loan, today: LocalDate, extraCents = 0): Cents {
   if (loan.closed) return 0;
@@ -75,14 +82,17 @@ export function requiredPayment(loan: Loan, today: LocalDate, extraCents = 0): C
   const apr = aprOn(loan, today);
   if (loan.interestOnlyUntil === null || today <= loan.interestOnlyUntil || loan.repayYears === null) return monthlyInterest(owed, apr, loan.dayCount);
   const left = loan.repayYears * 12 - wholeMonthsBetween(loan.interestOnlyUntil, today);
-  return amortizedPayment(owed, apr, loan.dayCount, left);
+  // Past the end of the repayment years, what is left is past due: no monthly payment pays it, so only interest is counted.
+  return left <= 0 ? monthlyInterest(owed, apr, loan.dayCount) : amortizedPayment(owed, apr, loan.dayCount, left);
 }
 
-/** Principal paid over the last `PACE_MONTHS` months through `today`, a month on average, rounded down. */
+/**
+ * How fast the balance came down over the last `PACE_MONTHS` months through `today`: principal owed then − owed now
+ * (draws in between count against it), a month on average, rounded down, never below 0.
+ */
 export function paceOf(loan: Loan, today: LocalDate): Cents {
   const since = addMonths(today, -PACE_MONTHS);
-  const paid = sum(loan.payments.filter((p) => p.date > since && p.date <= today).map((p) => p.principalCents));
-  return Math.floor(paid / PACE_MONTHS);
+  return Math.max(0, Math.floor((principalOn(loan, since) - principalOn(loan, today)) / PACE_MONTHS));
 }
 
 /** Debt payments as a share of income in 1/10000ths, rounded up so it never understates; null with no income. */
@@ -102,14 +112,15 @@ export interface Household {
   debtPaymentsCents: Cents;
   /** Null with no income. */
   debtToIncomeBp: number | null;
-  /** Null with no bills. */
+  /** Savings ÷ (bills + every open loan's required payment). Null with neither. */
   cushionTenths: number | null;
   cushionTargetMonths: number;
 }
 
 /**
- * The household rows on `today` (null until income, bills and savings are saved). With `draw`, as if that loan owed
- * `cents` more: its required payment rises, and so do the bills (by the same amount).
+ * The household rows on `today` (null until income, bills and savings are saved). Bills are saved without the loans
+ * tracked here: their required payments are added, so the months of savings follow the payments (and a payment that
+ * rises when interest-only ends). With `draw`, as if that loan owed `cents` more.
  */
 export function household(state: LedgerState, today: LocalDate, draw?: { loanId: LoanId; cents: Cents }): Household | null {
   const situation = state.settings.situation;
@@ -123,7 +134,7 @@ export function household(state: LedgerState, today: LocalDate, draw?: { loanId:
     situation,
     debtPaymentsCents,
     debtToIncomeBp: shareOfIncomeBp(debtPaymentsCents, situation.incomeCents),
-    cushionTenths: cushionTenthsOf(situation.savingsCents, situation.billsCents + extra),
+    cushionTenths: cushionTenthsOf(situation.savingsCents, situation.billsCents + required + extra),
     cushionTargetMonths: CUSHION_MONTHS[state.settings.incomeSteadiness],
   };
 }
@@ -138,25 +149,38 @@ export interface InterestOnlyEnd {
   /** Whole months from today to the date (0 once passed); `daysAway` for the last month. */
   monthsAway: number;
   daysAway: number;
-  /** Principal paid a month on average over the last `PACE_MONTHS` months (0: none). */
+  /** When the whole balance is due (`date` for a balloon, else the end of the repayment years). */
+  dueDate: LocalDate;
+  /** That day has passed with something still owed. */
+  overdue: boolean;
+  /** How fast the balance came down a month over the last `PACE_MONTHS` months (0: not at all). */
   paceCents: Cents;
-  /** ESTIMATE: principal owed on the date if paid down at that pace (what is owed now with no pace). */
+  /** ESTIMATE: principal owed on the date if that pace went on. Only a note: the figures below assume no paydown. */
   owedThenCents: Cents;
   /**
    * ESTIMATE: the break-even price on the date: today's break-even cost plus the purchases' interest from tomorrow
-   * through the date at today's rate (on their share of the balance as it is paid down), per BTC held, half-up. Null
-   * with nothing held, or when coins that already left cover it all.
+   * through the date at today's rate on their part of today's balance (no paydown assumed, so it is never understated),
+   * per BTC held, half-up. Null with nothing held, or when coins that already left cover it all.
    */
   breakEvenThenCents: Cents | null;
   /** Coins are held and the price is already at or above `breakEvenThenCents` (or nothing is left to cover). */
   aboveAlready: boolean;
   /**
-   * How much a year the price would have to rise, compounded, to reach `breakEvenThenCents` by the date, in tenths of a
-   * percent, rounded up. Null with no price, no break-even, the date passed or the price already above.
+   * How far above today's price `breakEvenThenCents` is, in tenths of a percent, rounded up. Null with no price, no
+   * break-even, the date passed or the price already above.
+   */
+  riseNeededTenths: number | null;
+  /**
+   * The same as a rise a year, compounded, in tenths of a percent, rounded up; only with a year or more to go (a yearly
+   * rate over a few weeks means nothing).
    */
   growthPerYearTenths: number | null;
-  /** ESTIMATE: the monthly payment after the date: over `repayYears`, or a refinance over `REFINANCE_YEARS`, at today's rate. */
+  /**
+   * ESTIMATE, on today's balance at today's rate: a refinance over `REFINANCE_YEARS` (a balloon, or a balance past due),
+   * else the payment over `repayYears` (once that period has begun, the one required now).
+   */
   paymentThenCents: Cents;
+  refinance: boolean;
   paymentYears: number;
   /** Debt payments of income with that payment in place of this loan's payment now (null without income or bills saved). */
   debtToIncomeThenBp: number | null;
@@ -174,31 +198,22 @@ export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: 
   const pace = paceOf(loan, today);
   const owedNow = s.principalOwedCents;
   const owedThen = Math.max(0, owedNow - pace * monthsAway);
+  const dueDate = dueDateOf(loan) as LocalDate;
+  const overdue = dueDate < today && owedNow > 0;
   // The purchases' part of the balance: repayments go to money drawn for other things first (as the interest split does).
   const otherOwed = Math.min(owedNow, Math.max(0, s.otherDrawsCents - s.principalRepaidCents));
-  const purchasesOwed = owedNow - otherOwed;
-  let weight = 0n;
-  for (let k = 0; !passed; k++) {
-    const from = addMonths(today, k);
-    if (from >= date) break;
-    const to = addMonths(today, k + 1) < date ? addMonths(today, k + 1) : date;
-    const onPurchases = Math.min(purchasesOwed, Math.max(0, owedNow - pace * k));
-    if (onPurchases === 0) break;
-    weight += BigInt(onPurchases) * BigInt(apr) * BigInt(dayNumber(to) - dayNumber(from));
-  }
-  const futureInterest = Number(divRoundHalfUp(weight, MILLION * yearDays(loan.dayCount)));
+  const days = passed ? 0 : dayNumber(date) - dayNumber(today);
+  const futureInterest = Number(divRoundHalfUp(BigInt(owedNow - otherOwed) * BigInt(apr) * BigInt(days), MILLION * yearDays(loan.dayCount)));
   const cost = s.purchasesCostCents + s.interestOnPurchasesCents + s.unpaidInterestOnPurchasesCents - s.proceedsCents - s.recoveredCents + futureInterest;
   const breakEvenThenCents = s.heldSats === 0 || cost <= 0 ? null : Number(divRoundHalfUp(BigInt(cost) * BigInt(SATS_PER_BTC), BigInt(s.heldSats)));
   // Held coins with nothing left to cover (what already left covers it all) are above break-even at any price.
   const aboveAlready = s.heldSats > 0 && (breakEvenThenCents === null || (priceCents !== null && priceCents >= breakEvenThenCents));
-  const years = (dayNumber(date) - dayNumber(today)) / 365;
-  const growthPerYearTenths =
-    passed || aboveAlready || breakEvenThenCents === null || priceCents === null || priceCents <= 0
-      ? null
-      : Math.ceil(((breakEvenThenCents / priceCents) ** (1 / years) - 1) * 1000 - 1e-9);
-  const paymentYears = loan.repayYears ?? REFINANCE_YEARS;
-  // Once a repayment period has begun, its payment is the one owed now.
-  const paymentThenCents = passed && loan.repayYears !== null ? requiredPayment(loan, today) : amortizedPayment(owedThen, apr, loan.dayCount, paymentYears * 12);
+  const ratio = passed || aboveAlready || breakEvenThenCents === null || priceCents === null || priceCents <= 0 ? null : breakEvenThenCents / priceCents;
+  const riseNeededTenths = ratio === null ? null : Math.ceil((ratio - 1) * 1000 - 1e-9);
+  const growthPerYearTenths = ratio === null || days < 365 ? null : Math.ceil((ratio ** (365 / days) - 1) * 1000 - 1e-9);
+  const refinance = loan.repayYears === null || overdue;
+  const paymentYears = refinance ? REFINANCE_YEARS : (loan.repayYears as number);
+  const paymentThenCents = passed && !refinance ? requiredPayment(loan, today) : amortizedPayment(owedNow, apr, loan.dayCount, paymentYears * 12);
   const h = household(state, today);
   const debtToIncomeThenBp = h === null ? null : shareOfIncomeBp(h.debtPaymentsCents - requiredPayment(loan, today) + paymentThenCents, h.situation.incomeCents);
   return {
@@ -207,12 +222,16 @@ export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: 
     passed,
     monthsAway,
     daysAway: passed ? 0 : dayNumber(date) - dayNumber(addMonths(today, monthsAway)),
+    dueDate,
+    overdue,
     paceCents: pace,
     owedThenCents: owedThen,
     breakEvenThenCents,
     aboveAlready,
+    riseNeededTenths,
     growthPerYearTenths,
     paymentThenCents,
+    refinance,
     paymentYears,
     debtToIncomeThenBp,
   };

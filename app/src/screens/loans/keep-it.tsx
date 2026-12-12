@@ -21,7 +21,7 @@ import { FormFooter } from '../log/parts.tsx';
 import { Approx } from './loan-parts.tsx';
 
 export const KEEP_IT_HELP =
-  'Two checks lenders and planners use, on your own numbers. Debt payments: what your loans require each month (interest while interest-only) plus your other debt payments, as a share of income before tax. 36% or less is the usual guideline; lenders often stop at 43%. Savings cover: how many months of bills your savings would pay if income stopped. 3 to 6 months is the usual advice, more when income is less steady. Where an interest-only period ends: what you would owe then, the payment after it, and the price your coins would need by then. All estimates at today’s rate. Not advice: they show the trade-off, the choice is yours.';
+  'Two checks lenders and planners use, on your own numbers. Debt payments: what your loans require each month (interest while interest-only) plus your other debt payments, as a share of income before tax. 36% or less is the usual guideline; lenders often stop at 43%. Savings cover: how many months of bills, loan payments included, your savings would pay if income stopped. 3 to 6 months is the usual advice, more when income is less steady. Where an interest-only period ends: the payment after it and the price your coins would need by then, assuming you pay nothing down (paying down only helps). A refinance needs a lender to approve it then, and a line can be frozen or cut in a downturn. The break-even is before tax: selling above what you paid is taxed. All estimates at today’s rate, which can rise. Not advice: they show the trade-off, the choice is yours.';
 
 const STEADINESS: readonly { value: IncomeSteadiness; label: string }[] = [
   { value: 'shaky', label: 'Shaky' },
@@ -60,8 +60,8 @@ export function MonthsText({ tenths }: { tenths: number }) {
   return <>{masked ? '•.•' : tenthsText(tenths)}</>;
 }
 
-/** A yearly rise in tenths of a percent: `9.2%`, dots under Hide amounts (it would give the break-even away). */
-function GrowthText({ tenths }: { tenths: number }) {
+/** A rise in tenths of a percent: `9.2%`, dots under Hide amounts (it would give the break-even away). */
+function TenthsPercent({ tenths }: { tenths: number }) {
   const { masked } = usePrefs();
   return <>{masked ? MASKED_PERCENT : `${tenthsText(tenths)}%`}</>;
 }
@@ -197,63 +197,64 @@ function NoEndDate({ onSettings }: { onSettings(): void }) {
   );
 }
 
-/** The end of the interest-only period: the date, the payment after it, and the price the coins need by then. */
-function EndLines({ end, s }: { end: InterestOnlyEnd; s: LoanSummary }) {
-  const balloon = end.repayYears === null;
-  const year = end.date.slice(0, 4);
+const yearsText = (n: number): string => `${n} ${n === 1 ? 'year' : 'years'}`;
+
+/** The first row: when interest-only ends (or the balance is due), and how far away it is. */
+function whenLine(end: InterestOnlyEnd): { label: string; value: string; sub: ReactNode; tone?: 'warn' } {
+  if (end.overdue) return { label: 'All due', value: shortDate(end.dueDate), sub: 'This date has passed', tone: 'warn' };
+  if (end.passed) return { label: 'Interest-only ended', value: shortDate(end.date), sub: `Now paid off by ${shortDate(end.dueDate)}` };
+  const away = <span className="block">{awayText(end.monthsAway, end.daysAway)}</span>;
+  // A note only: what was paid down lately, carried on. The figures below assume no paydown, so they are never too rosy.
   const pace =
-    end.paceCents > 0 && !end.passed ? (
+    end.paceCents > 0 ? (
       <span className="block">
         <Approx />
-        <Money cents={upToDollar(end.owedThenCents)} precision="dollars" /> left by then, at your pace (<Money cents={end.paceCents} precision="dollars" /> a month)
+        <Money cents={upToDollar(end.owedThenCents)} precision="dollars" /> left if you keep paying it down <Money cents={end.paceCents} precision="dollars" /> a month
       </span>
     ) : null;
-  const payment = (
-    <Line
-      label={balloon ? 'If you refinance' : end.passed ? 'You pay' : 'Then you pay'}
-      value={
-        <>
-          <Approx />
-          <Money cents={upToDollar(end.paymentThenCents)} precision="dollars" /> a month
-        </>
-      }
-      tone={toneOfShare(end.debtToIncomeThenBp)}
-      sub={
-        <>
-          <span className="block">{balloon ? `${end.paymentYears} years at today’s rate` : `For ${end.paymentYears} years at today’s rate`}</span>
-          {end.debtToIncomeThenBp === null ? null : (
-            <span className="block">
-              <PercentText bp={end.debtToIncomeThenBp} /> of income
-            </span>
-          )}
-        </>
-      }
-      last={end.passed || s.heldSats === 0}
-    />
-  );
+  return {
+    label: end.repayYears === null ? 'All due' : 'Interest-only ends',
+    value: shortDate(end.date),
+    sub: (
+      <>
+        {away}
+        {pace}
+      </>
+    ),
+  };
+}
+
+/** The end of the interest-only period: the date, the payment after it, and the price the coins need by then. */
+function EndLines({ end, s }: { end: InterestOnlyEnd; s: LoanSummary }) {
+  const when = whenLine(end);
+  const year = end.date.slice(0, 4);
+  const showBreakEven = !end.passed && s.heldSats > 0;
   return (
     <dl className="m-0 flex flex-col">
+      <Line label={when.label} value={when.value} tone={when.tone} sub={when.sub} />
       <Line
-        label={balloon ? 'All due' : end.passed ? 'Interest-only ended' : 'Interest-only ends'}
-        value={shortDate(end.date)}
-        tone={end.passed && balloon ? 'warn' : undefined}
-        sub={
-          end.passed ? (
-            balloon ? (
-              'This date has passed'
-            ) : (
-              `Now paid over ${end.paymentYears} years`
-            )
-          ) : (
-            <>
-              <span className="block">{awayText(end.monthsAway, end.daysAway)}</span>
-              {pace}
-            </>
-          )
+        label={end.refinance ? 'If you refinance' : end.passed ? 'You pay' : 'Then you pay'}
+        value={
+          <>
+            <Approx />
+            <Money cents={upToDollar(end.paymentThenCents)} precision="dollars" /> a month
+          </>
         }
+        tone={toneOfShare(end.debtToIncomeThenBp)}
+        sub={
+          <>
+            <span className="block">{end.refinance ? `${yearsText(end.paymentYears)} at today’s rate` : end.passed ? 'Today’s required payment' : `For ${yearsText(end.paymentYears)} at today’s rate`}</span>
+            {end.refinance ? <span className="block">If a lender approves</span> : null}
+            {end.debtToIncomeThenBp === null ? null : (
+              <span className="block">
+                <PercentText bp={end.debtToIncomeThenBp} /> of income
+              </span>
+            )}
+          </>
+        }
+        last={!showBreakEven}
       />
-      {payment}
-      {end.passed || s.heldSats === 0 ? null : (
+      {showBreakEven ? (
         <Line
           label="Break-even by then"
           value={
@@ -273,13 +274,24 @@ function EndLines({ end, s }: { end: InterestOnlyEnd; s: LoanSummary }) {
             ) : (
               <>
                 <span className="block">With interest to {year}</span>
-                {end.aboveAlready ? <span className="block">The price is above it now</span> : end.growthPerYearTenths === null ? null : <span className="block"><GrowthText tenths={end.growthPerYearTenths} /> a year from today</span>}
+                <span className="block">Before tax</span>
+                {end.aboveAlready ? (
+                  <span className="block">The price is above it now</span>
+                ) : end.growthPerYearTenths !== null ? (
+                  <span className="block">
+                    <TenthsPercent tenths={end.growthPerYearTenths} /> a year from today
+                  </span>
+                ) : end.riseNeededTenths !== null ? (
+                  <span className="block">
+                    <TenthsPercent tenths={end.riseNeededTenths} /> above today’s price
+                  </span>
+                ) : null}
               </>
             )
           }
           last
         />
-      )}
+      ) : null}
     </dl>
   );
 }
@@ -344,7 +356,7 @@ function SituationForm({ onClose }: { onClose(): void }) {
         error={tried ? errors.income : null}
       />
       <MoneyInput label="Other debt payments, per month" value={debt} onChange={setDebt} masked={masked} hint="Mortgage, car, cards. Loans you track here are added for you." error={tried ? errors.debt : null} />
-      <MoneyInput label="All bills, per month" value={bills} onChange={setBills} masked={masked} hint="What the household needs each month, debts included." error={tried ? errors.bills : null} />
+      <MoneyInput label="All bills, per month" value={bills} onChange={setBills} masked={masked} hint="What the household needs each month, other debt payments included. Leave out loans you track here: they are added for you." error={tried ? errors.bills : null} />
       <MoneyInput label="Savings" value={savings} onChange={setSavings} masked={masked} hint="Cash you could live on. Not Bitcoin." error={tried ? errors.savings : null} />
       <FormFooter>
         <Button variant="secondary" onClick={onClose} size="big">

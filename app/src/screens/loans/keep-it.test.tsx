@@ -70,6 +70,14 @@ describe('If you draw more: debt of income and savings cover', () => {
     expect(rowText('Debt, of income')?.querySelector('.text-amber')?.textContent).toBe('37%');
     expect(rowText('Savings cover')?.querySelector('.text-amber')?.textContent).toBe('5.9 months');
   });
+  it('the slider is gone once the draw period has ended', async () => {
+    app = await renderApp(
+      <MemoryRouter>
+        <DrawSlider loan={{ ...loan, interestOnlyUntil: '2026-06-30' }} s={{ ...s, asOf: '2026-12-11' }} household={() => h({})} />
+      </MemoryRouter>,
+    );
+    expect(app.container.textContent).toBe('');
+  });
   it('hide with Hide amounts', async () => {
     app = await renderApp(
       <MemoryRouter>

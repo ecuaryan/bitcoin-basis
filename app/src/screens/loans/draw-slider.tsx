@@ -50,7 +50,9 @@ export function DrawSlider({ loan, s, household: householdAfter }: { loan: Loan;
   // Can you keep it?'s two figures, now and with this draw (none until income, bills and savings are saved).
   const household = useMemo(() => householdAfter?.(0) ?? null, [householdAfter]);
   const after = useMemo(() => (draw > 0 ? (householdAfter?.(draw) ?? null) : null), [householdAfter, draw]);
-  if (loan.closed || available === null || available <= 0) return null;
+  // Once the draw period is over, most lines allow no more draws.
+  const drawPeriodOver = loan.interestOnlyUntil !== null && loan.interestOnlyUntil < s.asOf;
+  if (loan.closed || drawPeriodOver || available === null || available <= 0) return null;
   const max = Math.ceil(available / STEP_CENTS);
   // A typed amount between steps puts the thumb on the nearest one; all of it is always the last.
   const steps = draw >= available ? max : Math.min(max, Math.round(draw / STEP_CENTS));
