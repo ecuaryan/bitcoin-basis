@@ -540,17 +540,18 @@ test('Can you keep it?: the engine’s figures for the demo, steadiness sets the
   await card.getByRole('button', { name: /Income, bills and savings\s*Nov 20, 2026/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Income, bills and savings' });
   await expect(sheet.getByLabel('Income before tax, per month')).toHaveValue('10,833.33');
-  await expect(sheet.getByLabel('Debt payments, per month')).toHaveValue('2,600.00');
+  await expect(sheet.getByLabel('Other debt payments, per month')).toHaveValue('2,600.00');
   await expect(sheet.getByLabel('Everything else you must pay, per month')).toHaveValue('4,600.00');
   // The loan tracked here is added, not typed: $2,600 + $4,600 + $25.90.
-  await expect(sheet).toContainText('Home equity lineAdded for you$25.90');
-  await expect(sheet).toContainText('All bills, per month$7,225.90');
+  await expect(sheet).toContainText('+ Home equity lineAdded for you$25.90');
+  await expect(sheet).toContainText('Debt payments in all$2,625.90');
+  await expect(sheet).toContainText('All bills, per monthDebt payments in all + everything else$7,225.90');
   await expectNoViolations(page);
   await sheet.getByLabel('Everything else you must pay, per month').fill('0');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toContainText('This can’t be $0.');
   await sheet.getByLabel('Everything else you must pay, per month').fill('5600');
-  await expect(sheet).toContainText('All bills, per month$8,225.90');
+  await expect(sheet).toContainText('All bills, per monthDebt payments in all + everything else$8,225.90');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toBeHidden();
   // $31,000 ÷ $8,225.90 = 3.77 months → 3.7, dated today.

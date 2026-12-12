@@ -330,10 +330,11 @@ function SituationForm({ onClose }: { onClose(): void }) {
   const ok = Object.values(errors).every((e) => e === null);
   // The loans tracked here, never typed in: their payments are added, shown so it is clear what to leave out.
   const loanPayments = useMemo(() => state.loans.filter((l) => !l.closed).map((l) => ({ id: l.id, name: l.name, cents: requiredPayment(l, today) })).filter((l) => l.cents > 0), [state.loans, today]);
-  const leaveOut = loanPayments.length === 0 ? '' : ` Not ${loanPayments.map((l) => l.name).join(' or ')}: added below.`;
   const debtCents = read(debt);
   const livingCents = read(living);
-  const allCents = debtCents === null || livingCents === null ? null : debtCents + livingCents + loanPayments.reduce((t, l) => t + l.cents, 0);
+  const loansCents = loanPayments.reduce((t, l) => t + l.cents, 0);
+  const debtAllCents = debtCents === null ? null : debtCents + loansCents;
+  const allCents = debtAllCents === null || livingCents === null ? null : debtAllCents + livingCents;
   const submit = useSubmit(async () => {
     const situation = { incomeCents: read(income) as number, otherDebtCents: debtCents as number, livingCents: livingCents as number, savingsCents: read(savings) as number };
     // Saved even when nothing changed, so "as of" says the numbers were checked today.
@@ -359,14 +360,31 @@ function SituationForm({ onClose }: { onClose(): void }) {
         hint={fromWages ? 'Household. From your yearly income in Settings, ÷ 12.' : 'Household.'}
         error={tried ? errors.income : null}
       />
-      <MoneyInput label="Debt payments, per month" value={debt} onChange={setDebt} masked={masked} hint={`Mortgage, car, student loans, card minimums.${leaveOut}`} error={tried ? errors.debt : null} />
-      <MoneyInput label="Everything else you must pay, per month" value={living} onChange={setLiving} masked={masked} hint="Food, utilities, insurance, childcare. Not debt payments." error={tried ? errors.living : null} />
-      <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="All bills, worked out">
-        {loanPayments.map((l) => (
-          <SumLine key={l.id} label={l.name} sub="Added for you" cents={l.cents} />
-        ))}
-        <SumLine label="All bills, per month" cents={allCents} total={loanPayments.length > 0} />
-      </dl>
+      {/* The loans tracked here sit right under the debt field, already counted, so it is plain they are not typed in. */}
+      <div className="flex flex-col gap-2">
+        <MoneyInput
+          label={loanPayments.length > 0 ? 'Other debt payments, per month' : 'Debt payments, per month'}
+          value={debt}
+          onChange={setDebt}
+          masked={masked}
+          hint="Mortgage, car, student loans, card minimums."
+          error={tried ? errors.debt : null}
+        />
+        {loanPayments.length > 0 ? (
+          <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="Debt payments, worked out">
+            {loanPayments.map((l) => (
+              <SumLine key={l.id} label={`+ ${l.name}`} sub="Added for you" cents={l.cents} />
+            ))}
+            <SumLine label="Debt payments in all" cents={debtAllCents} total />
+          </dl>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2">
+        <MoneyInput label="Everything else you must pay, per month" value={living} onChange={setLiving} masked={masked} hint="Food, utilities, insurance, childcare. Not debt payments." error={tried ? errors.living : null} />
+        <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="All bills, worked out">
+          <SumLine label="All bills, per month" sub={loanPayments.length > 0 ? 'Debt payments in all + everything else' : 'Debt payments + everything else'} cents={allCents} />
+        </dl>
+      </div>
       <MoneyInput label="Savings" value={savings} onChange={setSavings} masked={masked} hint="Cash you could live on. Not Bitcoin." error={tried ? errors.savings : null} />
       <FormFooter>
         <Button variant="secondary" onClick={onClose} size="big">
