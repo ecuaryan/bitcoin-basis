@@ -329,9 +329,16 @@ export interface SituationInput {
   readonly incomeCents: Cents;
   /** Debt payments a month other than loans tracked here (mortgage, car, cards). */
   readonly otherDebtCents: Cents;
-  /** Everything the household needs a month, debt payments included. */
-  readonly billsCents: Cents;
+  /** Everything else that must be paid a month, debt payments left out (food, utilities, insurance…). */
+  readonly livingCents: Cents;
   /** Cash the household could live on (not Bitcoin). */
+  readonly savingsCents: Cents;
+}
+/** The first shape saved (Dec 2026): all bills, the other debt payments in them. */
+export interface OldSituationInput {
+  readonly incomeCents: Cents;
+  readonly otherDebtCents: Cents;
+  readonly billsCents: Cents;
   readonly savingsCents: Cents;
 }
 export interface Situation extends SituationInput {
@@ -372,7 +379,7 @@ export interface RetiredSettings {
 }
 export const RETIRED_SETTINGS: readonly (keyof RetiredSettings)[] = ['givingEnabled', 'givingName', 'givingPercentBp', 'givingMode', 'earlierMoneyInCents'];
 /** A settings entry's patch: the fields it changes (`situation` without its date: replay dates it by the entry). */
-export type SettingsPatch = Partial<Omit<Settings, 'situation'>> & { readonly situation?: SituationInput } & RetiredSettings;
+export type SettingsPatch = Partial<Omit<Settings, 'situation'>> & { readonly situation?: SituationInput | OldSituationInput } & RetiredSettings;
 export interface CarryforwardAmounts {
   readonly st: Cents;
   readonly lt: Cents;

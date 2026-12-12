@@ -1,4 +1,4 @@
-import { DEBT_GUIDELINE_BP, household, interestOnlyEnd, parseDollars, type Household, type IncomeSteadiness, type InterestOnlyEnd, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { DEBT_GUIDELINE_BP, household, interestOnlyEnd, parseDollars, requiredPayment, type Household, type IncomeSteadiness, type InterestOnlyEnd, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -8,7 +8,6 @@ import { Money } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
-import { useHelp } from '../../ui/Help.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
 import { Segmented } from '../../ui/Segmented.tsx';
@@ -18,10 +17,8 @@ import { useToast } from '../../ui/Toast.tsx';
 import { useWriter } from '../../ui/use-writer.ts';
 import { centsText, cleanNumber } from '../log/model.ts';
 import { FormFooter } from '../log/parts.tsx';
+import { FactRow } from './loan-details.tsx';
 import { Approx } from './loan-parts.tsx';
-
-export const KEEP_IT_HELP =
-  'Two checks lenders and planners use, on your own numbers. Debt payments: what your loans require each month (interest while interest-only) plus your other debt payments, as a share of income before tax. 36% or less is the usual guideline; lenders often stop at 43%. Savings cover: how many months of bills, loan payments included, your savings would pay if income stopped. 3 to 6 months is the usual advice, more when income is less steady. Where an interest-only period ends: the payment after it and the price your coins would need by then, assuming you pay nothing down (paying down only helps). A refinance needs a lender to approve it then, and a line can be frozen or cut in a downturn. The break-even is before tax: selling above what you paid is taxed. All estimates at today’s rate, which can rise. Not advice: they show the trade-off, the choice is yours.';
 
 const STEADINESS: readonly { value: IncomeSteadiness; label: string }[] = [
   { value: 'shaky', label: 'Shaky' },
@@ -89,19 +86,17 @@ const toneOfShare = (bp: number | null): 'good' | 'warn' | undefined => (bp === 
 export function KeepIt({ loan, s, onSettings }: { loan: Loan; s: LoanSummary; onSettings(): void }) {
   const { state, today } = useLedger();
   const price = usePrice().quote?.usdCents ?? null;
-  const help = useHelp('What do these checks mean?', KEEP_IT_HELP);
   const h = useMemo(() => household(state, today), [state, today]);
   const end = useMemo(() => interestOnlyEnd(state, loan.id, price, today), [state, loan.id, price, today]);
   const [editing, setEditing] = useState(false);
   if (loan.closed) return null;
   return (
     <Card as="section" aria-label="Can you keep it?" className="flex flex-col">
-      <SectionHeader title="Can you keep it?" help={help.button} right={<span className="text-xs text-muted">Without selling</span>} className="-mt-2" />
-      {help.panel}
+      <SectionHeader title="Can you keep it?" right={<span className="text-xs text-muted">Without selling</span>} className="-mt-2" />
       {h === null ? (
         <div className="flex flex-col items-start gap-3 pt-1">
           <p className="m-0 text-sm leading-relaxed text-soft">See whether your income and savings can carry this loan without selling Bitcoin.</p>
-          <Button onClick={() => setEditing(true)}>Add bills and savings</Button>
+          <Button onClick={() => setEditing(true)}>Add income, bills and savings</Button>
         </div>
       ) : (
         <>
@@ -116,10 +111,11 @@ export function KeepIt({ loan, s, onSettings }: { loan: Loan; s: LoanSummary; on
             />
           </dl>
           <SteadinessPicker />
-          {end === null ? <NoEndDate onSettings={onSettings} /> : <EndLines end={end} s={s} />}
-          <button type="button" aria-haspopup="dialog" onClick={() => setEditing(true)} className="flex min-h-11 items-center self-start bg-transparent p-0 text-left text-[13px] font-semibold text-soft hover:text-text">
-            Bills and savings as of {shortDate(h.situation.asOf)} · Change
-          </button>
+          {end === null ? null : <EndLines end={end} s={s} />}
+          <ul className="m-0 flex list-none flex-col border-t border-line p-0">
+            {end === null ? <FactRow f={{ k: 'When interest-only ends', v: <span className="font-normal text-muted">Add</span>, onOpen: onSettings }} last={false} /> : null}
+            <FactRow f={{ k: 'Income, bills and savings', v: <span className="whitespace-nowrap font-normal text-muted">{shortDate(h.situation.asOf)}</span>, onOpen: () => setEditing(true) }} last />
+          </ul>
         </>
       )}
       <SituationSheet open={editing} onClose={() => setEditing(false)} />
@@ -184,18 +180,6 @@ function SteadinessPicker() {
         }}
       />
     </div>
-  );
-}
-
-function NoEndDate({ onSettings }: { onSettings(): void }) {
-  return (
-    <p className="m-0 border-b border-line py-3 text-[13px] leading-relaxed text-muted">
-      Add when interest-only ends, in{' '}
-      <button type="button" aria-haspopup="dialog" onClick={onSettings} className="inline min-h-0 bg-transparent p-0 font-semibold text-soft underline decoration-line underline-offset-[3px] hover:text-text">
-        Loan settings
-      </button>
-      , to see what’s due then and the break-even you’d need.
-    </p>
   );
 }
 
@@ -298,19 +282,32 @@ function EndLines({ end, s }: { end: InterestOnlyEnd; s: LoanSummary }) {
   );
 }
 
-// ---- Bills and savings --------------------------------------------------------------------------
+// ---- Income, bills and savings -------------------------------------------------------------------
 
-/** Income, other debt payments, bills and savings, for every loan. Saved with today's date. */
+/** Income, debt payments, everything else and savings, for every loan. Saved with today's date. */
 export function SituationSheet({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="Can you keep it?">
+    <Sheet open={open} onClose={onClose} title="Income, bills and savings">
       {open ? <SituationForm onClose={onClose} /> : null}
     </Sheet>
   );
 }
 
+/** A worked-out line under the fields: label, then the amount, never typed. */
+function SumLine({ label, sub, cents, total = false }: { label: string; sub?: string; cents: number | null; total?: boolean }) {
+  return (
+    <div className={cx('flex items-baseline justify-between gap-4 py-2 text-sm', total ? 'border-t border-line font-semibold' : 'text-soft')}>
+      <dt className="flex flex-col">
+        {label}
+        {sub ? <span className="text-xs font-normal text-muted">{sub}</span> : null}
+      </dt>
+      <dd className="m-0 tabular-nums">{cents === null ? '—' : <Money cents={cents} />}</dd>
+    </div>
+  );
+}
+
 function SituationForm({ onClose }: { onClose(): void }) {
-  const { state } = useLedger();
+  const { state, today } = useLedger();
   const { masked } = usePrefs();
   const write = useWriter();
   const toast = useToast();
@@ -319,20 +316,26 @@ function SituationForm({ onClose }: { onClose(): void }) {
   const fromWages = saved === null && state.settings.wagesCents > 0;
   const [income, setIncome] = useState(saved !== null ? centsText(saved.incomeCents) : fromWages ? centsText(Math.round(state.settings.wagesCents / 12)) : '');
   const [debt, setDebt] = useState(saved === null ? '' : centsText(saved.otherDebtCents));
-  const [bills, setBills] = useState(saved === null ? '' : centsText(saved.billsCents));
+  const [living, setLiving] = useState(saved === null ? '' : centsText(saved.livingCents));
   const [savings, setSavings] = useState(saved === null ? '' : centsText(saved.savingsCents));
   const [tried, setTried] = useState(false);
   const read = (text: string): number | null => parseDollars(cleanNumber(text));
   const need = (text: string, what: string): string | null => (text.trim() === '' ? `Enter ${what} (0 if none).` : read(text) === null ? 'Enter a dollar amount.' : null);
   const errors = {
     income: need(income, 'your income'),
-    debt: need(debt, 'other debt payments'),
-    bills: bills.trim() === '' ? 'Enter your bills.' : read(bills) === null ? 'Enter a dollar amount.' : read(bills) === 0 ? 'Bills can’t be $0.' : null,
+    debt: need(debt, 'your debt payments'),
+    living: living.trim() === '' ? 'Enter what else you must pay.' : read(living) === null ? 'Enter a dollar amount.' : read(living) === 0 ? 'This can’t be $0.' : null,
     savings: need(savings, 'your savings'),
   };
   const ok = Object.values(errors).every((e) => e === null);
+  // The loans tracked here, never typed in: their payments are added, shown so it is clear what to leave out.
+  const loanPayments = useMemo(() => state.loans.filter((l) => !l.closed).map((l) => ({ id: l.id, name: l.name, cents: requiredPayment(l, today) })).filter((l) => l.cents > 0), [state.loans, today]);
+  const leaveOut = loanPayments.length === 0 ? '' : ` Not ${loanPayments.map((l) => l.name).join(' or ')}: added below.`;
+  const debtCents = read(debt);
+  const livingCents = read(living);
+  const allCents = debtCents === null || livingCents === null ? null : debtCents + livingCents + loanPayments.reduce((t, l) => t + l.cents, 0);
   const submit = useSubmit(async () => {
-    const situation = { incomeCents: read(income) as number, otherDebtCents: read(debt) as number, billsCents: read(bills) as number, savingsCents: read(savings) as number };
+    const situation = { incomeCents: read(income) as number, otherDebtCents: debtCents as number, livingCents: livingCents as number, savingsCents: read(savings) as number };
     // Saved even when nothing changed, so "as of" says the numbers were checked today.
     const written = await write({ kind: 'settings', patch: { situation } }, { evenIfSame: true });
     if (written === null) return;
@@ -348,17 +351,22 @@ function SituationForm({ onClose }: { onClose(): void }) {
         if (ok) void submit.run();
       }}
     >
-      <p className="m-0 text-sm leading-relaxed text-soft">For every loan. Saved with today’s date, so a change starts now.</p>
       <MoneyInput
-        label="Income now, per month"
+        label="Income before tax, per month"
         value={income}
         onChange={setIncome}
         masked={masked}
-        hint={fromWages ? 'Household, before tax. From your yearly income in Settings ÷ 12: change it if it has changed.' : 'Household, before tax.'}
+        hint={fromWages ? 'Household. From your yearly income in Settings, ÷ 12.' : 'Household.'}
         error={tried ? errors.income : null}
       />
-      <MoneyInput label="Other debt payments, per month" value={debt} onChange={setDebt} masked={masked} hint="Mortgage, car, cards. Loans you track here are added for you." error={tried ? errors.debt : null} />
-      <MoneyInput label="All bills, per month" value={bills} onChange={setBills} masked={masked} hint="What the household needs each month, other debt payments included. Leave out loans you track here: they are added for you." error={tried ? errors.bills : null} />
+      <MoneyInput label="Debt payments, per month" value={debt} onChange={setDebt} masked={masked} hint={`Mortgage, car, student loans, card minimums.${leaveOut}`} error={tried ? errors.debt : null} />
+      <MoneyInput label="Everything else you must pay, per month" value={living} onChange={setLiving} masked={masked} hint="Food, utilities, insurance, childcare. Not debt payments." error={tried ? errors.living : null} />
+      <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="All bills, worked out">
+        {loanPayments.map((l) => (
+          <SumLine key={l.id} label={l.name} sub="Added for you" cents={l.cents} />
+        ))}
+        <SumLine label="All bills, per month" cents={allCents} total={loanPayments.length > 0} />
+      </dl>
       <MoneyInput label="Savings" value={savings} onChange={setSavings} masked={masked} hint="Cash you could live on. Not Bitcoin." error={tried ? errors.savings : null} />
       <FormFooter>
         <Button variant="secondary" onClick={onClose} size="big">

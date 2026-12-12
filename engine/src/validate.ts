@@ -103,7 +103,12 @@ const isSettingsPatch = matches({
   givingMode: opt(oneOf(['before-tax', 'after-tax'])),
   earlierMoneyInCents: opt(isCents),
   timeZone: opt(isTimeZone),
-  situation: opt(matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), billsCents: req(isCents), savingsCents: req(isCents) })),
+  // Debt payments and everything else apart; the first shape (all bills, debt payments in them) is still read.
+  situation: opt(
+    (v) =>
+      matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), livingCents: req(isCents), savingsCents: req(isCents) })(v) ||
+      matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), billsCents: req(isCents), savingsCents: req(isCents) })(v),
+  ),
   incomeSteadiness: opt(oneOf(INCOME_STEADINESS)),
 });
 

@@ -10,9 +10,9 @@ import { ChevronRightIcon } from '../../ui/icons.tsx';
 import { Approx } from './loan-parts.tsx';
 
 /** One fact: a label, its value on the right, an optional line under the value; `onOpen` makes the row a button. */
-type Fact = { k: string; v: ReactNode; sub?: ReactNode; onOpen?: () => void };
+export type Fact = { k: string; v: ReactNode; sub?: ReactNode; onOpen?: () => void };
 
-function FactRow({ f, last }: { f: Fact; last: boolean }) {
+export function FactRow({ f, last }: { f: Fact; last: boolean }) {
   const body = (
     <>
       <span className="text-sm text-soft">{f.k}</span>

@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { replay } from '../src/replay.ts';
 import { addMonths, amortizedPayment, dueDateOf, household, interestOnlyEnd, paceOf, requiredPayment, wholeMonthsBetween } from '../src/staying-power.ts';
-import type { Entry, LoanEntry, SettingsEntry, SituationInput } from '../src/types.ts';
+import type { Entry, LoanEntry, OldSituationInput, SettingsEntry, SituationInput } from '../src/types.ts';
 import { parseEntry } from '../src/validate.ts';
 import { buy, cents, noon, sats, sell, TZ, wallet } from './helpers.ts';
 import { link, loan, payment } from './loan-helpers.ts';
@@ -17,7 +17,8 @@ function must<T>(v: T | null | undefined): T {
   return v;
 }
 const PRICE = cents('88400');
-const SITUATION: SituationInput = { incomeCents: cents('6750'), otherDebtCents: cents('1500'), billsCents: cents('5200'), savingsCents: cents('24000') };
+const SITUATION: SituationInput = { incomeCents: cents('6750'), otherDebtCents: cents('1500'), livingCents: cents('3700'), savingsCents: cents('24000') };
+const OLD: OldSituationInput = { incomeCents: cents('6750'), otherDebtCents: cents('1500'), billsCents: cents('5200'), savingsCents: cents('24000') };
 
 function settings(id: string, date: string, patch: SettingsEntry['patch']): SettingsEntry {
   return { id, kind: 'settings', at: noon(date), tz: TZ, patch };
@@ -72,9 +73,11 @@ describe('household rows', () => {
     expect(requiredPayment(must(state.loans[0]), TODAY)).toBe(cents('322.92'));
     const h = must(household(state, TODAY));
     expect(h.situation).toEqual({ ...SITUATION, asOf: '2026-12-01' });
+    expect(h.loanPayments).toEqual([{ loanId: 'h', name: 'HELOC', cents: cents('322.92') }]);
     expect(h.debtPaymentsCents).toBe(cents('1822.92'));
     expect(h.debtToIncomeBp).toBe(2_701);
-    // Bills are saved without the loans tracked here: 24,000 ÷ (5,200 + 322.92) = 4.345… months → 43 tenths.
+    // Debts + everything else + the loan's payment: 1,500 + 3,700 + 322.92 = 5,522.92. 24,000 ÷ that = 4.345… → 43 tenths.
+    expect(h.mustPayCents).toBe(cents('5522.92'));
     expect(h.cushionTenths).toBe(43);
     expect(h.cushionTargetMonths).toBe(6);
   });
@@ -85,7 +88,8 @@ describe('household rows', () => {
     // $60,000 → $387.50 a month: $64.58 more.
     expect(h.debtPaymentsCents).toBe(cents('1887.50'));
     expect(h.debtToIncomeBp).toBe(2_797);
-    // 24,000 ÷ (5,200 + 387.50) = 4.295… → 42 tenths: the same as after really drawing it.
+    // 24,000 ÷ (1,500 + 3,700 + 387.50) = 4.295… → 42 tenths: the same as after really drawing it.
+    expect(h.loanPayments[0]?.cents).toBe(cents('387.50'));
     expect(h.cushionTenths).toBe(42);
     const drawn = replay(ledger(undefined, [{ id: 'D9', kind: 'loan-draw', at: noon(TODAY), tz: TZ, loan: 'h', cents: cents('10000') }]));
     expect(must(household(drawn, TODAY))).toMatchObject({ debtPaymentsCents: h.debtPaymentsCents, debtToIncomeBp: h.debtToIncomeBp, cushionTenths: h.cushionTenths });
@@ -93,12 +97,12 @@ describe('household rows', () => {
   });
 
   test('no income or no bills; steadiness sets the target; the latest save wins and is dated by its entry', () => {
-    const none = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...SITUATION, incomeCents: 0, billsCents: 0 }, incomeSteadiness: 'shaky' })]));
+    const none = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...SITUATION, incomeCents: 0, otherDebtCents: 0, livingCents: 0 }, incomeSteadiness: 'shaky' })]));
     const h = must(household(none, TODAY));
     expect(h.debtToIncomeBp).toBeNull();
-    // The loan's payment is still a bill: 24,000 ÷ 322.92 = 74.3 months.
+    // The loan's payment is still a must-pay: 24,000 ÷ 322.92 = 74.3 months.
     expect(h.cushionTenths).toBe(743);
-    const nothing = replay([settings('S1', '2026-12-01', { situation: { ...SITUATION, billsCents: 0 } })]);
+    const nothing = replay([settings('S1', '2026-12-01', { situation: { ...SITUATION, otherDebtCents: 0, livingCents: 0 } })]);
     expect(must(household(nothing, TODAY)).cushionTenths).toBeNull();
     expect(h.cushionTargetMonths).toBe(9);
     expect(h.situation.asOf).toBe('2026-12-05');
@@ -106,6 +110,14 @@ describe('household rows', () => {
     const steady = replay(ledger(undefined, [settings('S2', '2026-12-09', { incomeSteadiness: 'steady' })]));
     expect(must(household(steady, TODAY)).situation.asOf).toBe('2026-12-01');
     expect(must(household(steady, TODAY)).cushionTargetMonths).toBe(3);
+  });
+
+  test('saved in the first shape: everything else is the bills less the debt payments in them', () => {
+    const old = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: OLD })]));
+    expect(old.errors).toEqual([]);
+    expect(must(household(old, TODAY))).toMatchObject({ situation: { ...SITUATION, asOf: '2026-12-05' }, debtToIncomeBp: 2_701, cushionTenths: 43 });
+    const odd = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...OLD, billsCents: cents('1000') } })]));
+    expect(must(household(odd, TODAY)).situation.livingCents).toBe(0);
   });
 
   test('closed loans require nothing; every open loan counts', () => {
@@ -118,7 +130,7 @@ describe('household rows', () => {
     expect(must(household(two, TODAY)).debtPaymentsCents).toBe(cents('1882.92'));
     const closed = replay([...ledger(), { id: 'C1', kind: 'loan-update', at: noon('2026-12-02'), tz: TZ, loan: 'h', closed: true }]);
     expect(requiredPayment(must(closed.loans[0]), TODAY)).toBe(0);
-    expect(must(household(closed, TODAY)).debtPaymentsCents).toBe(cents('1500'));
+    expect(must(household(closed, TODAY))).toMatchObject({ loanPayments: [], debtPaymentsCents: cents('1500'), mustPayCents: cents('5200') });
   });
 });
 
@@ -263,7 +275,9 @@ describe('validation', () => {
   test('situation and steadiness', () => {
     expect(parseEntry(settings('S', TODAY, { situation: SITUATION, incomeSteadiness: 'shaky' })).ok).toBe(true);
     expect(parseEntry(settings('S', TODAY, { situation: { ...SITUATION, savingsCents: -1 } })).ok).toBe(false);
-    expect(parseEntry(settings('S', TODAY, { situation: { incomeCents: 1, otherDebtCents: 1, billsCents: 1 } as SituationInput })).ok).toBe(false);
+    expect(parseEntry(settings('S', TODAY, { situation: OLD })).ok).toBe(true);
+    expect(parseEntry(settings('S', TODAY, { situation: { incomeCents: 1, otherDebtCents: 1, billsCents: 1 } as OldSituationInput })).ok).toBe(false);
+    expect(parseEntry(settings('S', TODAY, { situation: { ...SITUATION, billsCents: 1 } as SituationInput })).ok).toBe(false);
     expect(parseEntry(settings('S', TODAY, { incomeSteadiness: 'fine' as 'okay' })).ok).toBe(false);
   });
 });

@@ -36,7 +36,7 @@ describe('Can you keep it? wording', () => {
 
 const loan = { id: 'l1', closed: false, dayCount: 'actual/365' } as Loan;
 const s = { principalOwedCents: 400_964, availableCreditCents: 599_036, aprMillionths: 77_500, monthlyInterestCents: 2_590 } as LoanSummary;
-const h = (over: Partial<Household>): Household => ({ situation: { incomeCents: 1, otherDebtCents: 0, billsCents: 1, savingsCents: 0, asOf: '2026-12-01' }, debtPaymentsCents: 0, debtToIncomeBp: 2_500, cushionTenths: 61, cushionTargetMonths: 6, ...over });
+const h = (over: Partial<Household>): Household => ({ situation: { incomeCents: 1, otherDebtCents: 0, livingCents: 1, savingsCents: 0, asOf: '2026-12-01' }, loanPayments: [], debtPaymentsCents: 0, debtToIncomeBp: 2_500, mustPayCents: 1, cushionTenths: 61, cushionTargetMonths: 6, ...over });
 
 describe('If you draw more: debt of income and savings cover', () => {
   const draw = async (dollars: string) => {

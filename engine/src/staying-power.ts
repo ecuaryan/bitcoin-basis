@@ -100,41 +100,54 @@ function shareOfIncomeBp(debtCents: Cents, incomeCents: Cents): number | null {
   return incomeCents <= 0 ? null : Number((BigInt(debtCents) * 10_000n + BigInt(incomeCents) - 1n) / BigInt(incomeCents));
 }
 
-/** Months of bills savings cover, in tenths, rounded down so it never overstates; null with no bills. */
-function cushionTenthsOf(savingsCents: Cents, billsCents: Cents): number | null {
-  return billsCents <= 0 ? null : Number((BigInt(savingsCents) * 10n) / BigInt(billsCents));
+/** Months of must-pays savings cover, in tenths, rounded down so it never overstates; null with nothing to pay. */
+function cushionTenthsOf(savingsCents: Cents, mustPayCents: Cents): number | null {
+  return mustPayCents <= 0 ? null : Number((BigInt(savingsCents) * 10n) / BigInt(mustPayCents));
 }
 
-/** The household-wide rows: debt payments of income and months of bills savings cover. */
+/** One open loan's required payment a month. */
+export interface LoanPayment {
+  loanId: LoanId;
+  name: string;
+  cents: Cents;
+}
+
+/** The household-wide rows: debt payments of income and months of must-pays savings cover. */
 export interface Household {
   situation: Situation;
+  /** Each open loan's required payment now (with `draw`, that loan's after the draw). */
+  loanPayments: readonly LoanPayment[];
   /** Other debt payments + every open loan's required payment. */
   debtPaymentsCents: Cents;
   /** Null with no income. */
   debtToIncomeBp: number | null;
-  /** Savings ÷ (bills + every open loan's required payment). Null with neither. */
+  /** Debt payments + everything else. */
+  mustPayCents: Cents;
+  /** Savings ÷ `mustPayCents`. Null with nothing to pay. */
   cushionTenths: number | null;
   cushionTargetMonths: number;
 }
 
 /**
- * The household rows on `today` (null until income, bills and savings are saved). Bills are saved without the loans
- * tracked here: their required payments are added, so the months of savings follow the payments (and a payment that
- * rises when interest-only ends). With `draw`, as if that loan owed `cents` more.
+ * The household rows on `today` (null until income, debts, everything else and savings are saved). The loans tracked
+ * here are not typed in: their required payments are added, so the rows follow the payments (and a payment that rises
+ * when interest-only ends). With `draw`, as if that loan owed `cents` more.
  */
 export function household(state: LedgerState, today: LocalDate, draw?: { loanId: LoanId; cents: Cents }): Household | null {
   const situation = state.settings.situation;
   if (situation === null) return null;
-  const loans = state.loans.filter((l) => !l.closed);
-  const required = sum(loans.map((l) => requiredPayment(l, today)));
-  const drawn = draw === undefined ? undefined : loans.find((l) => l.id === draw.loanId);
-  const extra = drawn === undefined || draw === undefined ? 0 : requiredPayment(drawn, today, draw.cents) - requiredPayment(drawn, today);
-  const debtPaymentsCents = situation.otherDebtCents + required + extra;
+  const loanPayments = state.loans
+    .filter((l) => !l.closed)
+    .map((l) => ({ loanId: l.id, name: l.name, cents: requiredPayment(l, today, draw !== undefined && draw.loanId === l.id ? draw.cents : 0) }));
+  const debtPaymentsCents = situation.otherDebtCents + sum(loanPayments.map((p) => p.cents));
+  const mustPayCents = debtPaymentsCents + situation.livingCents;
   return {
     situation,
+    loanPayments,
     debtPaymentsCents,
     debtToIncomeBp: shareOfIncomeBp(debtPaymentsCents, situation.incomeCents),
-    cushionTenths: cushionTenthsOf(situation.savingsCents, situation.billsCents + required + extra),
+    mustPayCents,
+    cushionTenths: cushionTenthsOf(situation.savingsCents, mustPayCents),
     cushionTargetMonths: CUSHION_MONTHS[state.settings.incomeSteadiness],
   };
 }

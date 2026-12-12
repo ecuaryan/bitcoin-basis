@@ -300,7 +300,14 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch, ent
   // Older versions' settings (RETIRED_SETTINGS) are accepted and ignored.
   const kept = Object.fromEntries(Object.entries(patch).filter(([k]) => !(RETIRED_SETTINGS as readonly string[]).includes(k))) as Omit<SettingsPatch, keyof RetiredSettings>;
   // Income, bills and savings are dated by the entry that saved them.
-  const situation = patch.situation === undefined ? settings.situation : { ...patch.situation, asOf: entryDate };
+  const p = patch.situation;
+  // The first shape's bills held the other debt payments: everything else is what is left of them.
+  const situation =
+    p === undefined
+      ? settings.situation
+      : 'billsCents' in p
+        ? { incomeCents: p.incomeCents, otherDebtCents: p.otherDebtCents, livingCents: Math.max(0, p.billsCents - p.otherDebtCents), savingsCents: p.savingsCents, asOf: entryDate }
+        : { ...p, asOf: entryDate };
   const next = { ...settings, ...kept, situation, carryforwardByYear: { ...settings.carryforwardByYear, ...patch.carryforwardByYear } };
   if (patch.carryforwardStCents === undefined && patch.carryforwardLtCents === undefined && patch.carryforwardYear === undefined) return next;
   const year = next.carryforwardYear ?? entryYear;

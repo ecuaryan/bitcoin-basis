@@ -59,4 +59,4 @@ export {
   type OpeningLotsImportOptions,
 } from './io.ts';
 export * from './planner/index.ts';
-export { addMonths, amortizedPayment, CUSHION_MONTHS, DEBT_GUIDELINE_BP, dueDateOf, household, interestOnlyEnd, paceOf, PACE_MONTHS, REFINANCE_YEARS, requiredPayment, wholeMonthsBetween, type Household, type InterestOnlyEnd } from './staying-power.ts';
+export { addMonths, amortizedPayment, CUSHION_MONTHS, DEBT_GUIDELINE_BP, dueDateOf, household, interestOnlyEnd, paceOf, PACE_MONTHS, REFINANCE_YEARS, requiredPayment, wholeMonthsBetween, type Household, type InterestOnlyEnd, type LoanPayment } from './staying-power.ts';
