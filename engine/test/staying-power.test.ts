@@ -3,8 +3,9 @@
  * each test's note); all data here is made up.
  */
 import { describe, expect, test } from 'vitest';
+import { loanSummary } from '../src/loans.ts';
 import { replay } from '../src/replay.ts';
-import { addMonths, amortizedPayment, dueDateOf, household, interestOnlyEnd, paceOf, requiredPayment, wholeMonthsBetween } from '../src/staying-power.ts';
+import { addMonths, amortizedPayment, breakEvenPath, dueDateOf, household, interestOnlyEnd, paceOf, requiredPayment, wholeMonthsBetween } from '../src/staying-power.ts';
 import type { Entry, LoanEntry, OldSituationInput, SettingsEntry, SituationInput } from '../src/types.ts';
 import { parseEntry } from '../src/validate.ts';
 import { buy, cents, noon, sats, sell, TZ, wallet } from './helpers.ts';
@@ -263,6 +264,45 @@ describe('interestOnlyEnd', () => {
     expect(interestOnlyEnd(closed, 'h', PRICE, TODAY)).toBeNull();
     const bare = replay(ledger().filter((e) => e.kind !== 'settings'));
     expect(must(interestOnlyEnd(bare, 'h', PRICE, TODAY)).debtToIncomeThenBp).toBeNull();
+  });
+});
+
+describe('breakEvenPath', () => {
+  test('today, each month, and the end: a straight climb to the card’s break-even by then (Decimal: 107,240.42 · 107,898.64)', () => {
+    const state = replay(ledger());
+    const path = must(breakEvenPath(state, 'h', PRICE, TODAY));
+    const end = must(interestOnlyEnd(state, 'h', PRICE, TODAY));
+    // Today: (50,000 + 3,620.21) ÷ 0.5 BTC, the loan card's break-even price.
+    expect(path[0]).toMatchObject({ date: TODAY, cents: cents('107240.42'), growthPerYearTenths: null });
+    expect(path[0]?.cents).toBe(must(loanSummary(state, 'h', PRICE, TODAY)).breakEvenPriceCents);
+    // Jan 11, 2027 (31 days): 50,000 × 7.75% × 31 ÷ 365 = 329.11 more interest.
+    expect(path[1]).toMatchObject({ date: '2027-01-11', cents: cents('107898.64') });
+    // 102 whole months, then Jul 1, 2035 itself: the same figures as the card.
+    expect(path).toHaveLength(104);
+    expect(path[102]?.date).toBe('2035-06-11');
+    expect(path.at(-1)).toMatchObject({ date: end.date, cents: end.breakEvenThenCents, riseNeededTenths: end.riseNeededTenths, growthPerYearTenths: end.growthPerYearTenths });
+    for (let i = 1; i < path.length; i += 1) expect(must(path[i]).cents).toBeGreaterThan(must(path[i - 1]).cents);
+    // The yearly rise only from a year out.
+    expect(path.slice(0, 12).every((p) => p.growthPerYearTenths === null && p.riseNeededTenths !== null)).toBe(true);
+    expect(path[12]?.growthPerYearTenths).not.toBeNull();
+  });
+
+  test('a price above the early break-even: no rise until the line passes it; no price, no rise', () => {
+    const path = must(breakEvenPath(replay(ledger()), 'h', cents('120000'), TODAY));
+    expect(path[0]).toMatchObject({ riseNeededTenths: null, growthPerYearTenths: null });
+    expect(path.at(-1)?.riseNeededTenths).not.toBeNull();
+    expect(must(breakEvenPath(replay(ledger()), 'h', null, TODAY)).every((p) => p.riseNeededTenths === null)).toBe(true);
+  });
+
+  test('null with no end ahead, nothing to cover, or no open loan', () => {
+    expect(breakEvenPath(replay(ledger({})), 'h', PRICE, TODAY)).toBeNull();
+    expect(breakEvenPath(replay(ledger({ interestOnlyUntil: '2026-06-30' })), 'h', PRICE, TODAY)).toBeNull();
+    expect(breakEvenPath(replay(ledger({ interestOnlyUntil: TODAY })), 'h', PRICE, TODAY)).toBeNull();
+    expect(breakEvenPath(replay(ledger()), 'zz', PRICE, TODAY)).toBeNull();
+    const sold = replay(ledger(undefined, [sell('X1', 'ex', '2026-06-01', [{ lotId: 'P1', sats: sats('0.5') }], '60000')]));
+    expect(breakEvenPath(sold, 'h', PRICE, TODAY)).toBeNull();
+    const closed = replay([...ledger(), { id: 'C1', kind: 'loan-update', at: noon('2026-12-02'), tz: TZ, loan: 'h', closed: true }]);
+    expect(breakEvenPath(closed, 'h', PRICE, TODAY)).toBeNull();
   });
 });
 

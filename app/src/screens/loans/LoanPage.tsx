@@ -34,6 +34,7 @@ import { CloseLoanSheet, LoanSettingsSheet, PaymentSheet, RateSheet, useReopen }
 import { ManagePurchasesSheet } from './LoanSetup.tsx';
 import { canDrawMore, DrawSlider } from './draw-slider.tsx';
 import { KeepIt } from './keep-it.tsx';
+import { BreakEvenLine } from './break-even-line.tsx';
 import { useLoanWriter } from './loan-writer.ts';
 
 
@@ -43,8 +44,11 @@ const runOf = (item: EntryItem): EntryRun => ({ item, count: 1, items: [item], n
 
 // ---- Is it paying off? --------------------------------------------------------------------------
 
-/** The Bitcoin side: the Holdings card's top half (`LoanTop`) without what is owed (the loan card shows it), with its "?"s. */
-function PayingOff({ s }: { s: LoanSummary }) {
+/**
+ * The Bitcoin side: the Holdings card's top half (`LoanTop`) without what is owed (the loan card shows it), with its
+ * "?"s, and the break-even line ahead, to read the break-even for any day it might be paid off.
+ */
+function PayingOff({ loan, s }: { loan: Loan; s: LoanSummary }) {
   const estimate = useHelp('What is in this number?', LOAN_RESULT_HELP);
   const breakEven = useHelp('What is in the break-even price?', BREAK_EVEN_HELP);
   const payoff = useHelp('What does paying it off today use?', PAYOFF_HELP);
@@ -52,6 +56,7 @@ function PayingOff({ s }: { s: LoanSummary }) {
     <Card as="section" id="paying-off" aria-label="Is it paying off?" className="@container flex scroll-mt-4 flex-col gap-4 lg:gap-5 lg:px-6 lg:py-5">
       <h2 className="m-0 text-[15px] font-semibold">Is it paying off?</h2>
       <LoanTop s={s} extras={{ estimate, breakEven, payoff }} credit={false} />
+      <BreakEvenLine loan={loan} />
     </Card>
   );
 }
@@ -380,7 +385,7 @@ export function LoanPage() {
       <StatementCheck key={`${loan.id}-${s.statements.length}`} loan={loan} s={s} onPay={() => setSheet('pay')} />
     </TheLoan>
   );
-  const payingOff = <PayingOff s={s} />;
+  const payingOff = <PayingOff loan={loan} s={s} />;
   const keep = <KeepIt loan={loan} s={s} onSettings={() => setSheet('settings')} />;
   const history = (
     <History

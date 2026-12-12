@@ -1,7 +1,7 @@
-import { formatAprPercent, household, interestOnlyEnd, loanPurchases, loanSummary, planBuy, replay } from '@bitcoin-basis/engine';
+import { breakEvenPath, formatAprPercent, household, interestOnlyEnd, loanPurchases, loanSummary, planBuy, replay } from '@bitcoin-basis/engine';
 import { expect, test, type Page } from '@playwright/test';
 import { buildDemoBook, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY } from '../src/demo/demo-data.ts';
-import { formatMoney, groupedBtc, shortBtc } from '../src/lib/format.ts';
+import { formatMoney, groupedBtc, shortBtc, shortDate } from '../src/lib/format.ts';
 import { setUp } from './fake.ts';
 import { expectNoViolations, go, openDemo } from './helpers.ts';
 
@@ -534,6 +534,47 @@ test('If you draw more: the slider shows what is owed, the monthly interest, wha
   await expect(page.getByLabel('Spend')).toHaveValue('2,000.00');
   await expect(page.getByLabel('Paid with')).toHaveValue(DEMO_LOAN_ID);
   await expect(page.getByText('$38.81 a month')).toBeVisible();
+});
+
+test('Break-even ahead: hover or drag along the line to read the break-even for the day it is paid off; it ends at the card’s break-even by then', async ({ page }) => {
+  const state = replay(buildDemoBook().entries);
+  const path = breakEvenPath(state, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY);
+  const end = interestOnlyEnd(state, DEMO_LOAN_ID, DEMO_PRICE_CENTS, DEMO_TODAY);
+  if (path === null || end === null || end.breakEvenThenCents === null) throw new Error('the demo has no break-even ahead');
+  const dollars = (cents: number) => formatMoney(Math.ceil(cents / 100) * 100, { precision: 'dollars' });
+  expect(path.at(-1)?.cents).toBe(end.breakEvenThenCents);
+  await openDemo(page);
+  await go(page, `/loans/${DEMO_LOAN_ID}`);
+  const ahead = page.getByRole('region', { name: 'Is it paying off?' }).getByRole('region', { name: 'Break-even ahead' });
+  const readout = ahead.getByTestId('break-even-readout');
+  // At rest: the end, the same figure as "Break-even by then".
+  await expect(readout).toContainText(`Break-even if paid off Jun 30, 2035≈ about ${dollars(end.breakEvenThenCents)}`);
+  await expect(ahead).toContainText('At today’s rateInterest only');
+  await expect(ahead).toContainText('Price now');
+  // Hover along it: an earlier day, a lower break-even.
+  const line = ahead.getByRole('slider', { name: 'Break-even by the day it is paid off' });
+  await line.scrollIntoViewIfNeeded();
+  const box = await line.boundingBox();
+  if (box === null) throw new Error('no line');
+  await page.mouse.move(box.x + 0.5, box.y + box.height / 2);
+  const today = path[0];
+  if (today === undefined) throw new Error('no first point');
+  await expect(readout).toContainText(`Break-even if paid off today≈ about ${dollars(today.cents)}`);
+  // The demo's price is above today's break-even.
+  await expect(readout).toContainText('Today’s price is above it');
+  // The keyboard walks it a month at a time.
+  await line.focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  const next = path[1];
+  if (next === undefined) throw new Error('no second point');
+  await expect(line).toHaveAttribute('aria-valuenow', '1');
+  expect(await line.getAttribute('aria-valuetext')).toContain(`If paid off ${shortDate(next.date)}: break-even about ${dollars(next.cents)}`);
+  await expectNoViolations(page);
+  // Hide amounts: the figures and today's price line go.
+  await page.getByRole('button', { name: 'Hide amounts' }).first().click();
+  await expect(readout).toContainText('$•••••');
+  await expect(ahead).not.toContainText('Price now');
 });
 
 test('Can you keep it?: the engine’s figures for the demo, steadiness sets the savings to aim for, the bills sheet starts from what was saved, and Hide amounts masks it', async ({ page }) => {

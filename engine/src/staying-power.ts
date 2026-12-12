@@ -5,7 +5,7 @@
  */
 import { sum } from './book.ts';
 import { dayNumber, yearOf } from './dates.ts';
-import { aprOn, loanSummary, monthlyInterest } from './loans.ts';
+import { aprOn, loanSummary, monthlyInterest, type LoanSummary } from './loans.ts';
 import { monthlyIncomeOn } from './income.ts';
 import { divRoundHalfUp, SATS_PER_BTC, type Cents } from './money.ts';
 import type { IncomeSteadiness, LedgerState, LocalDate, Loan, LoanId, Situation } from './types.ts';
@@ -204,6 +204,54 @@ export interface InterestOnlyEnd {
   debtToIncomeThenBp: number | null;
 }
 
+/** What the break-even ahead is built from: today's break-even cost, and the purchases' part of today's balance and rate. */
+interface Ahead {
+  heldSats: number;
+  costCents: Cents;
+  purchasesOwedCents: Cents;
+  apr: number;
+  dayCount: Loan['dayCount'];
+}
+
+function aheadOf(loan: Loan, s: LoanSummary, today: LocalDate): Ahead {
+  // The purchases' part of the balance: repayments go to money drawn for other things first (as the interest split does).
+  const owedNow = s.principalOwedCents;
+  const otherOwed = Math.min(owedNow, Math.max(0, s.otherDrawsCents - s.principalRepaidCents));
+  return {
+    heldSats: s.heldSats,
+    costCents: s.purchasesCostCents + s.interestOnPurchasesCents + s.unpaidInterestOnPurchasesCents - s.proceedsCents - s.recoveredCents,
+    purchasesOwedCents: owedNow - otherOwed,
+    apr: aprOn(loan, today),
+    dayCount: loan.dayCount,
+  };
+}
+
+/**
+ * ESTIMATE: the break-even price `days` from today: today's break-even cost plus the purchases' interest from tomorrow
+ * for that many days at today's rate on their part of today's balance (no paydown assumed, so it is never understated),
+ * per BTC held, half-up. Null with nothing held, or when coins that already left cover it all.
+ */
+function breakEvenIn(a: Ahead, days: number): Cents | null {
+  const futureInterest = Number(divRoundHalfUp(BigInt(a.purchasesOwedCents) * BigInt(a.apr) * BigInt(days), MILLION * yearDays(a.dayCount)));
+  const cost = a.costCents + futureInterest;
+  return a.heldSats === 0 || cost <= 0 ? null : Number(divRoundHalfUp(BigInt(cost) * BigInt(SATS_PER_BTC), BigInt(a.heldSats)));
+}
+
+const NO_RISE = { riseNeededTenths: null, growthPerYearTenths: null } as const;
+
+/**
+ * How far above `priceCents` a break-even `days` away is, in tenths of a percent rounded up, and the same as a yearly
+ * rise, compounded, with a year or more to go. Both null with no price or no break-even, or the price already at or above.
+ */
+function riseTo(breakEvenCents: Cents | null, priceCents: Cents | null, days: number): { riseNeededTenths: number | null; growthPerYearTenths: number | null } {
+  if (breakEvenCents === null || priceCents === null || priceCents <= 0 || priceCents >= breakEvenCents) return NO_RISE;
+  const ratio = breakEvenCents / priceCents;
+  return {
+    riseNeededTenths: Math.ceil((ratio - 1) * 1000 - 1e-9),
+    growthPerYearTenths: days < 365 ? null : Math.ceil((ratio ** (365 / days) - 1) * 1000 - 1e-9),
+  };
+}
+
 /** What owning a loan's coins looks like at the end of its interest-only period, as of `today` at `priceCents`. */
 export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: Cents | null, today: LocalDate): InterestOnlyEnd | null {
   const loan = state.loans.find((l) => l.id === loanId);
@@ -218,17 +266,12 @@ export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: 
   const owedThen = Math.max(0, owedNow - pace * monthsAway);
   const dueDate = dueDateOf(loan) as LocalDate;
   const overdue = dueDate < today && owedNow > 0;
-  // The purchases' part of the balance: repayments go to money drawn for other things first (as the interest split does).
-  const otherOwed = Math.min(owedNow, Math.max(0, s.otherDrawsCents - s.principalRepaidCents));
   const days = passed ? 0 : dayNumber(date) - dayNumber(today);
-  const futureInterest = Number(divRoundHalfUp(BigInt(owedNow - otherOwed) * BigInt(apr) * BigInt(days), MILLION * yearDays(loan.dayCount)));
-  const cost = s.purchasesCostCents + s.interestOnPurchasesCents + s.unpaidInterestOnPurchasesCents - s.proceedsCents - s.recoveredCents + futureInterest;
-  const breakEvenThenCents = s.heldSats === 0 || cost <= 0 ? null : Number(divRoundHalfUp(BigInt(cost) * BigInt(SATS_PER_BTC), BigInt(s.heldSats)));
+  const ahead = aheadOf(loan, s, today);
+  const breakEvenThenCents = breakEvenIn(ahead, days);
   // Held coins with nothing left to cover (what already left covers it all) are above break-even at any price.
   const aboveAlready = s.heldSats > 0 && (breakEvenThenCents === null || (priceCents !== null && priceCents >= breakEvenThenCents));
-  const ratio = passed || aboveAlready || breakEvenThenCents === null || priceCents === null || priceCents <= 0 ? null : breakEvenThenCents / priceCents;
-  const riseNeededTenths = ratio === null ? null : Math.ceil((ratio - 1) * 1000 - 1e-9);
-  const growthPerYearTenths = ratio === null || days < 365 ? null : Math.ceil((ratio ** (365 / days) - 1) * 1000 - 1e-9);
+  const { riseNeededTenths, growthPerYearTenths } = passed ? NO_RISE : riseTo(breakEvenThenCents, priceCents, days);
   const refinance = loan.repayYears === null || overdue;
   const paymentYears = refinance ? REFINANCE_YEARS : (loan.repayYears as number);
   const paymentThenCents = passed && !refinance ? requiredPayment(loan, today) : amortizedPayment(owedNow, apr, loan.dayCount, paymentYears * 12);
@@ -255,3 +298,38 @@ export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: 
   };
 }
 
+
+/** One day on the break-even line: the price the coins need that day to cover their cost and interest. */
+export interface BreakEvenPoint {
+  date: LocalDate;
+  /** ESTIMATE, as `InterestOnlyEnd.breakEvenThenCents` with that day as the end. */
+  cents: Cents;
+  /** How far above today's price, in tenths of a percent, rounded up; null at or below it, or with no price. */
+  riseNeededTenths: number | null;
+  /** The same as a rise a year, compounded; only for a day a year or more away. */
+  growthPerYearTenths: number | null;
+}
+
+/**
+ * ESTIMATE: the break-even price from today to the end of the interest-only period, at today's rate and today's balance
+ * (no paydown): today, the same day each month after, and the end itself, so the last point is the card's
+ * `breakEvenThenCents`. Null when there is no such end ahead, or no break-even (nothing held, or covered already).
+ */
+export function breakEvenPath(state: LedgerState, loanId: LoanId, priceCents: Cents | null, today: LocalDate): BreakEvenPoint[] | null {
+  const loan = state.loans.find((l) => l.id === loanId);
+  const s = loanSummary(state, loanId, priceCents, today);
+  if (loan === undefined || s === null || loan.closed || loan.interestOnlyUntil === null || loan.interestOnlyUntil <= today) return null;
+  const end = loan.interestOnlyUntil;
+  const ahead = aheadOf(loan, s, today);
+  const dates: LocalDate[] = [];
+  for (let k = 0, d = today; d < end; k += 1, d = addMonths(today, k)) dates.push(d);
+  dates.push(end);
+  const points: BreakEvenPoint[] = [];
+  for (const date of dates) {
+    const days = dayNumber(date) - dayNumber(today);
+    const cents = breakEvenIn(ahead, days);
+    if (cents === null) return null;
+    points.push({ date, cents, ...riseTo(cents, priceCents, days) });
+  }
+  return points;
+}
