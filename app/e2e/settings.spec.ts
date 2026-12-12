@@ -142,3 +142,42 @@ test('choosing the default state (Idaho) or filing status (Single) is saved, and
   await expect(page.getByLabel('State')).toHaveValue('ID');
   await expect(page.getByLabel('Filing status')).toHaveValue('single');
 });
+
+test('Income changed: a pay cut from a date, the year’s income for taxes by days, today’s pay on Can you keep it?, then moved and removed', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/settings');
+  const taxes = page.getByRole('region', { name: 'Filing and income' });
+  await expect(taxes.getByLabel('Wages and other income (a year)')).toHaveValue('130,000');
+  await taxes.getByRole('button', { name: 'Income changed' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Income changed' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toContainText('Enter the new income (0 for none).');
+  await sheet.getByLabel('New income (a year)').fill('117000');
+  await sheet.getByLabel('From').fill('2026-11-01');
+  await expectNoViolations(page);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(taxes.getByLabel('Wages and other income (a year), before Nov 1, 2026')).toHaveValue('130,000');
+  await expect(taxes).toContainText('From Nov 1, 2026$117,000 a year');
+  // 304 days at $130,000 + 61 at $117,000, ÷ 365 = $127,827.397… → $127,827.40.
+  await expect(taxes).toContainText('For 2026 taxes: $127,827.40, each amount for the days it applied.');
+
+  // Today's pay, $117,000 ÷ 12 = $9,750: ($2,600 + $25.90) ÷ $9,750 = 26.9% → 27%.
+  await go(page, '/loans/loan-home-equity');
+  const card = page.getByRole('region', { name: 'Can you keep it?' });
+  await expect(card).toContainText('Debt payments27% of income');
+
+  // Moved to another day, then removed: back to one income all year.
+  await go(page, '/settings');
+  await taxes.getByRole('button', { name: /From Nov 1, 2026/ }).click();
+  const edit = page.getByRole('dialog', { name: 'Income change' });
+  await edit.getByLabel('From').fill('2026-12-01');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(taxes).toContainText('From Dec 1, 2026$117,000 a year');
+  await expect(taxes).not.toContainText('From Nov 1, 2026');
+  await taxes.getByRole('button', { name: /From Dec 1, 2026/ }).click();
+  await edit.getByRole('button', { name: 'Remove this change' }).click();
+  await expect(edit).toBeHidden();
+  await expect(taxes.getByLabel('Wages and other income (a year)')).toHaveValue('130,000');
+  await expect(taxes).not.toContainText('For 2026 taxes');
+});

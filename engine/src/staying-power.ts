@@ -6,6 +6,7 @@
 import { sum } from './book.ts';
 import { dayNumber, yearOf } from './dates.ts';
 import { aprOn, loanSummary, monthlyInterest } from './loans.ts';
+import { monthlyIncomeOn } from './income.ts';
 import { divRoundHalfUp, SATS_PER_BTC, type Cents } from './money.ts';
 import type { IncomeSteadiness, LedgerState, LocalDate, Loan, LoanId, Situation } from './types.ts';
 
@@ -115,6 +116,8 @@ export interface LoanPayment {
 /** The household-wide rows: debt payments of income and months of must-pays savings cover. */
 export interface Household {
   situation: Situation;
+  /** Income a month before tax, as in effect today (Settings). */
+  incomeCents: Cents;
   /** Each open loan's required payment now (with `draw`, that loan's after the draw). */
   loanPayments: readonly LoanPayment[];
   /** Other debt payments + every open loan's required payment. */
@@ -141,11 +144,13 @@ export function household(state: LedgerState, today: LocalDate, draw?: { loanId:
     .map((l) => ({ loanId: l.id, name: l.name, cents: requiredPayment(l, today, draw !== undefined && draw.loanId === l.id ? draw.cents : 0) }));
   const debtPaymentsCents = situation.otherDebtCents + sum(loanPayments.map((p) => p.cents));
   const mustPayCents = debtPaymentsCents + situation.livingCents;
+  const incomeCents = monthlyIncomeOn(state.settings, today);
   return {
     situation,
+    incomeCents,
     loanPayments,
     debtPaymentsCents,
-    debtToIncomeBp: shareOfIncomeBp(debtPaymentsCents, situation.incomeCents),
+    debtToIncomeBp: shareOfIncomeBp(debtPaymentsCents, incomeCents),
     mustPayCents,
     cushionTenths: cushionTenthsOf(situation.savingsCents, mustPayCents),
     cushionTargetMonths: CUSHION_MONTHS[state.settings.incomeSteadiness],
@@ -228,7 +233,7 @@ export function interestOnlyEnd(state: LedgerState, loanId: LoanId, priceCents: 
   const paymentYears = refinance ? REFINANCE_YEARS : (loan.repayYears as number);
   const paymentThenCents = passed && !refinance ? requiredPayment(loan, today) : amortizedPayment(owedNow, apr, loan.dayCount, paymentYears * 12);
   const h = household(state, today);
-  const debtToIncomeThenBp = h === null ? null : shareOfIncomeBp(h.debtPaymentsCents - requiredPayment(loan, today) + paymentThenCents, h.situation.incomeCents);
+  const debtToIncomeThenBp = h === null ? null : shareOfIncomeBp(h.debtPaymentsCents - requiredPayment(loan, today) + paymentThenCents, h.incomeCents);
   return {
     date,
     repayYears: loan.repayYears,

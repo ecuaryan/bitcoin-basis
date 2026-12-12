@@ -13,6 +13,7 @@ export const APPRAISAL_THRESHOLD_CENTS = 500_000;
 export const DEFAULT_SETTINGS: Settings = {
   filingStatus: 'single',
   wagesCents: 0,
+  incomeChanges: [],
   state: { kind: 'flat', state: 'ID' },
   carryforwardStCents: 0,
   carryforwardLtCents: 0,

@@ -37,6 +37,8 @@ const SETTING_LABELS: Record<string, string> = {
   timeZone: 'time zone',
   situation: 'income, bills and savings',
   incomeSteadiness: 'how steady income is',
+  incomeChange: 'income',
+  removeIncomeChange: 'income change removed',
 };
 /** One changed setting in words, e.g. `Time zone America/Boise`. */
 export function describeSettingChange(key: string, value: unknown): string {

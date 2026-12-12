@@ -390,7 +390,7 @@ function demoLoan(coins: readonly Entry[]): Entry[] {
   const drawn = (owed?.draws ?? []).reduce((n, d) => n + d.cents, 0) - (owed?.payments ?? []).reduce((n, p) => n + p.principalCents, 0);
   add(at('2026-10-31', 20), { kind: 'loan-statement', loan: DEMO_LOAN_ID, balanceCents: drawn });
   // Made-up household numbers for "Can you keep it?" (income is the demo's yearly wages ÷ 12).
-  add(at('2026-11-20', 18), { kind: 'settings', patch: { situation: { incomeCents: 1_083_333, otherDebtCents: 260_000, livingCents: 460_000, savingsCents: 3_100_000 } } });
+  add(at('2026-11-20', 18), { kind: 'settings', patch: { situation: { otherDebtCents: 260_000, livingCents: 460_000, savingsCents: 3_100_000 } } });
   return out;
 }
 

@@ -106,10 +106,13 @@ const isSettingsPatch = matches({
   // Debt payments and everything else apart; the first shape (all bills, debt payments in them) is still read.
   situation: opt(
     (v) =>
+      matches({ otherDebtCents: req(isCents), livingCents: req(isCents), savingsCents: req(isCents) })(v) ||
       matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), livingCents: req(isCents), savingsCents: req(isCents) })(v) ||
       matches({ incomeCents: req(isCents), otherDebtCents: req(isCents), billsCents: req(isCents), savingsCents: req(isCents) })(v),
   ),
   incomeSteadiness: opt(oneOf(INCOME_STEADINESS)),
+  incomeChange: opt(matches({ from: req(isDate), yearlyCents: req(isCents) })),
+  removeIncomeChange: opt(isDate),
 });
 
 const wallet = req(isText);

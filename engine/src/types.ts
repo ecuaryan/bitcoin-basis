@@ -323,10 +323,8 @@ export type StateTaxSetting =
 export type IncomeSteadiness = 'shaky' | 'okay' | 'steady';
 export const INCOME_STEADINESS: readonly IncomeSteadiness[] = ['shaky', 'okay', 'steady'];
 
-/** The household's money each month, for "Can you keep it?" (docs/loans-spec.md). Positive cents. */
+/** The household's money each month, for "Can you keep it?" (docs/loans-spec.md). Positive cents. Income is in Settings. */
 export interface SituationInput {
-  /** Household income now, a month, before tax. */
-  readonly incomeCents: Cents;
   /** Debt payments a month other than loans tracked here (mortgage, car, cards). */
   readonly otherDebtCents: Cents;
   /** Everything else that must be paid a month, debt payments left out (food, utilities, insurance…). */
@@ -334,12 +332,18 @@ export interface SituationInput {
   /** Cash the household could live on (not Bitcoin). */
   readonly savingsCents: Cents;
 }
-/** The first shape saved (Dec 2026): all bills, the other debt payments in them. */
-export interface OldSituationInput {
-  readonly incomeCents: Cents;
-  readonly otherDebtCents: Cents;
-  readonly billsCents: Cents;
-  readonly savingsCents: Cents;
+/**
+ * Shapes saved before (Dec 2026), still read: with income a month (now taken from Settings), and the first one with all
+ * bills, the other debt payments in them.
+ */
+export type OldSituationInput =
+  | { readonly incomeCents: Cents; readonly otherDebtCents: Cents; readonly livingCents: Cents; readonly savingsCents: Cents }
+  | { readonly incomeCents: Cents; readonly otherDebtCents: Cents; readonly billsCents: Cents; readonly savingsCents: Cents };
+
+/** A new yearly income, before tax, from a date on (a raise, a cut, a new job; $0 for no work). */
+export interface IncomeChange {
+  readonly from: LocalDate;
+  readonly yearlyCents: Cents;
 }
 export interface Situation extends SituationInput {
   /** The local date of the settings entry that saved it. */
@@ -348,7 +352,10 @@ export interface Situation extends SituationInput {
 
 export interface Settings {
   readonly filingStatus: FilingStatus;
+  /** Wages and other income a year, before tax, before any `incomeChanges` (docs/engine-spec.md, "Income"). */
   readonly wagesCents: Cents;
+  /** Changes to that income, one per date, in date order. */
+  readonly incomeChanges: readonly IncomeChange[];
   readonly state: StateTaxSetting;
   /** The latest losses from past years saved (positive cents) and the year they are for; also kept in `carryforwardByYear`. */
   readonly carryforwardStCents: Cents;
@@ -379,7 +386,13 @@ export interface RetiredSettings {
 }
 export const RETIRED_SETTINGS: readonly (keyof RetiredSettings)[] = ['givingEnabled', 'givingName', 'givingPercentBp', 'givingMode', 'earlierMoneyInCents'];
 /** A settings entry's patch: the fields it changes (`situation` without its date: replay dates it by the entry). */
-export type SettingsPatch = Partial<Omit<Settings, 'situation'>> & { readonly situation?: SituationInput | OldSituationInput } & RetiredSettings;
+export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges'>> & {
+  readonly situation?: SituationInput | OldSituationInput;
+  /** Adds a change, or replaces the one on its date. */
+  readonly incomeChange?: IncomeChange;
+  /** Removes the change on this date (applied before `incomeChange`, so one entry can move a change). */
+  readonly removeIncomeChange?: LocalDate;
+} & RetiredSettings;
 export interface CarryforwardAmounts {
   readonly st: Cents;
   readonly lt: Cents;

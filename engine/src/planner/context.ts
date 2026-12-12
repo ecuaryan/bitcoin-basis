@@ -1,4 +1,5 @@
 /** Shared tax context for planners: the settings plus the year's already-realized gains. */
+import { incomeForYear } from '../income.ts';
 import { yearSummary } from '../reports.ts';
 import { carryforwardFor, stateChoiceFromSettings } from '../tax/settings.ts';
 import type { Carryforward, StateChoice, TaxInput } from '../tax/tax.ts';
@@ -29,7 +30,7 @@ export function taxContext(state: LedgerState, settings: Settings, year: number,
     year,
     onDate,
     filingStatus: settings.filingStatus,
-    wagesCents: settings.wagesCents,
+    wagesCents: incomeForYear(settings, year),
     incomeCents: y.incomeCents,
     state: stateChoiceFromSettings(settings),
     carryforward: carryforwardFor(settings, year),

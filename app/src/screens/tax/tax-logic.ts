@@ -1,6 +1,6 @@
 import { lossesForYear } from '../../lib/losses.ts';
 import { newestFirst } from '../../lib/newest-first.ts';
-import { federalTableFor, giftAnnualExclusionFor, localDate, taxForYear, yearOf, yearSummary, type Cents, type Term, type Entry, type LedgerState, type Netting, type Settings, type Wallet, stateChoiceFromSettings, giftsOverExclusion, type RecipientTotal, type YearSummary } from '@bitcoin-basis/engine';
+import { federalTableFor, giftAnnualExclusionFor, incomeForYear, localDate, taxForYear, yearOf, yearSummary, type Cents, type Term, type Entry, type LedgerState, type Netting, type Settings, type Wallet, stateChoiceFromSettings, giftsOverExclusion, type RecipientTotal, type YearSummary } from '@bitcoin-basis/engine';
 
 /** Years worth choosing: any with activity or a closing, plus this year; newest first. */
 export function yearsAvailable(state: LedgerState, today: string): number[] {
@@ -161,7 +161,7 @@ export interface YearTaxView {
 export function yearTaxView(state: LedgerState, settings: Settings, year: number, today: string): YearTaxView {
   const s = yearSummary(state, year);
   const carriedIn = lossesForYear(settings, year, today);
-  const r = taxForYear({ year, filingStatus: settings.filingStatus, wages: settings.wagesCents + s.incomeCents, st: s.stGainCents, lt: s.ltGainCents, carryforward: carriedIn, state: stateChoiceFromSettings(settings) });
+  const r = taxForYear({ year, filingStatus: settings.filingStatus, wages: incomeForYear(settings, year) + s.incomeCents, st: s.stGainCents, lt: s.ltGainCents, carryforward: carriedIn, state: stateChoiceFromSettings(settings) });
   const { table, fellBack } = federalTableFor(year);
   const next = lossesForYear(settings, year + 1, today);
   const nextSaved = next.st + next.lt;

@@ -9,6 +9,8 @@ import { Card } from '../../ui/Card.tsx';
 import { MoneyInput, PercentInput } from '../../ui/formatted-inputs.tsx';
 import { SelectBox } from '../../ui/Field.tsx';
 import { useToast } from '../../ui/Toast.tsx';
+import { shortDate } from '../../lib/format.ts';
+import { IncomeChanges } from './income-changes.tsx';
 import { useWriter } from '../../ui/use-writer.ts';
 import { draftFrom, FILING_LABELS, needsOwnRate, NO_STATE_TAX, OTHER_STATE, patchFrom, stateOptionLabel, taxProfileSet, timeZoneChoices, timeZoneLabel, type SettingsDraft } from './settings-logic.ts';
 
@@ -112,13 +114,14 @@ export function SettingsView() {
         </SavedMark>
         <SavedMark show={saved('wages')}>
           <MoneyInput
-            label="Wages and other income (a year)"
+            label={s.incomeChanges.length === 0 ? 'Wages and other income (a year)' : `Wages and other income (a year), before ${shortDate((s.incomeChanges[0] as { from: string }).from)}`}
             value={draft.wages}
             {...num('wages')}
             error={err('wages')}
             hint={set.wages ? 'Leave out Bitcoin income you log here (mining, rewards): it is added for you.' : 'Not set yet. Tax estimates assume $0 until you enter it; 0 is a fine answer. Leave out Bitcoin income you log here: it is added for you.'}
           />
         </SavedMark>
+        {set.wages ? <IncomeChanges year={thisYear} /> : null}
         <SavedMark show={saved('stateChoice') || (saved('stateRate') && !needsOwnRate(draft.stateChoice))}>
           <SelectBox label="State" value={draft.stateChoice} onChange={(e) => pick('stateChoice', e.target.value)}>
             {draft.stateChoice === '' ? <option value="">Not set</option> : null}

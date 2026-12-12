@@ -98,6 +98,14 @@ Common fields: `id` (UUIDv7 in practice; any 1-64 letters, digits, `_` or `-`, n
 
 Filing status, wages, state (flat-rate, no-tax or custom rate), losses from past years (unused losses from earlier returns; short and long, cents) with the tax year they are for (`carryforwardYear`; entries without it mean the current year), time zone. Older versions also wrote giving settings (`givingEnabled`, `givingName`, `givingPercentBp`, `givingMode`) and "earlier money in" (`earlierMoneyInCents`); a settings entry carrying them still validates (same checks as before) and replays, and those fields are ignored (`RETIRED_SETTINGS`).
 
+### Income
+
+Household income before tax is dated, so a raise, a cut, a new job or no work counts from its day. `wagesCents` is the yearly income before any change; `incomeChanges` are new yearly amounts from a date (`{ from, yearlyCents }`, one per date, in date order). A settings patch adds one with `incomeChange` (replacing one on the same date) and removes one with `removeIncomeChange` (its date; applied first, so one entry can move a change). Engine: `income.ts`.
+
+- **In effect on a day** (`yearlyIncomeOn`): the latest change on or before it, else `wagesCents`. A month (`monthlyIncomeOn`) = that ÷ 12, half-up. "Can you keep it?" uses today's.
+- **Of a tax year** (`incomeForYear`): Σ each yearly amount × the days of the year it applied ÷ the days in the year (365 or 366), exact, rounded once half-up. Tax estimates (`taxContext`, the Tax screen and the CPA summary) use it for "wages". Example: $136,800 to Nov 30, 2026, then $123,120: (13,680,000 × 334 + 12,312,000 × 31) ÷ 365 → $135,638.14.
+- Settings shows the income before any change, each change as a row that opens it ("From Dec 1, 2026 · $123,120 a year": change the amount or the day, or remove it), "+ Income changed", and, when a change falls in this year, "For 2026 taxes: $…, each amount for the days it applied."
+
 ## Outputs
 
 - Holdings: per wallet balance, cost, average cost; totals excluding frozen and retirement; documentation mix by sats.

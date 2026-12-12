@@ -1,4 +1,4 @@
-import { LOAN_INTEREST_CPA_NOTE, loanInterestByYear, yearSummary } from '@bitcoin-basis/engine';
+import { incomeForYear, LOAN_INTEREST_CPA_NOTE, loanInterestByYear, yearSummary } from '@bitcoin-basis/engine';
 import { Link, useParams } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { formatMoney, groupedBtc, shortDate } from '../../lib/format.ts';
@@ -59,7 +59,7 @@ export function TaxSummary() {
         <section className="flex flex-col gap-1">
           <h2 className="m-0 text-base font-semibold">Assumptions used</h2>
           <p className="m-0">
-            {FILING[state.settings.filingStatus] ?? state.settings.filingStatus} · {noIncome ? 'wages and other income not entered ($0 assumed)' : `wages ${m(state.settings.wagesCents)}`}
+            {FILING[state.settings.filingStatus] ?? state.settings.filingStatus} · {noIncome ? 'wages and other income not entered ($0 assumed)' : `wages and other income ${m(incomeForYear(state.settings, year))}${state.settings.incomeChanges.some((c) => c.from.startsWith(String(year))) ? ' (each pay for the days it applied)' : ''}`}
             {s.incomeCents > 0 ? ` + Bitcoin income ${m(s.incomeCents)}` : ''} · {v.fellBack ? `${v.tableYear} tax table used (no ${year} table yet)` : `${year} tax table`}
           </p>
         </section>

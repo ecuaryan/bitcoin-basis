@@ -54,9 +54,10 @@ describe('settings form', () => {
     expect(draftFrom({ ...DEFAULT_SETTINGS, wagesCents: 500 }, 2026, unset).wages).toBe('5');
     const wages = { id: 'w', kind: 'settings', at: '2026-01-01T00:00:00Z', tz: 'UTC', patch: { wagesCents: 0 } } as const;
     expect(taxProfileSet([wages])).toEqual({ filing: false, state: false, wages: true });
-    expect(assumesNoIncome({ filing: true, state: true, wages: false }, { wagesCents: 0 })).toBe(true);
-    expect(assumesNoIncome({ filing: true, state: true, wages: true }, { wagesCents: 0 })).toBe(false);
-    expect(assumesNoIncome({ filing: true, state: true, wages: false }, { wagesCents: 1 })).toBe(false);
+    expect(assumesNoIncome({ filing: true, state: true, wages: false }, { wagesCents: 0, incomeChanges: [] })).toBe(true);
+    expect(assumesNoIncome({ filing: true, state: true, wages: true }, { wagesCents: 0, incomeChanges: [] })).toBe(false);
+    expect(assumesNoIncome({ filing: true, state: true, wages: false }, { wagesCents: 1, incomeChanges: [] })).toBe(false);
+    expect(assumesNoIncome({ filing: true, state: true, wages: false }, { wagesCents: 0, incomeChanges: [{ from: '2026-12-01', yearlyCents: 1 }] })).toBe(false);
     expect(taxProfileMissing({ filing: false, state: false, wages: false })).toBe('filing status, state and income');
     expect(taxProfileMissing({ filing: true, state: false, wages: false })).toBe('state and income');
     expect(taxProfileMissing({ filing: true, state: true, wages: false })).toBe('income');

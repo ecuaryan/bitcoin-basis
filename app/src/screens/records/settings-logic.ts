@@ -20,12 +20,12 @@ export interface TaxProfileSet {
 /** Filing status, state and income count as chosen once any settings entry has saved them (the demo book does). */
 export function taxProfileSet(entries: readonly Entry[]): TaxProfileSet {
   const patches = entries.flatMap((e) => (e.kind === 'settings' ? [e.patch] : []));
-  return { filing: patches.some((p) => p.filingStatus !== undefined), state: patches.some((p) => p.state !== undefined), wages: patches.some((p) => p.wagesCents !== undefined) };
+  return { filing: patches.some((p) => p.filingStatus !== undefined), state: patches.some((p) => p.state !== undefined), wages: patches.some((p) => p.wagesCents !== undefined || p.incomeChange !== undefined) };
 }
 
 /** The tax estimates assume $0 of other income because none was ever entered (not because $0 was saved). */
-export function assumesNoIncome(set: TaxProfileSet, s: Pick<Settings, 'wagesCents'>): boolean {
-  return !set.wages && s.wagesCents === 0;
+export function assumesNoIncome(set: TaxProfileSet, s: Pick<Settings, 'wagesCents' | 'incomeChanges'>): boolean {
+  return !set.wages && s.wagesCents === 0 && s.incomeChanges.length === 0;
 }
 
 /** What the "set up your taxes" prompt asks for: `filing status, state and income`, only the ones not chosen yet. Null when all are. */

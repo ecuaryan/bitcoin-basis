@@ -17,7 +17,7 @@ function must<T>(v: T | null | undefined): T {
   return v;
 }
 const PRICE = cents('88400');
-const SITUATION: SituationInput = { incomeCents: cents('6750'), otherDebtCents: cents('1500'), livingCents: cents('3700'), savingsCents: cents('24000') };
+const SITUATION: SituationInput = { otherDebtCents: cents('1500'), livingCents: cents('3700'), savingsCents: cents('24000') };
 const OLD: OldSituationInput = { incomeCents: cents('6750'), otherDebtCents: cents('1500'), billsCents: cents('5200'), savingsCents: cents('24000') };
 
 function settings(id: string, date: string, patch: SettingsEntry['patch']): SettingsEntry {
@@ -26,7 +26,7 @@ function settings(id: string, date: string, patch: SettingsEntry['patch']): Sett
 
 /** One $50,000 purchase of 0.5 BTC on a 7.75% line, interest-only until Jul 1, 2035. */
 function ledger(terms: Partial<LoanEntry> = { interestOnlyUntil: '2035-07-01' }, more: Entry[] = []): Entry[] {
-  return [wallet('ex'), buy('P1', 'ex', '2026-01-05', '0.5', '50000'), loan('h', '2026-01-02', 77_500, terms), link('K1', 'h', 'P1'), settings('S1', '2026-12-01', { situation: SITUATION }), ...more];
+  return [wallet('ex'), buy('P1', 'ex', '2026-01-05', '0.5', '50000'), loan('h', '2026-01-02', 77_500, terms), link('K1', 'h', 'P1'), settings('S1', '2026-12-01', { situation: SITUATION, wagesCents: cents('81000') }), ...more];
 }
 
 describe('dates by month', () => {
@@ -97,7 +97,7 @@ describe('household rows', () => {
   });
 
   test('no income or no bills; steadiness sets the target; the latest save wins and is dated by its entry', () => {
-    const none = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...SITUATION, incomeCents: 0, otherDebtCents: 0, livingCents: 0 }, incomeSteadiness: 'shaky' })]));
+    const none = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...SITUATION, otherDebtCents: 0, livingCents: 0 }, wagesCents: 0, incomeSteadiness: 'shaky' })]));
     const h = must(household(none, TODAY));
     expect(h.debtToIncomeBp).toBeNull();
     // The loan's payment is still a must-pay: 24,000 ÷ 322.92 = 74.3 months.
@@ -116,8 +116,17 @@ describe('household rows', () => {
     const old = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: OLD })]));
     expect(old.errors).toEqual([]);
     expect(must(household(old, TODAY))).toMatchObject({ situation: { ...SITUATION, asOf: '2026-12-05' }, debtToIncomeBp: 2_701, cushionTenths: 43 });
+    const withIncome = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { incomeCents: 1, otherDebtCents: cents('1500'), livingCents: cents('3700'), savingsCents: cents('24000') } })]));
+    expect(must(household(withIncome, TODAY)).situation).toEqual({ ...SITUATION, asOf: '2026-12-05' });
     const odd = replay(ledger(undefined, [settings('S2', '2026-12-05', { situation: { ...OLD, billsCents: cents('1000') } })]));
     expect(must(household(odd, TODAY)).situation.livingCents).toBe(0);
+  });
+
+  test('income is the one in Settings in effect today: a cut counts from its date', () => {
+    // $81,000 a year → $72,900 from Dec 1: $6,075 a month. 1,822.92 ÷ 6,075 = 30.0069% → 3,001.
+    const cut = replay(ledger(undefined, [settings('S2', '2026-12-11', { incomeChange: { from: '2026-12-01', yearlyCents: cents('72900') } })]));
+    expect(must(household(cut, TODAY))).toMatchObject({ incomeCents: cents('6075'), debtToIncomeBp: 3_001 });
+    expect(must(household(cut, '2026-11-30')).incomeCents).toBe(cents('6750'));
   });
 
   test('closed loans require nothing; every open loan counts', () => {

@@ -1,5 +1,6 @@
-import { DEBT_GUIDELINE_BP, household, interestOnlyEnd, parseDollars, requiredPayment, type Household, type IncomeSteadiness, type InterestOnlyEnd, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
+import { DEBT_GUIDELINE_BP, household, interestOnlyEnd, monthlyIncomeOn, parseDollars, requiredPayment, type Household, type IncomeSteadiness, type InterestOnlyEnd, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
 import { cx } from '../../lib/cx.ts';
@@ -17,6 +18,7 @@ import { useToast } from '../../ui/Toast.tsx';
 import { useWriter } from '../../ui/use-writer.ts';
 import { centsText, cleanNumber } from '../log/model.ts';
 import { FormFooter } from '../log/parts.tsx';
+import { taxProfileSet } from '../records/settings-logic.ts';
 import { FactRow } from './loan-details.tsx';
 import { Approx } from './loan-parts.tsx';
 
@@ -84,7 +86,8 @@ const toneOfShare = (bp: number | null): 'good' | 'warn' | undefined => (bp === 
  * Debt payments and savings are household-wide, so every loan shows the same two rows. Shown for an open loan.
  */
 export function KeepIt({ loan, s, onSettings }: { loan: Loan; s: LoanSummary; onSettings(): void }) {
-  const { state, today } = useLedger();
+  const { state, entries, today } = useLedger();
+  const incomeSet = useMemo(() => taxProfileSet(entries).wages, [entries]);
   const price = usePrice().quote?.usdCents ?? null;
   const h = useMemo(() => household(state, today), [state, today]);
   const end = useMemo(() => interestOnlyEnd(state, loan.id, price, today), [state, loan.id, price, today]);
@@ -101,7 +104,7 @@ export function KeepIt({ loan, s, onSettings }: { loan: Loan; s: LoanSummary; on
       ) : (
         <>
           <dl className="m-0 flex flex-col">
-            <DebtLine h={h} />
+            <DebtLine h={h} incomeSet={incomeSet} />
             <Line
               label="Savings cover"
               value={h.cushionTenths === null ? '—' : <><MonthsText tenths={h.cushionTenths} /> months of bills</>}
@@ -123,7 +126,20 @@ export function KeepIt({ loan, s, onSettings }: { loan: Loan; s: LoanSummary; on
   );
 }
 
-function DebtLine({ h }: { h: Household }) {
+function DebtLine({ h, incomeSet }: { h: Household; incomeSet: boolean }) {
+  if (!incomeSet) {
+    return (
+      <Line
+        label="Debt payments"
+        value="—"
+        sub={
+          <Link to="/settings#taxes" className="font-semibold">
+            Add your income in Settings
+          </Link>
+        }
+      />
+    );
+  }
   if (h.debtToIncomeBp === null) {
     return (
       <Line
@@ -307,14 +323,12 @@ function SumLine({ label, sub, cents, total = false }: { label: string; sub?: st
 }
 
 function SituationForm({ onClose }: { onClose(): void }) {
-  const { state, today } = useLedger();
+  const { state, entries, today } = useLedger();
   const { masked } = usePrefs();
   const write = useWriter();
   const toast = useToast();
   const saved = state.settings.situation;
-  // The first time, income starts from Settings › Taxes (a year ÷ 12), to change if it has changed since.
-  const fromWages = saved === null && state.settings.wagesCents > 0;
-  const [income, setIncome] = useState(saved !== null ? centsText(saved.incomeCents) : fromWages ? centsText(Math.round(state.settings.wagesCents / 12)) : '');
+  const incomeSet = useMemo(() => taxProfileSet(entries).wages, [entries]);
   const [debt, setDebt] = useState(saved === null ? '' : centsText(saved.otherDebtCents));
   const [living, setLiving] = useState(saved === null ? '' : centsText(saved.livingCents));
   const [savings, setSavings] = useState(saved === null ? '' : centsText(saved.savingsCents));
@@ -322,7 +336,6 @@ function SituationForm({ onClose }: { onClose(): void }) {
   const read = (text: string): number | null => parseDollars(cleanNumber(text));
   const need = (text: string, what: string): string | null => (text.trim() === '' ? `Enter ${what} (0 if none).` : read(text) === null ? 'Enter a dollar amount.' : null);
   const errors = {
-    income: need(income, 'your income'),
     debt: need(debt, 'your debt payments'),
     living: living.trim() === '' ? 'Enter what else you must pay.' : read(living) === null ? 'Enter a dollar amount.' : read(living) === 0 ? 'This can’t be $0.' : null,
     savings: need(savings, 'your savings'),
@@ -336,7 +349,7 @@ function SituationForm({ onClose }: { onClose(): void }) {
   const debtAllCents = debtCents === null ? null : debtCents + loansCents;
   const allCents = debtAllCents === null || livingCents === null ? null : debtAllCents + livingCents;
   const submit = useSubmit(async () => {
-    const situation = { incomeCents: read(income) as number, otherDebtCents: debtCents as number, livingCents: livingCents as number, savingsCents: read(savings) as number };
+    const situation = { otherDebtCents: debtCents as number, livingCents: livingCents as number, savingsCents: read(savings) as number };
     // Saved even when nothing changed, so "as of" says the numbers were checked today.
     const written = await write({ kind: 'settings', patch: { situation } }, { evenIfSame: true });
     if (written === null) return;
@@ -352,14 +365,15 @@ function SituationForm({ onClose }: { onClose(): void }) {
         if (ok) void submit.run();
       }}
     >
-      <MoneyInput
-        label="Income before tax, per month"
-        value={income}
-        onChange={setIncome}
-        masked={masked}
-        hint={fromWages ? 'Household. From your yearly income in Settings, ÷ 12.' : 'Household.'}
-        error={tried ? errors.income : null}
-      />
+      {/* Income is kept in one place, Settings, with its changes over time: shown here, not typed again. */}
+      <div className="flex flex-col">
+        <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="Income">
+          <SumLine label="Income before tax, per month" sub={incomeSet ? 'Your income in Settings, as of today' : 'Not entered yet'} cents={incomeSet ? monthlyIncomeOn(state.settings, today) : null} />
+        </dl>
+        <Link to="/settings#taxes" className="flex min-h-11 w-fit items-center px-1 text-[13px] quiet-action">
+          {incomeSet ? 'Change it in Settings' : 'Add it in Settings'}
+        </Link>
+      </div>
       {/* The loans tracked here sit right under the debt field, already counted, so it is plain they are not typed in. */}
       <div className="flex flex-col gap-2">
         <MoneyInput
