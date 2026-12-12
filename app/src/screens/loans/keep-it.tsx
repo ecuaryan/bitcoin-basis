@@ -159,8 +159,10 @@ function DebtLine({ h }: { h: Household }) {
 function cushionSub(h: Household, steadiness: IncomeSteadiness): string {
   const word = (STEADINESS.find((o) => o.value === steadiness) as { label: string }).label.toLowerCase();
   const a = steadiness === 'okay' ? 'an' : 'a';
-  if (h.cushionTenths !== null && h.cushionTenths >= h.cushionTargetMonths * 10) return `Enough for ${a} “${word}” income (${h.cushionTargetMonths})`;
-  return `${a === 'an' ? 'An' : 'A'} “${word}” income wants ${h.cushionTargetMonths}`;
+  // One sentence either way; "Enough ·" in front when it is met (the color says the same).
+  const wants = `${a} “${word}” income wants ${h.cushionTargetMonths}`;
+  if (h.cushionTenths !== null && h.cushionTenths >= h.cushionTargetMonths * 10) return `Enough · ${wants}`;
+  return `${wants.charAt(0).toUpperCase()}${wants.slice(1)}`;
 }
 
 /** How steady the income feels. Saved as soon as it is picked (it only sets the months of savings to aim for). */

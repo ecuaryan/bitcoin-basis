@@ -534,7 +534,7 @@ test('Can you keep it?: the engine’s figures for the demo, steadiness sets the
   await expectNoViolations(page);
 
   await card.getByRole('radio', { name: 'Steady' }).click();
-  await expect(card).toContainText('Enough for a “steady” income (3)');
+  await expect(card).toContainText('Enough · a “steady” income wants 3');
   await expect(card.getByRole('radio', { name: 'Steady' })).toHaveAttribute('aria-checked', 'true');
 
   await card.getByRole('button', { name: /Bills and savings as of Nov 20, 2026/ }).click();
