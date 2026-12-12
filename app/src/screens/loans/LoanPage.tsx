@@ -56,7 +56,7 @@ function PayingOff({ loan, s }: { loan: Loan; s: LoanSummary }) {
     <Card as="section" id="paying-off" aria-label="Is it paying off?" className="@container flex scroll-mt-4 flex-col gap-4 lg:gap-5 lg:px-6 lg:py-5">
       <h2 className="m-0 text-[15px] font-semibold">Is it paying off?</h2>
       <LoanTop s={s} extras={{ estimate, breakEven, payoff }} credit={false} />
-      <BreakEvenLine loan={loan} />
+      <BreakEvenLine loan={loan} s={s} />
     </Card>
   );
 }

@@ -559,9 +559,15 @@ test('Break-even ahead: hover or drag along the line to read the break-even for 
   await page.mouse.move(box.x + 0.5, box.y + box.height / 2);
   const today = path[0];
   if (today === undefined) throw new Error('no first point');
-  await expect(readout).toContainText(`Break-even if paid off today≈ about ${dollars(today.cents)}`);
+  // Today: the gauge's own figure, to the cent, never a second way of showing it.
+  expect(today.cents).toBe(expected.breakEvenPriceCents);
+  const approx = expected.overallResultEstimated ? '≈ about ' : '';
+  await expect(readout).toContainText(`Break-even if paid off today${approx}${formatMoney(today.cents)}`);
+  const card = await page.getByRole('region', { name: 'Is it paying off?' }).innerText();
+  // The gauge and the readout: the same text, twice.
+  expect(card.split(formatMoney(today.cents)).length - 1).toBe(2);
   // The demo's price is above today's break-even.
-  await expect(readout).toContainText('Today’s price is above it');
+  await expect(readout).toContainText('Today’s price covers it');
   // The keyboard walks it a month at a time.
   await line.focus();
   await page.keyboard.press('Home');

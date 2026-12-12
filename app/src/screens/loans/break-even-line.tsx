@@ -1,4 +1,4 @@
-import { breakEvenPath, type BreakEvenPoint, type Loan } from '@bitcoin-basis/engine';
+import { breakEvenPath, type BreakEvenPoint, type Loan, type LoanSummary } from '@bitcoin-basis/engine';
 import { useId, useMemo } from 'react';
 import { useLedger } from '../../data/ledger-provider.tsx';
 import { usePrice } from '../../data/price-provider.tsx';
@@ -21,7 +21,7 @@ const whenText = (p: BreakEvenPoint, first: boolean) => (first ? 'today' : short
 /** What the price has to do by that day: `10.6% a year from today`, `4.2% above today’s price`, or already there. */
 function riseText(p: BreakEvenPoint, price: number | null, masked: boolean): { text: string; good: boolean } | null {
   if (price === null) return null;
-  if (price >= p.cents) return { text: 'Today’s price is above it', good: true };
+  if (price >= p.cents) return { text: 'Today’s price covers it', good: true };
   const pct = (tenths: number) => (masked ? MASKED_PERCENT : `${tenthsText(tenths)}%`);
   if (p.growthPerYearTenths !== null) return { text: `${pct(p.growthPerYearTenths)} a year from today`, good: false };
   if (p.riseNeededTenths !== null) return { text: `${pct(p.riseNeededTenths)} above today’s price`, good: false };
@@ -34,7 +34,7 @@ function riseText(p: BreakEvenPoint, price: number | null, masked: boolean): { t
  * keep it?" card's break-even by then. Today's price is the dashed line (hidden with amounts, as it would give the
  * break-even away). Shown for an open loan with such an end ahead and coins to cover.
  */
-export function BreakEvenLine({ loan }: { loan: Loan }) {
+export function BreakEvenLine({ loan, s }: { loan: Loan; s: LoanSummary }) {
   const { state, today } = useLedger();
   const price = usePrice().quote?.usdCents ?? null;
   const { masked } = usePrefs();
@@ -55,13 +55,17 @@ export function BreakEvenLine({ loan }: { loan: Loan }) {
   const f = (n: number) => n.toFixed(1);
   const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${f(x(p.ms))} ${f(y(p.cents))}`).join(' ');
 
-  const shown = scrub.index ?? points.length - 1;
+  // Clamped: the line can get shorter under a resting finger or mouse (a sync, or a new day nearer the end).
+  const shown = Math.min(scrub.index ?? points.length - 1, points.length - 1);
   const point = path[shown] as BreakEvenPoint;
   const rise = riseText(point, price, masked);
-  // Up to the dollar, as the "Can you keep it?" card shows the last point.
-  const shownCents = upToDollar(point.cents);
-  const money = formatMoney(shownCents, { precision: 'dollars' });
-  const spoken = `If paid off ${whenText(point, shown === 0)}: break-even about ${masked ? maskDigits(money) : money}${rise === null ? '' : `, ${rise.text}`}`;
+  // Today is the gauge's own figure, to the cent (one figure is never shown two ways on one screen); a day ahead is an
+  // estimate, up to the dollar, as the "Can you keep it?" card shows the last point.
+  const isToday = shown === 0;
+  const approx = !isToday || s.overallResultEstimated;
+  const shownCents = isToday ? point.cents : upToDollar(point.cents);
+  const money = formatMoney(shownCents, isToday ? {} : { precision: 'dollars' });
+  const spoken = `If paid off ${whenText(point, isToday)}: break-even ${approx ? 'about ' : ''}${masked ? maskDigits(money) : money}${rise === null ? '' : `, ${rise.text}`}`;
   const pct = (x(points[shown]?.ms ?? last.ms) / W) * 100;
   const dotTop = (y(point.cents) / H) * 100;
 
@@ -69,10 +73,10 @@ export function BreakEvenLine({ loan }: { loan: Loan }) {
     <section aria-label="Break-even ahead" className="flex flex-col gap-3 border-t border-line pt-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1" data-testid="break-even-readout">
-          <span className="text-xs text-muted @min-[40rem]:text-[13px]">Break-even if paid off {whenText(point, shown === 0)}</span>
+          <span className="text-xs text-muted @min-[40rem]:text-[13px]">Break-even if paid off {whenText(point, isToday)}</span>
           <span className="font-display text-[22px] font-semibold leading-none tabular-nums">
-            <Approx />
-            <PlainMoney cents={shownCents} precision="dollars" />
+            {approx ? <Approx /> : null}
+            {isToday ? <PlainMoney cents={shownCents} /> : <PlainMoney cents={shownCents} precision="dollars" />}
           </span>
           {rise === null ? null : <span className={cx('text-xs', rise.good ? 'text-gain' : 'text-soft')}>{rise.text}</span>}
         </div>
