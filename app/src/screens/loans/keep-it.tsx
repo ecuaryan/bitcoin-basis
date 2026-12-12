@@ -8,6 +8,7 @@ import { MASKED_PERCENT, shortDate } from '../../lib/format.ts';
 import { Money } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Card } from '../../ui/Card.tsx';
+import { ChevronRightIcon } from '../../ui/icons.tsx';
 import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import { usePrefs } from '../../ui/prefs.tsx';
 import { SectionHeader } from '../../ui/SectionHeader.tsx';
@@ -365,15 +366,15 @@ function SituationForm({ onClose }: { onClose(): void }) {
         if (ok) void submit.run();
       }}
     >
-      {/* Income is kept in one place, Settings, with its changes over time: shown here, not typed again. */}
-      <div className="flex flex-col">
-        <dl className="m-0 flex flex-col rounded-xl bg-surface-2 px-4 py-1" aria-label="Income">
-          <SumLine label="Income before tax, per month" sub={incomeSet ? 'Your income in Settings, as of today' : 'Not entered yet'} cents={incomeSet ? monthlyIncomeOn(state.settings, today) : null} />
-        </dl>
-        <Link to="/settings#taxes" className="flex min-h-11 w-fit items-center px-1 text-[13px] quiet-action">
-          {incomeSet ? 'Change it in Settings' : 'Add it in Settings'}
-        </Link>
-      </div>
+      {/* Income is kept in one place, Settings, with its changes over time: shown here as a row that opens it there. */}
+      <Link to="/settings#taxes" className="press-soft flex min-h-12 items-center gap-3 rounded-xl bg-surface-2 px-4 py-2 text-left text-text no-underline">
+        <span className="flex min-w-0 flex-col text-sm">
+          <span className="text-soft">Income before tax, per month</span>
+          <span className="text-xs text-muted">{incomeSet ? 'From Settings: change it there' : 'Not entered yet: add it in Settings'}</span>
+        </span>
+        <span className="ml-auto text-sm font-semibold tabular-nums">{incomeSet ? <Money cents={monthlyIncomeOn(state.settings, today)} /> : '—'}</span>
+        <ChevronRightIcon size={16} className="flex-none text-muted" />
+      </Link>
       {/* The loans tracked here sit right under the debt field, already counted, so it is plain they are not typed in. */}
       <div className="flex flex-col gap-2">
         <MoneyInput

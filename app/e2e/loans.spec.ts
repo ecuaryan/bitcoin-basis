@@ -540,8 +540,7 @@ test('Can you keep it?: the engine’s figures for the demo, steadiness sets the
   await card.getByRole('button', { name: /Income, bills and savings\s*Nov 20, 2026/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Income, bills and savings' });
   // Income is not typed here: it is Settings' $130,000 a year ÷ 12.
-  await expect(sheet).toContainText('Income before tax, per monthYour income in Settings, as of today$10,833.33');
-  await expect(sheet.getByRole('link', { name: 'Change it in Settings' })).toHaveAttribute('href', '/settings#taxes');
+  await expect(sheet.getByRole('link', { name: /Income before tax, per month\s*From Settings: change it there\s*\$10,833\.33/ })).toHaveAttribute('href', '/settings#taxes');
   await expect(sheet.getByLabel('Other debt payments, per month')).toHaveValue('2,600.00');
   await expect(sheet.getByLabel('Everything else you must pay, per month')).toHaveValue('4,600.00');
   // The loan tracked here is added, not typed: $2,600 + $4,600 + $25.90.
