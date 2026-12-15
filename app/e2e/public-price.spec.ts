@@ -69,11 +69,16 @@ test('on desktop the chart is as big as on Holdings, and follows the window', as
   await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
   const holdings = await size();
   expect(holdings.width).toBeGreaterThan(1100);
+  // The same size, give or take a scrollbar: Holdings scrolls, the lock screen doesn't (15px on Linux and Windows, none on a Mac).
+  const sameAsHoldings = async () => {
+    const s = await size();
+    return s.chart === holdings.chart && Math.abs(s.width - holdings.width) <= 20;
+  };
 
   await setUp(page);
   await lock(page);
   await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
-  expect(await size()).toEqual(holdings);
+  expect(await sameAsHoldings(), JSON.stringify({ holdings, lock: await size() })).toBe(true);
   // Everything else keeps its usual width, and a shorter window makes a shorter chart, with Unlock and the rest in view.
   expect((await unlockOf(page).boundingBox())?.width).toBeLessThan(400);
   await page.setViewportSize({ width: 1440, height: 789 });
@@ -83,7 +88,7 @@ test('on desktop the chart is as big as on Holdings, and follows the window', as
   await page.setViewportSize({ width: 800, height: 1000 });
   await expect.poll(async () => (await size()).width).toBeLessThan(400);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect.poll(size).toEqual(holdings);
+  await expect.poll(sameAsHoldings).toBe(true);
 });
 
 test('a device that has not opened the records yet sees the price too', async ({ page }) => {
