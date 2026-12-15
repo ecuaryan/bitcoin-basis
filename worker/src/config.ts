@@ -60,7 +60,7 @@ export function coinbaseBase(env: { COINBASE_URL?: string; DEV_ALLOW_HTTP?: stri
 }
 
 /**
- * The second live-price source, asked when Coinbase fails: `off` when KRAKEN_URL is `off`, null if it is not
+ * The second live-price source, asked when Coinbase fails, and the first for past prices: `off` when KRAKEN_URL is `off`, null if it is not
  * acceptable, else its base URL (default api.kraken.com). With both off, mempool alone (self-hosters who want that).
  */
 export function krakenBase(env: { KRAKEN_URL?: string; DEV_ALLOW_HTTP?: string }): string | 'off' | null {

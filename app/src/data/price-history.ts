@@ -82,7 +82,7 @@ export function seriesTimes(toMs: number, monthsBack: number, points: number): n
 
 /**
  * Prices at each time, one request at a time with a short pause between them (gentle on
- * mempool.space). Points that cannot be fetched are skipped; the rest still draw a line.
+ * the price sources). Points that cannot be fetched are skipped; the rest still draw a line.
  */
 export async function loadPriceSeries(service: PriceService, times: readonly number[], cache: PriceCache, options: { signal?: AbortSignal; pauseMs?: number } = {}): Promise<PricePoint[]> {
   const out: PricePoint[] = [];
@@ -93,7 +93,7 @@ export async function loadPriceSeries(service: PriceService, times: readonly num
     let cents = cache.get(ts);
     if (cents === null) {
       try {
-        cents = await service.historical(ts, options.signal);
+        cents = (await service.historical(ts, options.signal)).cents;
         cache.set(ts, cents);
       } catch {
         continue;

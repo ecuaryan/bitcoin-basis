@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthsBefore, percentOf, periodChange, periodStartMs, shownWhole } from './period-change.ts';
+import { monthsBefore, percentOf, periodChange, periodStartMs, shownWhole, keptStart } from './period-change.ts';
 
 const ms = (iso: string): number => Date.parse(iso);
 
@@ -50,5 +50,15 @@ describe('the figures shown', () => {
     expect(percentOf(4, 10_000)).toEqual({ text: '0.0', sign: 0 });
     expect(percentOf(0, 100)).toEqual({ text: '0.0', sign: 0 });
     expect(percentOf(5, 0)).toBeNull();
+  });
+});
+
+describe('keptStart', () => {
+  const START = 1_797_350_400;
+  const from = (prices: Record<number, number>) => (sec: number) => prices[sec] ?? null;
+  it('is the latest hour before the start whose price is at hand, a day back at most', () => {
+    expect(keptStart(START, from({ [START - 3600]: 1, [START - 7200]: 2 }))).toEqual({ sec: START - 3600, cents: 1 });
+    expect(keptStart(START, from({ [START - 24 * 3600]: 3 }))).toEqual({ sec: START - 24 * 3600, cents: 3 });
+    expect(keptStart(START, from({ [START - 25 * 3600]: 4, [START + 3600]: 5 }))).toBeNull();
   });
 });

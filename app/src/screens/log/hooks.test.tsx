@@ -2,7 +2,7 @@
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PriceQuote, PriceService } from '../../data/price.ts';
+import type { PastPrice, PriceQuote, PriceService } from '../../data/price.ts';
 import { PriceProvider } from '../../data/price-provider.tsx';
 import { LedgerProvider } from '../../data/ledger-provider.tsx';
 import { createMemoryStore } from '../../data/memory-store.ts';
@@ -22,9 +22,9 @@ function Probe({ at, nowMs }: { at: string; nowMs: number }) {
   return null;
 }
 
-/** The live quote is `quote`; any other time is priced at $50,000 by the history lookup. */
+/** The live quote is `quote`; any other time is priced at $50,000 by the history lookup, from Kraken. */
 async function mount(quote: PriceQuote, nowMs: number) {
-  const historical = vi.fn(() => Promise.resolve(5_000_000));
+  const historical = vi.fn(() => Promise.resolve<PastPrice>({ cents: 5_000_000, provider: 'Kraken' }));
   const service: PriceService = { current: () => Promise.resolve(quote), historical };
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root') as HTMLElement);
@@ -55,10 +55,10 @@ describe('usePriceAt near now', () => {
     expect(historical).not.toHaveBeenCalled();
   });
 
-  it('does not take a kept price from hours ago as the price now: it looks the time up instead', async () => {
+  it('does not take a kept price from hours ago as the price now: it looks the time up instead, and names that source', async () => {
     const now = Date.now();
     const historical = await mount({ usdCents: 9_100_000, prevDayUsdCents: null, fetchedAt: now, asOf: now - 2 * HOUR, stale: true, provider: 'mempool.space', source: 'live' }, now);
-    await vi.waitFor(() => expect(seen.price).toEqual({ cents: 5_000_000, status: 'ok', source: 'mempool.space' }));
+    await vi.waitFor(() => expect(seen.price).toEqual({ cents: 5_000_000, status: 'ok', source: 'Kraken' }));
     expect(historical).toHaveBeenCalledTimes(1);
   });
 });

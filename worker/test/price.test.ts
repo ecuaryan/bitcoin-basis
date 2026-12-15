@@ -49,20 +49,49 @@ const pastHour = () => {
 const historyOk = (usd: number) => (url: URL) =>
   url.pathname === '/api/v1/historical-price' ? { status: 200, body: JSON.stringify({ prices: [{ time: Number(url.searchParams.get('timestamp')), USD: usd }], exchangeRates: {} }) } : { status: 404, body: '' };
 
+const TRADES = '/0/public/Trades';
+/** Kraken's answer for "the first trade after this": `late` seconds after it. */
+const tradeOk = (usd: string, late = 1.9) => (url: URL) =>
+  url.pathname === TRADES ? { status: 200, body: JSON.stringify({ error: [], result: { XXBTZUSD: [[usd, '0.01841668', Number(url.searchParams.get('since')) + late, 'b', 'm', '', 44316125]], last: '1' } }) } : { status: 404, body: '' };
+
 describe('GET /api/price/history', () => {
-  it('rounds the timestamp down to the hour, asks mempool once, and answers integer cents', async () => {
+  it('is the first trade of the hour on Kraken, in one request, and says so', async () => {
+    reply = tradeOk('47985.30000');
+    const hour = pastHour();
+    const c = new Client(server);
+    c.cookie = '__Secure-bb_session=secret';
+    expect((await c.get(`/api/price/history?ts=${hour + 1799}`)).data).toEqual({ ts: hour, usdCents: 4_798_530, source: 'kraken' });
+    expect(seen.map((s) => s.url)).toEqual([`${TRADES}?pair=XBTUSD&since=${hour}&count=1`]);
+    expect([seen[0]?.headers.cookie, seen[0]?.headers.origin, seen[0]?.headers.referer]).toEqual([undefined, undefined, undefined]);
+    expect(JSON.stringify(seen[0]?.headers)).not.toContain(c.ip);
+  });
+
+  it.each([
+    ['a trade after the hour', tradeOk('338.74738', HOUR)],
+    ['a trade before it', tradeOk('338.74738', -1)],
+    ['an error', () => ({ status: 200, body: '{"error":["EGeneral:Too many requests"]}' })],
+    ['no trades', () => ({ status: 200, body: '{"error":[],"result":{"XXBTZUSD":[],"last":"1"}}' })],
+    ['a nonsense price', tradeOk('-5')],
+  ])('%s from Kraken goes to mempool', async (_label, kraken) => {
+    reply = (url) => (url.pathname === TRADES ? kraken(url) : historyOk(330)(url));
+    const hour = pastHour();
+    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 33_000, source: 'mempool' });
+    expect(seen).toHaveLength(2);
+  });
+
+  it('without Kraken: rounds the timestamp down to the hour, asks mempool once, and answers integer cents', async () => {
     reply = historyOk(97_123.45);
     const hour = pastHour();
     const c = new Client(server);
     const res = await c.get(`/api/price/history?ts=${hour + 1799}`);
     expect(res.status).toBe(200);
-    expect(res.data).toEqual({ ts: hour, usdCents: 9_712_345 });
+    expect(res.data).toEqual({ ts: hour, usdCents: 9_712_345, source: 'mempool' });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(seen.map((s) => s.url)).toEqual([`/api/v1/historical-price?currency=USD&timestamp=${hour}`]);
+    expect(seen.map((s) => s.url)).toEqual([`${TRADES}?pair=XBTUSD&since=${hour}&count=1`, `/api/v1/historical-price?currency=USD&timestamp=${hour}`]);
     // Any time in the same hour is the same answer, served from the cache.
     const again = await c.get(`/api/price/history?ts=${hour + 3599}`);
-    expect(again.data).toEqual({ ts: hour, usdCents: 9_712_345 });
-    expect(seen).toHaveLength(1);
+    expect(again.data).toEqual({ ts: hour, usdCents: 9_712_345, source: 'mempool' });
+    expect(seen).toHaveLength(2);
   });
 
   it('sends mempool no cookie, Origin, Referer or client address', async () => {
@@ -70,7 +99,8 @@ describe('GET /api/price/history', () => {
     const c = new Client(server);
     c.cookie = '__Secure-bb_session=secret';
     expect((await c.get(`/api/price/history?ts=${pastHour()}`)).status).toBe(200);
-    const h = seen[0]?.headers ?? {};
+    const h = seen.find((s) => s.url.startsWith('/api/v1/'))?.headers ?? {};
+    expect(h['user-agent']).toBe('price-relay');
     expect(h.cookie).toBeUndefined();
     expect(h.origin).toBeUndefined();
     expect(h.referer).toBeUndefined();
@@ -98,7 +128,7 @@ describe('GET /api/price/history', () => {
     const hour = pastHour();
     expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).status).toBe(404);
     reply = historyOk(1234);
-    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 123_400 });
+    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 123_400, source: 'mempool' });
   });
 
   it.each([

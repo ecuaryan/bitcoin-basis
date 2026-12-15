@@ -40,6 +40,22 @@ export function periodStartMs(period: Period, nowMs: number): number {
   return Math.floor(back / HOUR_MS) * HOUR_MS;
 }
 
+/** How far back `keptStart` looks: a day is a small part of every period that uses it but 1W, and it stands only for a moment. */
+const KEPT_HOURS = 24;
+
+/**
+ * The start to use while the price at `startSec` is being fetched: the latest hour in the day before it whose price is
+ * at hand. Every hour the start moves on an hour, and the figure should stay put until the new one is in, not go blank.
+ */
+export function keptStart(startSec: number, priceAt: (sec: number) => number | null): { sec: number; cents: number } | null {
+  for (let h = 1; h <= KEPT_HOURS; h++) {
+    const sec = startSec - h * (HOUR_MS / 1000);
+    const cents = priceAt(sec);
+    if (cents !== null) return { sec, cents };
+  }
+  return null;
+}
+
 /** Cents as a whole-dollar figure shows them (the hero's cut): toward zero, but under $1 keeps its cents. */
 export function shownWhole(cents: number): number {
   return Math.abs(cents) < 100 ? cents : Math.trunc(cents / 100) * 100;

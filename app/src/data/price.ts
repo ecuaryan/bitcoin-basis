@@ -3,8 +3,8 @@ import { parseRangePrices, type ChartRange, type RangePrices } from './price-cha
 /**
  * Bitcoin price (USD only), in integer cents per BTC. The app asks its own Worker (`/api/price`, `/api/price/chart`,
  * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price from Coinbase
- * Exchange, then Kraken, then mempool.space; the charts from Kraken's candles; the price at a past hour from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
- * app. The CSP allows only 'self'.
+ * Exchange, then Kraken, then mempool.space; the charts and the price at a past hour from Kraken first): the browser
+ * never contacts a third party, so they never see your IP address or when you open the app. The CSP allows only 'self'.
  */
 export const PRICE_API = '/api/price';
 
@@ -36,10 +36,16 @@ export function priceProvider(json: unknown): PriceProvider {
   return from === 'coinbase' ? 'Coinbase' : from === 'kraken' ? 'Kraken' : 'mempool.space';
 }
 
+/** The price at a past hour, and where it came from (absent for a made-up one: the demo's). */
+export interface PastPrice {
+  cents: number;
+  provider?: PriceProvider;
+}
+
 export interface PriceService {
   current(signal?: AbortSignal): Promise<PriceQuote>;
-  /** Cents per BTC at a Unix timestamp (seconds). The server rounds it down to the hour. */
-  historical(unixSeconds: number, signal?: AbortSignal): Promise<number>;
+  /** The price at a Unix timestamp (seconds). The server rounds it down to the hour. */
+  historical(unixSeconds: number, signal?: AbortSignal): Promise<PastPrice>;
   /** One point per UTC day for the last `days` days, oldest first, in one request. Absent where there is none. */
   series?(days: number, signal?: AbortSignal): Promise<DailyPrice[]>;
   /** One range of the price chart, with its high and low. Absent where there is none. */
@@ -128,13 +134,14 @@ export function createMempoolPriceService(fetchFn: FetchLike = (url, init) => fe
     }
   }
 
-  async function historical(unixSeconds: number, signal?: AbortSignal): Promise<number> {
+  async function historical(unixSeconds: number, signal?: AbortSignal): Promise<PastPrice> {
     // Whole hours only (the Worker rounds down to the hour anyway), so the exact time of a purchase never leaves the device.
     const ts = Math.floor(unixSeconds / 3600) * 3600;
     if (!Number.isSafeInteger(ts) || ts <= 0) throw new PriceError('No price for that date.');
-    const cents = parsePriceCents(await get(`${PRICE_API}/history?ts=${ts}`, signal));
+    const body = await get(`${PRICE_API}/history?ts=${ts}`, signal);
+    const cents = parsePriceCents(body);
     if (cents === null) throw new PriceError('No price for that date.');
-    return cents;
+    return { cents, provider: priceProvider(body) };
   }
 
   async function series(days: number, signal?: AbortSignal): Promise<DailyPrice[]> {
@@ -154,14 +161,19 @@ export function createMempoolPriceService(fetchFn: FetchLike = (url, init) => fe
     series,
     chart,
     async current(signal) {
-      const body = await get(PRICE_API, signal);
+      // Both at once: the price does not wait its turn behind the one from 24 hours ago, which is a nicety (none, no
+      // change shown).
+      const live = get(PRICE_API, signal);
+      const dayAgo = historical(Math.floor(now() / 1000) - 86_400, signal).then(
+        (p) => p.cents,
+        () => null,
+      );
+      const body = await live;
       const fetchedAt = now();
       const cents = parsePriceCents(body);
       if (cents === null) throw new PriceError('The price service sent an unexpected answer.');
       const stale = isRecord(body) && body['stale'] === true;
-      // The 24-hour change is a nicety: no price from 24 hours ago, no change shown.
-      const prev = await historical(Math.floor(fetchedAt / 1000) - 86_400, signal).catch(() => null);
-      return { usdCents: cents, prevDayUsdCents: prev, fetchedAt, asOf: quoteAsOf(body, fetchedAt, stale), stale, provider: priceProvider(body), source: 'live' };
+      return { usdCents: cents, prevDayUsdCents: await dayAgo, fetchedAt, asOf: quoteAsOf(body, fetchedAt, stale), stale, provider: priceProvider(body), source: 'live' };
     },
   };
 }
@@ -173,7 +185,7 @@ export function createFixedPriceService(usdCents: number, prevDayUsdCents: numbe
       const at = Date.now();
       return Promise.resolve({ usdCents, prevDayUsdCents, fetchedAt: at, asOf: at, stale: false, source: 'fixed' });
     },
-    historical: (ts) => Promise.resolve(history ? history(ts) : usdCents),
+    historical: (ts) => Promise.resolve({ cents: history ? history(ts) : usdCents }),
     ...(chart ? { chart: (range: ChartRange) => Promise.resolve(chart(range)) } : {}),
   };
 }

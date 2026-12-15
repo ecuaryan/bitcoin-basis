@@ -54,7 +54,7 @@ describe('daily series for the chart', () => {
       current: () => Promise.reject(new Error('unused')),
       historical: (ts) => {
         asked.push(ts);
-        return Promise.resolve(5_000_000);
+        return Promise.resolve({ cents: 5_000_000 });
       },
       ...(series ? { series } : {}),
     };

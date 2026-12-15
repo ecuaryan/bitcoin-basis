@@ -5,7 +5,7 @@
 // The live price: Coinbase Exchange's last BTC-USD trade (COINBASE_URL, `off` to skip it); if that fails, Kraken's
 // (KRAKEN_URL, `off` to skip it); then mempool, whose price is a median it works out only every few minutes; if all
 // fail, the last good price, kept for a few hours and marked stale with the time it is from. Only with none of these
-// is it an error. The price at a past hour (`/api/price/history`) comes from mempool alone. The charts' history
+// is it an error. The price at a past hour (`/api/price/history`) is Kraken's first trade in it, else mempool's. The charts' history
 // (`/api/price/chart`, `/api/price/series`) is in price-chart.ts.
 import { coinbaseBase, krakenBase, mempoolBase } from './config.ts';
 import { fail, HttpError, json } from './http.ts';
@@ -33,6 +33,9 @@ const LIVE_MEMPOOL_MS = UPSTREAM_TIMEOUT_MS - LIVE_COINBASE_MS - LIVE_KRAKEN_MS;
 /** Past hours never change; the latest two hours may still be filled in upstream. */
 const HISTORY_TTL = 30 * 24 * HOUR;
 const RECENT_TTL = 5 * 60;
+/** A past hour: Kraken gets this long, then mempool; so a source that hangs does not keep a screen waiting. */
+const PAST_KRAKEN_MS = 2500;
+const PAST_MEMPOOL_MS = 4000;
 
 /** `?ts=<unix seconds>`, validated and rounded DOWN to the hour. */
 export function historyHour(param: string | null, nowMs: number): number {
@@ -40,6 +43,22 @@ export function historyHour(param: string | null, nowMs: number): number {
   const ts = Number(param);
   if (ts < GENESIS || ts > Math.floor(nowMs / 1000)) fail(400);
   return ts - (ts % HOUR);
+}
+
+/**
+ * Kraken's first BTC-USD trade in the hour that starts at `ts`, in cents: `{ "error": [], "result": { "XXBTZUSD":
+ * [["47985.30000", "0.018", 1639681201.9, ...]], "last": "..." } }`, strictly. It answers the first trade after `ts`
+ * however much later that is, so one outside the hour (its early days, or before 2013) is no answer: a 502.
+ */
+async function krakenAt(base: string, ts: number): Promise<number> {
+  const body = await upstream(base, `/0/public/Trades?pair=XBTUSD&since=${ts}&count=1`, PAST_KRAKEN_MS);
+  if (!isRecord(body) || !Array.isArray(body['error']) || body['error'].length > 0 || !isRecord(body['result'])) return fail(502);
+  const trades = body['result']['XXBTZUSD'];
+  const first = Array.isArray(trades) ? (trades as unknown[])[0] : null;
+  if (!Array.isArray(first)) return fail(502);
+  const [price, , time] = first as unknown[];
+  if (typeof time !== 'number' || !(time >= ts && time < ts + HOUR)) return fail(502);
+  return decimalDollarsToCents(price) ?? fail(502);
 }
 
 async function cached(key: string, ttl: number, produce: () => Promise<Record<string, unknown>>): Promise<Response> {
@@ -159,20 +178,33 @@ export async function livePrice(req: Request, env: PriceEnv): Promise<Response> 
   return json(answer);
 }
 
+/**
+ * `{ ts, usdCents, source }` for `?ts=` rounded down to the hour. Kraken first (unless turned off): it has every trade,
+ * while mempool's history is daily or weekly further back, and from a deployed Worker often does not answer (seen
+ * December 2026). A 404 when neither has a price for that hour.
+ */
 export async function historicalPrice(req: Request, env: PriceEnv, url: URL, nowMs = Date.now()): Promise<Response> {
   sameOriginOnly(req, env.ORIGIN);
   const ts = historyHour(url.searchParams.get('ts'), nowMs);
   const base = mempoolBase(env) ?? fail(500);
+  const kraken = krakenBase(env) ?? fail(500);
   await limit(req, env);
   const recent = Math.floor(nowMs / 1000) - ts < 2 * HOUR;
-  return cached(`${env.ORIGIN}/__price/history/${ts}`, recent ? RECENT_TTL : HISTORY_TTL, async () => {
-    const data = await upstream(base, `/api/v1/historical-price?currency=USD&timestamp=${ts}`);
+  return cached(`${env.ORIGIN}/__price/history/v2/${ts}`, recent ? RECENT_TTL : HISTORY_TTL, async () => {
+    if (kraken !== 'off') {
+      try {
+        return { ts, usdCents: await krakenAt(kraken, ts), source: 'kraken' };
+      } catch {
+        // next source
+      }
+    }
+    const data = await upstream(base, `/api/v1/historical-price?currency=USD&timestamp=${ts}`, kraken === 'off' ? UPSTREAM_TIMEOUT_MS : PAST_MEMPOOL_MS);
     if (!isRecord(data) || !Array.isArray(data['prices'])) return fail(502);
     const prices = data['prices'] as unknown[];
     if (prices.length === 0) fail(404); // no price for that hour
     const first = prices[0];
     const usdCents = isRecord(first) ? dollarsToCents(first['USD']) : null;
     if (usdCents === null) fail(502);
-    return { ts, usdCents };
+    return { ts, usdCents, source: 'mempool' };
   });
 }

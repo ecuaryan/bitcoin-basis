@@ -26,7 +26,7 @@ export function usePriceAt(at: string | null, nowMs: number): PriceAt {
   const { service, quote } = usePrice();
   const { isDemo } = useLedger();
   const source = isDemo ? 'the demo price' : 'mempool.space';
-  const [fetched, setFetched] = useState<{ at: string; cents: number | null; error: boolean } | null>(null);
+  const [fetched, setFetched] = useState<{ at: string; cents: number | null; source?: string; error: boolean } | null>(null);
   const atMs = at === null ? null : Date.parse(at);
   // The live quote stands in for "now" only while it is itself recent (a kept price from hours ago is not now's price).
   const useQuote = atMs !== null && quote !== null && Math.abs(atMs - nowMs) < NEAR_NOW_MS && (quote.source !== 'live' || nowMs - quote.asOf < NEAR_NOW_MS);
@@ -36,8 +36,8 @@ export function usePriceAt(at: string | null, nowMs: number): PriceAt {
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       service.historical(Math.floor(atMs / 1000), ctl.signal).then(
-        (cents) => {
-          if (!ctl.signal.aborted) setFetched({ at, cents, error: false });
+        ({ cents, provider }) => {
+          if (!ctl.signal.aborted) setFetched({ at, cents, ...(provider ? { source: provider } : {}), error: false });
         },
         () => {
           if (!ctl.signal.aborted) setFetched({ at, cents: null, error: true });
@@ -54,7 +54,7 @@ export function usePriceAt(at: string | null, nowMs: number): PriceAt {
     if (at === null) return { cents: null, status: 'idle', source };
     // A price the person typed (the live one could not be loaded) is named as theirs in the hint and the entry's note.
     if (useQuote && quote !== null) return { cents: quote.usdCents, status: 'ok', source: quote.source === 'manual' ? 'your price' : (quote.provider ?? source) };
-    if (fetched !== null && fetched.at === at) return { cents: fetched.cents, status: fetched.error ? 'error' : 'ok', source };
+    if (fetched !== null && fetched.at === at) return { cents: fetched.cents, status: fetched.error ? 'error' : 'ok', source: fetched.source ?? source };
     return { cents: null, status: 'loading', source };
   }, [at, useQuote, quote, fetched, source]);
 }

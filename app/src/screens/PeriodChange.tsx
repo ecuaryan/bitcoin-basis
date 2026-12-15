@@ -6,7 +6,7 @@ import { usePrice } from '../data/price-provider.tsx';
 import type { PriceService } from '../data/price.ts';
 import { cx } from '../lib/cx.ts';
 import { MASKED_PERCENT } from '../lib/format.ts';
-import { periodChange, periodStartMs, PERIODS, type Period, type PeriodChange as Change } from '../lib/period-change.ts';
+import { keptStart, periodChange, periodStartMs, PERIODS, type Period, type PeriodChange as Change } from '../lib/period-change.ts';
 import { Money } from '../ui/Amount.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
@@ -44,7 +44,9 @@ type Outcome = { status: 'loading' } | { status: 'none' } | { status: 'ready'; c
 /**
  * The change over `period` against the hero's `worthNowCents`. The start's price: for 24H the quote's own price 24 hours
  * before it was fetched (`prevDayUsdCents`, as the header's change); otherwise the price history's hour (asked for only
- * for the period picked, kept for the session and, for your own book, on this device). No price, no figure.
+ * for the period picked, kept for the session and, for your own book, on this device). While a new hour's price is on
+ * its way the last one at hand stands in (`keptStart`), so the figure does not blink. No price, no figure: one that
+ * failed stays "no figure" while it is tried again.
  */
 function usePeriodChange(period: Period, worthNowCents: number | null): Outcome {
   const { entries, isDemo, today } = useLedger();
@@ -59,12 +61,21 @@ function usePeriodChange(period: Period, worthNowCents: number | null): Outcome 
   const startSec = startMs === null ? null : Math.floor(startMs / 1000);
 
   let price: number | null = null;
+  let priceSec = startSec;
   let missing = false;
   if (quote !== null && startSec !== null) {
     if (period === '24H') price = quote.prevDayUsdCents !== null && quote.prevDayUsdCents > 0 ? quote.prevDayUsdCents : null;
     else {
-      price = pricesOf(service).get(startSec) ?? (isDemo ? null : deviceCacheOf().get(startSec));
+      const atHand = (sec: number) => pricesOf(service).get(sec) ?? (isDemo ? null : deviceCacheOf().get(sec));
+      price = atHand(startSec);
       missing = price === null && !(failed.at === fetchedAt && failed.secs.has(startSec));
+      if (price === null && !failed.secs.has(startSec)) {
+        const kept = keptStart(startSec, atHand);
+        if (kept !== null) {
+          price = kept.cents;
+          priceSec = kept.sec;
+        }
+      }
     }
   }
   const toFetch = missing ? startSec : null;
@@ -73,7 +84,7 @@ function usePeriodChange(period: Period, worthNowCents: number | null): Outcome 
     if (toFetch === null) return;
     const ctl = new AbortController();
     service.historical(toFetch, ctl.signal).then(
-      (cents) => {
+      ({ cents }) => {
         pricesOf(service).set(toFetch, cents);
         if (!isDemo) deviceCacheOf().set(toFetch, cents);
         if (!ctl.signal.aborted) setFetched((n) => n + 1);
@@ -85,10 +96,12 @@ function usePeriodChange(period: Period, worthNowCents: number | null): Outcome 
     return () => ctl.abort();
   }, [toFetch, service, isDemo, fetchedAt]);
 
-  const then = useMemo(() => (startMs === null || price === null ? null : worthAsOf(entries, new Date(startMs).toISOString(), price)), [entries, startMs, price]);
+  // 24H starts at the quote's own moment, not a whole second; a kept start is its own hour.
+  const thenMs = priceSec === startSec ? startMs : priceSec === null ? null : priceSec * 1000;
+  const then = useMemo(() => (thenMs === null || price === null ? null : worthAsOf(entries, new Date(thenMs).toISOString(), price)), [entries, thenMs, price]);
 
   if (worthNowCents === null) return { status: quote === null && status !== 'error' ? 'loading' : 'none' };
-  if (missing) return { status: 'loading' };
+  if (missing && price === null && startSec !== null && !failed.secs.has(startSec)) return { status: 'loading' };
   if (then === null || then.valueCents === null) return { status: 'none' };
   return { status: 'ready', change: periodChange(worthNowCents, then.valueCents) };
 }

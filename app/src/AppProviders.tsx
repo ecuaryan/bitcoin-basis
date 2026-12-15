@@ -10,7 +10,7 @@ import { DEMO_PREV_DAY_CENTS, DEMO_PRICE_CENTS, demoPriceAt, demoRangePrices } f
 import { PrefsProvider } from './ui/prefs.tsx';
 import { ToastProvider } from './ui/Toast.tsx';
 
-/** Picks the price source: the demo book gets a fixed demo price, a real book gets mempool.space. */
+/** Picks the price source: the demo book gets a fixed demo price, a real book gets live prices through the Worker. */
 function PriceBridge({ live, children }: { live: PriceService; children: ReactNode }) {
   const { isDemo, state } = useLedger();
   const service = useMemo(() => (isDemo ? createFixedPriceService(DEMO_PRICE_CENTS, DEMO_PREV_DAY_CENTS, (ts) => demoPriceAt(ts * 1000), demoRangePrices) : live), [isDemo, live]);
@@ -28,7 +28,7 @@ export interface ProvidersProps {
   vault: Vault;
   /** Where the made-up demo book lives (never the vault: that store is append-only). */
   demoStore: LedgerStore;
-  /** Defaults to mempool.space. */
+  /** Defaults to live prices through the Worker. */
   priceService?: PriceService;
   /** Start with amounts hidden or shown; defaults to the saved choice (hidden the first time). */
   initialHidden?: boolean;
