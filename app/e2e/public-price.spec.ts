@@ -85,7 +85,9 @@ test('the chart is as wide as the window at every width, and as tall as on Holdi
   // Dragged narrower and back: only the page's margins beside it (24px, 40px on a desktop), never a jump to a phone's width.
   for (const width of [1440, 1100, 1023, 923, 700, 640, 639, 500, 1920]) {
     await page.setViewportSize({ width, height: 1040 });
-    await expect.poll(async () => Math.round((await size()).width), `${width}px`).toBe(width - (width >= 1024 ? 80 : 48));
+    // The page, not the window: beside a scrollbar that takes up room (Linux, Windows) the page is narrower.
+    const beside = () => page.evaluate(() => document.body.clientWidth - (document.querySelector('[aria-label="Price chart"]') as HTMLElement).offsetWidth);
+    await expect.poll(beside, `${width}px`).toBe(width >= 1024 ? 80 : 48);
     // Everything else keeps its usual width, right under the chart.
     const unlock = await unlockOf(page).boundingBox();
     expect(unlock?.width).toBeLessThanOrEqual(392);
