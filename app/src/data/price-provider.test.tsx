@@ -144,6 +144,26 @@ describe('PriceProvider', () => {
     expect(now().quote).toEqual({ usdCents: 9_000_000, prevDayUsdCents: 8_900_000, fetchedAt: kept, asOf: kept, stale: false, source: 'live' });
   });
 
+  it('a newer price kept on this device meanwhile (the lock screen has its own) is used at once, while a new one loads', async () => {
+    const { service } = scripted([live(9_500_000, T0), fail]);
+    await mount(service);
+    await advance(30_000);
+    const asOf = Date.now();
+    window.localStorage.setItem('bb.last-price', JSON.stringify({ usdCents: 9_700_000, prevDayUsdCents: null, fetchedAt: asOf, asOf, stale: false, source: 'live' }));
+    await advance(30_000);
+    expect(now().quote).toMatchObject({ usdCents: 9_700_000, asOf });
+  });
+
+  it('with no price yet, one kept on this device meanwhile is used (the first unlock after the lock screen\'s chart)', async () => {
+    const { service } = scripted([fail, fail]);
+    await mount(service);
+    expect(now().quote).toBeNull();
+    const asOf = Date.now();
+    window.localStorage.setItem('bb.last-price', JSON.stringify({ usdCents: 9_700_000, prevDayUsdCents: null, fetchedAt: asOf, asOf, stale: false, source: 'live' }));
+    await advance(15_000);
+    expect(now().quote).toMatchObject({ usdCents: 9_700_000, asOf });
+  });
+
   it('ignores a kept price it cannot read', async () => {
     for (const junk of ['{', '{"usdCents":"1","fetchedAt":1}', '{"usdCents":100}', '[1]']) {
       window.localStorage.setItem('bb.last-price', junk);

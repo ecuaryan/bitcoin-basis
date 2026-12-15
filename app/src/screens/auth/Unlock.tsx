@@ -10,6 +10,7 @@ import type { LockReason, UnlockOptions, UnlockStep } from '../../vault/index.ts
 import { FaceIdIcon, FingerprintIcon, KeyIcon } from '../../ui/auth-icons.tsx';
 import { ShieldIcon } from '../../ui/more-icons.tsx';
 import { BigButton, ErrorLine, Frame, Glow, LogoMark, NotSeedPhrase, TextButton } from './parts.tsx';
+import { PublicPrice } from './PublicPrice.tsx';
 import { RecoveryInput } from './RecoveryInput.tsx';
 import { useTitle } from '../../ui/use-title.ts';
 
@@ -216,16 +217,35 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
 
   return (
     <Frame glowTop={null} className="items-center pb-9">
-      <div className="relative flex flex-1 flex-col items-center justify-center gap-[22px] pt-10 lg:flex-none lg:pb-10 lg:pt-0">
-        <div className="relative">
-          {/* The glow follows the logo, which is centered vertically at every screen height. */}
-          <Glow className="top-1/2 -translate-y-1/2" />
-          <LogoMark size={96} />
+      {/* The price is public, so it is here without unlocking. Typing a recovery code gets the screen to itself. */}
+      {!useCode && (
+        <>
+          <div className="relative flex items-center gap-3 pb-5 pt-[max(20px,env(safe-area-inset-top))]">
+            <Glow className="top-1/2 -translate-y-1/2" />
+            <LogoMark size={40} />
+            <h1 className="relative m-0 font-display text-[22px] font-semibold tracking-[-0.02em]">Bitcoin Basis</h1>
+          </div>
+          <div className="relative w-full">
+            <PublicPrice rest={620} />
+          </div>
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-[13px] leading-[1.45] lg:flex-none">
+            <p className="m-0 max-w-[280px] text-soft">Your records are encrypted on this device. Only you can open them.</p>
+            {reason !== null && <p className="m-0 text-muted">{reason}</p>}
+          </div>
+        </>
+      )}
+      {useCode && (
+        <div className="relative flex flex-1 flex-col items-center justify-center gap-[22px] pt-10 lg:flex-none lg:pb-10 lg:pt-0">
+          <div className="relative">
+            {/* The glow follows the logo, which is centered vertically at every screen height. */}
+            <Glow className="top-1/2 -translate-y-1/2" />
+            <LogoMark size={96} />
+          </div>
+          <h1 className="m-0 font-display text-[30px] font-semibold tracking-[-0.02em]">Bitcoin Basis</h1>
+          <p className="m-0 max-w-[280px] text-center text-[15px] leading-normal text-soft">Your records are encrypted on this device. Only you can open them.</p>
+          {reason !== null && <p className="m-0 text-center text-[13px] text-muted">{reason}</p>}
         </div>
-        <h1 className="m-0 font-display text-[30px] font-semibold tracking-[-0.02em]">Bitcoin Basis</h1>
-        <p className="m-0 max-w-[280px] text-center text-[15px] leading-normal text-soft">Your records are encrypted on this device. Only you can open them.</p>
-        {reason !== null && <p className="m-0 text-center text-[13px] text-muted">{reason}</p>}
-      </div>
+      )}
 
       <div className="relative flex w-full flex-col gap-3.5">
         {useCode ? (

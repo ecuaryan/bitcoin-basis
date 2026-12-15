@@ -3,7 +3,7 @@ import { FAKE_URL, SETUP_CODE } from './fake.ts';
 
 /**
  * Visual snapshots of first run, unlock and the printed kit (test-only build; random codes and today's
- * date are masked). Darwin baselines only, like visual.spec.ts: run with --grep @visual on a Mac.
+ * date are masked, and the price chart, which ends now). Darwin baselines only, like visual.spec.ts: run with --grep @visual on a Mac.
  */
 async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
@@ -36,7 +36,7 @@ test.describe('@visual first run, unlock, kit', () => {
     await page.evaluate(() => window.__bbFake?.vault.forgetDevice());
     await expect(page.getByRole('heading', { name: 'These records are already set up.' })).toBeVisible();
     await settle(page);
-    await expect(page).toHaveScreenshot('welcome-claimed.png', opts);
+    await expect(page).toHaveScreenshot('welcome-claimed.png', { ...opts, mask: [page.getByRole('region', { name: 'Price chart' })] });
   });
 
   test('@visual Setup: recovery code', async ({ page }) => {
@@ -57,7 +57,7 @@ test.describe('@visual first run, unlock, kit', () => {
     await page.getByRole('button', { name: 'Lock', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Unlock', exact: true })).toBeVisible();
     await settle(page);
-    await expect(page).toHaveScreenshot('unlock.png', opts);
+    await expect(page).toHaveScreenshot('unlock.png', { ...opts, mask: [page.getByRole('region', { name: 'Price chart' })] });
   });
 
   test('@visual Kit (letter, print)', async ({ page }) => {

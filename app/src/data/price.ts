@@ -191,6 +191,40 @@ export function createFixedPriceService(usdCents: number, prevDayUsdCents: numbe
 }
 
 /**
+ * The demo's prices: the real ones, or `madeUp` if the first live price can't be had (offline, no server). Decided once
+ * and for every figure, so a made-up price never stands beside a real one; leaving the demo and coming back asks again.
+ */
+export function createDemoPriceService(live: PriceService, madeUp: PriceService): PriceService {
+  // Not tied to a caller's signal: a screen that leaves must not decide it for the rest.
+  let picked: Promise<{ service: PriceService; first: PriceQuote | null }> | null = null;
+  const pick = () =>
+    (picked ??= live.current().then(
+      (first) => ({ service: live, first }),
+      () => ({ service: madeUp, first: null }),
+    ));
+  let firstUsed = false;
+  return {
+    async current(signal) {
+      const { service, first } = await pick();
+      if (first === null || firstUsed) return service.current(signal);
+      firstUsed = true;
+      return first;
+    },
+    historical: async (ts, signal) => (await pick()).service.historical(ts, signal),
+    async series(days, signal) {
+      const { service } = await pick();
+      if (service.series === undefined) throw new PriceError('No price history.');
+      return service.series(days, signal);
+    },
+    async chart(range, signal) {
+      const { service } = await pick();
+      if (service.chart === undefined) throw new PriceError('No price chart.');
+      return service.chart(range, signal);
+    },
+  };
+}
+
+/**
  * Change over the past 24 hours (against the price 24 hours before the quote was fetched) in tenths of a percent
  * (18 = 1.8%), or null. Integer math on cents, rounded half away from zero, the same for a fall as for a rise.
  */

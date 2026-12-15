@@ -4,20 +4,20 @@ import { LedgerProvider, useLedger } from './data/ledger-provider.tsx';
 import { useVaultStatus, VaultProvider } from './data/vault-provider.tsx';
 import type { Vault } from './vault/index.ts';
 import type { LedgerStore } from './data/ledger-store.ts';
-import { createFixedPriceService, createMempoolPriceService, type PriceService } from './data/price.ts';
+import { createDemoPriceService, createFixedPriceService, createMempoolPriceService, type PriceService } from './data/price.ts';
 import { PriceProvider } from './data/price-provider.tsx';
 import { DEMO_PREV_DAY_CENTS, DEMO_PRICE_CENTS, demoPriceAt, demoRangePrices } from './demo/demo-data.ts';
 import { PrefsProvider } from './ui/prefs.tsx';
 import { ToastProvider } from './ui/Toast.tsx';
 
-/** Picks the price source: the demo book gets a fixed demo price, a real book gets live prices through the Worker. */
+/** Picks the price source: live prices through the Worker; the demo does with its made-up ones where there are none. */
 function PriceBridge({ live, children }: { live: PriceService; children: ReactNode }) {
   const { isDemo, state } = useLedger();
-  const service = useMemo(() => (isDemo ? createFixedPriceService(DEMO_PRICE_CENTS, DEMO_PREV_DAY_CENTS, (ts) => demoPriceAt(ts * 1000), demoRangePrices) : live), [isDemo, live]);
+  const service = useMemo(() => (isDemo ? createDemoPriceService(live, createFixedPriceService(DEMO_PRICE_CENTS, DEMO_PREV_DAY_CENTS, (ts) => demoPriceAt(ts * 1000), demoRangePrices)) : live), [isDemo, live]);
   // No book yet means nothing to value, so a first visit makes no outside request.
   // Keyed by book, so a price typed for one (the demo or your own) never carries over to the other.
   return (
-    <PriceProvider key={isDemo ? 'demo' : 'own'} service={service} enabled={isDemo || state.wallets.length > 0}>
+    <PriceProvider key={isDemo ? 'demo' : 'own'} service={service} enabled={isDemo || state.wallets.length > 0} keep={!isDemo}>
       {children}
     </PriceProvider>
   );

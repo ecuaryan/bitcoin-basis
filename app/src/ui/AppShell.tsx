@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router';
 import { PullToSync } from './PullToSync.tsx';
 import { LoadingSkeleton, ReadyOutlet } from './ready-gate.tsx';
 import { useLedger } from '../data/ledger-provider.tsx';
+import { usePrice } from '../data/price-provider.tsx';
 import { useVaultOptional } from '../data/vault-provider.tsx';
 import { cx } from '../lib/cx.ts';
 import { LinkHistoryPrompt } from './LinkHistoryPrompt.tsx';
@@ -158,13 +159,14 @@ export function ExitDemoButton({ variant = 'link', className }: { variant?: 'lin
   );
 }
 
-/** Always visible in demo mode: nothing here is real, and nothing leaves this browser. */
+/** Always visible in demo mode: the records are not real and never leave this browser. The price is, when it can be had. */
 export function DemoBanner({ className }: { className?: string }) {
   const { isDemo } = useLedger();
+  const { quote } = usePrice();
   if (!isDemo) return null;
   return (
     <section aria-label="Demo mode" className={cx('flex items-center justify-between gap-x-2 rounded-xl border border-accent/50 bg-surface py-0.5 pl-3.5 pr-1 text-xs text-soft', className)}>
-      <span className="min-w-0 py-2 text-balance">Demo — made-up data, gone when you close it</span>
+      <span className="min-w-0 py-2 text-balance">Demo — made-up {quote === null || quote.source === 'live' ? 'records at the real Bitcoin price' : 'data'}, gone when you close it</span>
       <ExitDemoButton className="flex-none whitespace-nowrap" />
     </section>
   );

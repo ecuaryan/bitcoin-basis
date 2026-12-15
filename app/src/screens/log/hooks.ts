@@ -28,8 +28,9 @@ export function usePriceAt(at: string | null, nowMs: number): PriceAt {
   const source = isDemo ? 'the demo price' : 'mempool.space';
   const [fetched, setFetched] = useState<{ at: string; cents: number | null; source?: string; error: boolean } | null>(null);
   const atMs = at === null ? null : Date.parse(at);
-  // The live quote stands in for "now" only while it is itself recent (a kept price from hours ago is not now's price).
-  const useQuote = atMs !== null && quote !== null && Math.abs(atMs - nowMs) < NEAR_NOW_MS && (quote.source !== 'live' || nowMs - quote.asOf < NEAR_NOW_MS);
+  // The live quote stands in for "now" only while it is itself recent (a kept price from hours ago is not now's price,
+  // and today's is not the price on the demo book's own fixed "today").
+  const useQuote = atMs !== null && quote !== null && Math.abs(atMs - nowMs) < NEAR_NOW_MS && (quote.source !== 'live' || Math.abs(nowMs - quote.asOf) < NEAR_NOW_MS);
 
   useEffect(() => {
     if (at === null || atMs === null || useQuote) return;

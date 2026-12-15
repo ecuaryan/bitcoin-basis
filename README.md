@@ -4,7 +4,7 @@
 
 A self-hosted, local-first, end-to-end encrypted cost-basis and records app for Bitcoin only. Your records live on your devices, sync through a tiny server you own, and are readable by nobody else, including that server.
 
-**[Try the live demo](https://bitcoin-basis.ryanwillmore.workers.dev/demo)**: made-up data, no sign-up, nothing saved.
+**[Try the live demo](https://bitcoin-basis.ryanwillmore.workers.dev/demo)**: made-up records at the real Bitcoin price, no sign-up, nothing saved.
 
 https://github.com/user-attachments/assets/4c012484-8763-4f98-a42a-98c6bbcd7af9
 
@@ -38,6 +38,7 @@ If you hold your own coins, nobody sends you a tax statement, yet the IRS still 
 
 ## What it does
 
+- **Bitcoin price chart:** the price over an hour up to all time, with the high and low always shown; on the lock screen too, since the price is public.
 - **Holdings:** what your Bitcoin is worth, average cost, unrealized gain, a daily price chart for three years against your average cost (with the high marked), a stack by year, and balances per wallet. Every lot is tagged Documented, Reconstructed, Estimated or Unknown, so you can see how well each cost is backed up.
 - **Log:** buy, receive (income, gift, inherited, payout from a frozen platform), move between wallets (with the fee), sell or spend, give, and record lost coins.
 - **Wallet by wallet:** coins are tracked per wallet, as the 2025 IRS rules ask (Rev. Proc. 2024-28). Saved lot choices: every sale remembers exactly which lots it used (a lot is Bitcoin you got at one time for one cost, usually one purchase), so adding an older purchase later never changes a past sale.

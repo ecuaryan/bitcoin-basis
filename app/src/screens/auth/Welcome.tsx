@@ -9,6 +9,7 @@ import { KeyIcon, PrinterIcon } from '../../ui/auth-icons.tsx';
 import { PlusIcon } from '../../ui/icons.tsx';
 import { ChevronLeftIcon, UploadIcon } from '../../ui/more-icons.tsx';
 import { BigButton, BigLink, CodeGroups, ErrorLine, Frame, GroupMap, LogoMark, NotSeedPhrase, TextButton } from './parts.tsx';
+import { PublicPrice } from './PublicPrice.tsx';
 import { RecoveryInput } from './RecoveryInput.tsx';
 import { SaveCode } from './SaveCode.tsx';
 import { matchesGroup, normalizeSetupCode } from './setup-logic.ts';
@@ -207,16 +208,19 @@ function WelcomeSkeleton() {
   );
 }
 
-/** The server already holds records: there is nothing to claim, only to open. */
+/** The server already holds records: there is nothing to claim, only to open, and the public price to look at. */
 function ClaimedHome({ onOpen, onDemo }: { onOpen(): void; onDemo(): void }) {
   return (
     <Frame>
-      <section className="relative flex flex-col items-center gap-[18px] pt-[72px] text-center">
-        <LogoMark size={80} />
-        <h1 className="m-0 font-display text-[32px] font-semibold leading-[1.1] tracking-[-0.02em]">These records are already set up.</h1>
+      <section className="relative flex flex-col items-center gap-3 pt-[max(24px,env(safe-area-inset-top))] text-center">
+        <LogoMark size={48} />
+        <h1 className="m-0 font-display text-[26px] font-semibold leading-[1.1] tracking-[-0.02em]">These records are already set up.</h1>
         <p className="m-0 max-w-[300px] text-[15px] leading-normal text-soft">Open them with your recovery code or a passkey.</p>
       </section>
-      <div className="min-h-10 flex-1 lg:flex-none" />
+      <div className="relative mt-5">
+        <PublicPrice rest={600} />
+      </div>
+      <div className="min-h-5 flex-1 lg:flex-none" />
       <div className="relative flex flex-col gap-3">
         <BigButton onClick={onOpen}>I already use Bitcoin Basis</BigButton>
       </div>

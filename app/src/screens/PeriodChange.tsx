@@ -32,7 +32,7 @@ function pricesOf(service: PriceService): Map<number, number> {
   return m;
 }
 
-/** This device's cache of past prices (the chart's too). Not for the demo, whose prices are made up. */
+/** This device's cache of past prices (the chart's too). Not for the demo, whose prices may be made up. */
 let deviceCache: PriceCache | null = null;
 function deviceCacheOf(): PriceCache {
   deviceCache ??= createLocalPriceCache();
@@ -56,7 +56,7 @@ function usePeriodChange(period: Period, worthNowCents: number | null): Outcome 
   // Hours that could not be fetched, for this quote: a newer quote (the network is back) tries them again.
   const [failed, setFailed] = useState<{ at: number; secs: ReadonlySet<number> }>({ at: 0, secs: new Set() });
   // The demo has its own fixed "today"; its quote's fetch time is the real clock.
-  const nowMs = quote === null ? null : isDemo ? Date.parse(`${today}T16:00:00Z`) : quote.fetchedAt;
+  const nowMs = quote === null ? null : isDemo && quote.source === 'fixed' ? Date.parse(`${today}T16:00:00Z`) : quote.fetchedAt;
   const startMs = nowMs === null ? null : periodStartMs(period, nowMs);
   const fetchedAt = quote?.fetchedAt ?? 0;
   const startSec = startMs === null ? null : Math.floor(startMs / 1000);

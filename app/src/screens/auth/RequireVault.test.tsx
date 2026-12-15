@@ -81,7 +81,9 @@ describe('Unlock', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
-  const label = () => document.querySelector('button')?.textContent ?? '';
+  /** The Unlock button, whatever it says: the first one after the price chart's ranges. */
+  const mainButton = () => document.querySelector<HTMLButtonElement>('button:not([role=radio])');
+  const label = () => mainButton()?.textContent ?? '';
 
   it.each([
     ['android', 'Fingerprint or screen lock'],
@@ -96,6 +98,20 @@ describe('Unlock', () => {
     expect(app.container.textContent).toContain(text);
     expect(app.container.textContent).toContain('Use my recovery code instead');
     if (platform !== 'ios') expect(app.container.textContent).not.toContain('Face ID');
+  });
+
+  it('shows the public price without unlocking; typing the recovery code gets the screen to itself', async () => {
+    const { device } = await deviceWithVault('locked');
+    app = await renderWithVault(<Unlock platform="android" />, device);
+    const card = () => document.querySelector('[aria-label="Price chart"]');
+    expect(card()?.textContent).toContain('$90,000');
+    expect(card()?.querySelectorAll('[role=radio]')).toHaveLength(7);
+    expect(device.vault.status.state).toBe('locked');
+    const find = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement;
+    await click(find('Use my recovery code instead'));
+    expect(card()).toBeNull();
+    await click(find('Use my passkey instead'));
+    expect(card()).not.toBeNull();
   });
 
   it('on Android neither Face ID nor Touch ID appears anywhere', async () => {
@@ -182,7 +198,7 @@ describe('Unlock', () => {
     await arrive();
     expect(auth.calls.get).toBeGreaterThan(0);
     expect(label()).toBe('Waiting for your fingerprint…');
-    const button = document.querySelector('button') as HTMLButtonElement;
+    const button = mainButton() as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     await click(button);
     // Unlocking runs real WebCrypto, which can take longer than one settle on a slow CI machine.
@@ -197,9 +213,9 @@ describe('Unlock', () => {
     const p = pending('signing-in');
     device.vault.unlockWithPasskey = p.fn;
     app = await renderWithVault(<Unlock platform="android" />, device);
-    await click(document.querySelector('button') as HTMLButtonElement);
+    await click(mainButton() as HTMLButtonElement);
     expect(label()).toBe('Signing in…');
-    expect((document.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    expect((mainButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('after 20 s on one step: "Taking too long? Try again" aborts and resets', async () => {
@@ -208,7 +224,7 @@ describe('Unlock', () => {
     device.vault.unlockWithPasskey = p.fn;
     app = await renderWithVault(<Unlock platform="macos" />, device);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await click(document.querySelector('button') as HTMLButtonElement);
+    await click(mainButton() as HTMLButtonElement);
     const tryAgain = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Taking too long? Try again');
     await act(async () => {
       vi.advanceTimersByTime(SLOW_AFTER_MS - 1000);
@@ -230,7 +246,7 @@ describe('Unlock', () => {
     // Short real timeouts would need a rebuilt device; the vault's own tests cover the timing. Here: offline.
     device.client.offline = true;
     app = await renderWithVault(<Unlock platform="android" />, device);
-    await click(document.querySelector('button') as HTMLButtonElement);
+    await click(mainButton() as HTMLButtonElement);
     await act(settle);
     await vi.waitFor(() => expect(device.vault.status.state).toBe('unlocked'), { timeout: 5000 });
   });

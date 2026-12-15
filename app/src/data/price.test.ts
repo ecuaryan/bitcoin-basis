@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMempoolPriceService, dayChangeTenthsPercent, type FetchLike, parsePriceCents, parsePriceSeries, PriceError, PRICE_API, quoteAsOf } from './price.ts';
+import { createDemoPriceService, createFixedPriceService, createMempoolPriceService, dayChangeTenthsPercent, type FetchLike, parsePriceCents, parsePriceSeries, PriceError, PRICE_API, type PriceQuote, type PriceService, quoteAsOf } from './price.ts';
 
 function fakeFetch(answers: Record<string, { status: number; body: unknown }>) {
   const urls: string[] = [];
@@ -128,5 +128,42 @@ describe('24-hour change', () => {
   it('is null without a price from 24 hours ago', () => {
     expect(dayChangeTenthsPercent({ usdCents: 10_000, prevDayUsdCents: null })).toBeNull();
     expect(dayChangeTenthsPercent({ usdCents: 10_000, prevDayUsdCents: 0 })).toBeNull();
+  });
+});
+
+describe('the demo\'s prices', () => {
+  const quote = (usdCents: number): PriceQuote => ({ usdCents, prevDayUsdCents: null, fetchedAt: 1, asOf: 1, stale: false, source: 'live' });
+  const madeUp = createFixedPriceService(9_000_000, 8_900_000, () => 1_000_000);
+
+  it('are the real ones, with one request for the first', async () => {
+    const prices = [quote(4_700_000), quote(4_800_000)];
+    let asked = 0;
+    const live: PriceService = { current: () => Promise.resolve(prices[asked++] as PriceQuote), historical: () => Promise.resolve({ cents: 4_000_000, provider: 'Kraken' }) };
+    const demo = createDemoPriceService(live, madeUp);
+    const [first, past] = await Promise.all([demo.current(), demo.historical(1_700_000_000)]);
+    expect(first.usdCents).toBe(4_700_000);
+    expect(past).toEqual({ cents: 4_000_000, provider: 'Kraken' });
+    expect(asked).toBe(1);
+    expect((await demo.current()).usdCents).toBe(4_800_000);
+    await expect(demo.chart?.('1d')).rejects.toThrow('No price chart.');
+  });
+
+  it('are all made up when the first real one can\'t be had, even if a later one could', async () => {
+    let up = false;
+    const live: PriceService = { current: () => (up ? Promise.resolve(quote(4_700_000)) : Promise.reject(new Error('down'))), historical: () => Promise.resolve({ cents: 4_000_000 }) };
+    const demo = createDemoPriceService(live, madeUp);
+    expect(await demo.current()).toMatchObject({ usdCents: 9_000_000, source: 'fixed' });
+    up = true;
+    expect(await demo.current()).toMatchObject({ usdCents: 9_000_000, source: 'fixed' });
+    expect(await demo.historical(1_700_000_000)).toEqual({ cents: 1_000_000 });
+  });
+
+  it('a live one that fails later is a failure, not a made-up price', async () => {
+    let asked = 0;
+    const live: PriceService = { current: () => (asked++ === 0 ? Promise.resolve(quote(4_700_000)) : Promise.reject(new Error('down'))), historical: () => Promise.reject(new Error('down')) };
+    const demo = createDemoPriceService(live, madeUp);
+    await demo.current();
+    await expect(demo.current()).rejects.toThrow('down');
+    await expect(demo.historical(1_700_000_000)).rejects.toThrow('down');
   });
 });

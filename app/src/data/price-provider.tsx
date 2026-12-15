@@ -55,10 +55,11 @@ function readCached(): PriceQuote | null {
 /**
  * Keeps one current price for the whole app. A fixed service (demo, tests) is asked once; the live service is
  * asked every minute while the page is visible. After a failure it tries again sooner (15 s, 30 s, 60 s, then
- * every minute), and the quote it had stays.
+ * every minute), and the quote it had stays. `keep`: start from the live price this device kept, and keep each new one
+ * (not for the demo, which may have to do with made-up prices).
  */
-export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabled = true }: { service: PriceService; children: ReactNode; refreshMs?: number; enabled?: boolean }) {
-  const [quote, setQuote] = useState<PriceQuote | null>(() => readCached());
+export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabled = true, keep = true }: { service: PriceService; children: ReactNode; refreshMs?: number; enabled?: boolean; keep?: boolean }) {
+  const [quote, setQuote] = useState<PriceQuote | null>(() => (keep ? readCached() : null));
   const latest = useRef(quote);
   const [status, setStatus] = useState<PriceState['status']>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +82,12 @@ export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabl
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = async () => {
+      // A newer price may have been kept since this one was read: the lock screen's chart has its own. Start from that.
+      const kept = keep ? readCached() : null;
+      if (kept !== null && (latest.current === null || (latest.current.source === 'live' && kept.asOf > latest.current.asOf))) {
+        latest.current = kept;
+        setQuote(kept);
+      }
       if (document.visibilityState === 'hidden') {
         schedule(refreshMs);
         return;
@@ -97,7 +104,7 @@ export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabl
         if (!older) {
           latest.current = q;
           setQuote(q);
-          if (q.source === 'live') {
+          if (keep && q.source === 'live') {
             try {
               window.localStorage.setItem(CACHE_KEY, JSON.stringify(q));
             } catch {
@@ -131,7 +138,7 @@ export function PriceProvider({ service, children, refreshMs = REFRESH_MS, enabl
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [service, refreshMs, tick, enabled]);
+  }, [service, refreshMs, tick, enabled, keep]);
 
   const shown = useMemo<PriceQuote | null>(() => (manual === null ? quote : { usdCents: manual.cents, prevDayUsdCents: null, fetchedAt: manual.at, asOf: manual.at, stale: false, source: 'manual' }), [manual, quote]);
   const value = useMemo<PriceState>(() => ({ quote: shown, status, error, service, refresh, manualCents, setManualCents }), [shown, status, error, service, refresh, manualCents, setManualCents]);

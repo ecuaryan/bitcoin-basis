@@ -106,6 +106,24 @@ describe('Open your records', () => {
   });
 });
 
+describe('the public price before sign-in', () => {
+  const card = () => document.querySelector('[aria-label="Price chart"]');
+
+  it('is on the screen of an app that is already set up', async () => {
+    const { phone } = await claimed({ synced: true });
+    app = await renderWithVault(tree, phone, { route: '/welcome' });
+    await until(() => button('I already use Bitcoin Basis') !== undefined);
+    expect(card()?.textContent).toContain('$90,000');
+  });
+
+  it('is not on the setup form of a new one', async () => {
+    const device = await makeDevice(new FakeServer(SETUP_CODE), new FakeAuthenticator('mac'));
+    app = await renderWithVault(tree, device, { route: '/welcome' });
+    await until(() => button('Claim and create my passkey') !== undefined);
+    expect(card()).toBeNull();
+  });
+});
+
 describe('after restoring with the code', () => {
   it('adding a passkey when the synced one is already here adopts it', async () => {
     const { server, phone, code } = await claimed({ synced: true });

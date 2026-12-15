@@ -14,7 +14,7 @@ import { Segmented } from '../ui/Segmented.tsx';
 import { ChangeIcon } from '../ui/WorthLine.tsx';
 
 /*
- * Holdings' Bitcoin price chart: 1H · 1D · 1W · 1M · YTD · 1Y · ALL, the range's high and low always on it, and a drag
+ * The Bitcoin price chart, on Holdings and before sign-in (`PublicPrice`): 1H · 1D · 1W · 1M · YTD · 1Y · ALL, the range's high and low always on it, and a drag
  * along it to read any point. It ends at the live price every screen shows. Market prices are public, so Hide amounts
  * leaves all of it shown.
  */
@@ -164,10 +164,10 @@ function Waiting({ failed, height }: { failed: boolean; height: number }) {
   );
 }
 
-export function BitcoinPriceCard({ wide }: { wide: boolean }) {
+/** `height`: the chart's own height in px; by default what suits Holdings. */
+export function BitcoinPriceCard({ wide, height = wide ? 280 : 210 }: { wide: boolean; height?: number }) {
   const [range, setRange] = useState<ChartRange>(chosenRange);
   const { prices, failed } = useRangePrices(range);
-  const height = wide ? 280 : 210;
   const choose = (r: ChartRange) => {
     chosenRange = r;
     setRange(r);

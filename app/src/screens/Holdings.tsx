@@ -37,19 +37,22 @@ const SERIES_DAYS = YEARS_BACK * 365;
 
 /**
  * Price history for the chart: one point per day, from one request (kept an hour on this device), or the demo's
- * made-up days. If the server has no series, a few quarterly lookups (cached) instead.
+ * made-up days when it has no real price. If the server has no series, a few quarterly lookups (cached) instead.
  */
 function usePriceSeries(): { points: PricePoint[]; loading: boolean; daily: boolean } {
   const { service, quote } = usePrice();
   const { isDemo, today } = useLedger();
   const [live, setLive] = useState<ChartHistory>({ points: [], daily: false });
   const [loaded, setLoaded] = useState(false);
-  const nowMs = isDemo ? Date.parse(`${today}T16:00:00Z`) : null;
+  const madeUp = isDemo && quote?.source === 'fixed';
+  // The demo's first price says which of the two it is.
+  const waiting = isDemo && quote === null;
+  const nowMs = madeUp ? Date.parse(`${today}T16:00:00Z`) : null;
   const demo = useMemo<ChartHistory | null>(() => (nowMs === null ? null : { points: seriesPoints(demoPriceSeries(nowMs, SERIES_DAYS)), daily: true }), [nowMs]);
   const past = demo ?? live;
 
   useEffect(() => {
-    if (nowMs !== null) return;
+    if (nowMs !== null || waiting) return;
     const ctl = new AbortController();
     // Whole hours only, so the cached times don't record when the app was opened.
     const end = floorToHour(Date.now());
@@ -61,14 +64,14 @@ function usePriceSeries(): { points: PricePoint[]; loading: boolean; daily: bool
       }
     });
     return () => ctl.abort();
-  }, [service, nowMs]);
+  }, [service, nowMs, waiting]);
 
   const points = useMemo(() => {
     // A price the person typed is not a market price: it never joins the chart.
     const last = past.points[past.points.length - 1];
-    if (isDemo || quote === null || quote.source === 'manual' || (last !== undefined && quote.asOf <= last.ms)) return past.points;
+    if (madeUp || quote === null || quote.source === 'manual' || (last !== undefined && quote.asOf <= last.ms)) return past.points;
     return [...past.points, { ms: quote.asOf, cents: quote.usdCents }];
-  }, [past, quote, isDemo]);
+  }, [past, quote, madeUp]);
   return { points, loading: demo === null && !loaded, daily: past.daily };
 }
 
