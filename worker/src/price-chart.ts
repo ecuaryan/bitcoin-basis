@@ -21,7 +21,7 @@ export interface Candle {
 // ---- Candles from an exchange -------------------------------------------------------------
 
 /** Coinbase answers at most this many candles at a time. */
-const COINBASE_PAGE = 300;
+export const COINBASE_PAGE = 300;
 const COINBASE_PAGE_MS = 4000;
 /** A page turned away at once is asked for again after these waits; one that timed out is not. */
 const COINBASE_WAITS_MS = [250, 750] as const;
@@ -31,7 +31,7 @@ const COINBASE_RETRIES = 12;
 /** Kraken answers the latest 720 candles of these lengths (seconds), whatever is asked for. */
 const KRAKEN_STEPS = [60, 300, 900, 1800, HOUR, 4 * HOUR, DAY] as const;
 const WEEK = 7 * DAY;
-const KRAKEN_CANDLES = 720;
+export const KRAKEN_CANDLES = 720;
 const MAX_KRAKEN_BYTES = 256 * 1024;
 
 /** A candle in cents, or null unless every price is sane and they fit together. */
@@ -83,11 +83,11 @@ export function krakenCandles(data: unknown): Candle[] | null {
 export const isoSec = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19) + 'Z';
 
 /** One page of Coinbase's candles, asked for again if it was turned away. */
-async function coinbasePage(base: string, path: string, retries: { left: number }): Promise<Candle[]> {
+export async function coinbasePage(base: string, path: string, retries: { left: number }, timeoutMs = COINBASE_PAGE_MS): Promise<Candle[]> {
   for (let tries = 0; ; tries++) {
     const asked = Date.now();
     try {
-      return coinbaseCandles(await upstream(base, path, COINBASE_PAGE_MS)) ?? fail(502);
+      return coinbaseCandles(await upstream(base, path, timeoutMs)) ?? fail(502);
     } catch (e) {
       const wait = COINBASE_WAITS_MS[tries];
       if (wait === undefined || retries.left <= 0 || Date.now() - asked > TURNED_AWAY_MS) throw e;
@@ -199,8 +199,8 @@ function current(candles: Candle[], step: number, nowSec: number): Candle[] {
 }
 
 /** Kraken's latest candles of `step` seconds (one of KRAKEN_STEPS), from `fromSec` on as far back as it has them. */
-async function fromKraken(base: string, fromSec: number, step: number, nowSec: number): Promise<Candle[]> {
-  const data = await upstream(base, `/0/public/OHLC?pair=XBTUSD&interval=${step / 60}`, UPSTREAM_TIMEOUT_MS, MAX_KRAKEN_BYTES);
+export async function fromKraken(base: string, fromSec: number, step: number, nowSec: number, timeoutMs = UPSTREAM_TIMEOUT_MS): Promise<Candle[]> {
+  const data = await upstream(base, `/0/public/OHLC?pair=XBTUSD&interval=${step / 60}`, timeoutMs, MAX_KRAKEN_BYTES);
   return current(inOrder(krakenCandles(data) ?? fail(502), fromSec), step, nowSec);
 }
 

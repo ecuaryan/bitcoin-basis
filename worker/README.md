@@ -3,7 +3,7 @@
 One Cloudflare Worker that does two things:
 
 - **Hosts the app.** Static files from `../app/dist`, served by Workers static assets (single-page-app fallback). Worker code runs only for `/assets/*`, so a missing build file is a 404 instead of `index.html`.
-- **Relays the public BTC price** (`GET /api/price`, `GET /api/price/history?ts=`, `GET /api/price/chart?range=` and `GET /api/price/series?days=` for the charts): fetched server-side (the live price from Coinbase Exchange, then Kraken, then mempool.space; the price chart from Kraken's candles, then Coinbase's; a past hour from Kraken's trades, then Coinbase's candles, then mempool; the years before Kraken's from mempool) and cached, so the browser never contacts a third party.
+- **Relays the public BTC price** (`GET /api/price`, `GET /api/price/history?ts=`, `GET /api/price/chart?range=` and `GET /api/price/series?days=` for the charts): fetched server-side (the live price from Coinbase Exchange, then Kraken, then mempool.space; the price chart from Kraken's candles, then Coinbase's; a past hour from Kraken's or Coinbase's hourly candles, then mempool; the years before Kraken's from mempool) and cached, so the browser never contacts a third party.
 - **Runs the sync API** under `/api/*`: passkey sign-in, recovery sign-in, and an append-only store of encrypted blobs in a private R2 bucket. It never sees a key or plaintext, and has no code path that deletes or overwrites anything.
 
 The contract with the app is [`docs/sync-protocol.md`](../docs/sync-protocol.md).
@@ -15,7 +15,8 @@ The contract with the app is [`docs/sync-protocol.md`](../docs/sync-protocol.md)
 | `src/index.ts` | Routes and the cron entry point |
 | `src/session.ts` | Revocable session cookie, single-use challenge and step-up tokens |
 | `src/config.ts` | Refuses to serve the API unless `ORIGIN` is https and `RP_ID` is its hostname; checks `MEMPOOL_URL`, `COINBASE_URL` and `KRAKEN_URL` |
-| `src/price.ts` | Public price relay: same-origin only, rate limited, timestamps rounded down to the hour, Cache API. Live price: Coinbase Exchange, then Kraken, then mempool, then the last good price (6 hours, marked stale). A past hour: its first trade on Kraken, then on Coinbase, then mempool |
+| `src/price.ts` | Public price relay: same-origin only, rate limited, timestamps rounded down to the hour, Cache API. Live price: Coinbase Exchange, then Kraken, then mempool, then the last good price (6 hours, marked stale). |
+| `src/price-past.ts` | The price at a past hour: Kraken's latest 720 hours or Coinbase's 300 around it, fetched in one request and kept; then Kraken's trades; then mempool, only if its price is from about that hour |
 | `src/price-chart.ts` | The charts' history: one range with its high and low (kept a minute), and the daily history (kept an hour): mempool's days (asked for monthly) with the real highs and lows of Kraken's weeks, since 2013, and days, for the last two years. Kraken comes first because Coinbase's candles often fail when asked for from a deployed Worker (seen December 2026) |
 | `src/price-upstream.ts` | What the price endpoints share: same-origin check, rate limit, how a source is asked (bounded size and time, a generic User-Agent, nothing about the browser), the cache |
 | `src/webauthn.ts` | Passkey options and verification (`@simplewebauthn/server`) |

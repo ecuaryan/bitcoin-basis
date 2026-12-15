@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('the change over a month, as the hours pass', () => {
-  it('a new hour keeps the figure up until its price is in; one that failed stays "no figure" while it is tried again', async () => {
+  it('a new hour keeps the figure up until its price is in, or while it can\'t be had; with none for a day there is no figure', async () => {
     let nowMs = T0;
     const asked = new Map<number, { resolve: (p: PastPrice) => void; reject: (e: Error) => void }[]>();
     const service: PriceService = {
@@ -62,14 +62,23 @@ describe('the change over a month, as the hours pass', () => {
     expect(loading()).toBe(false);
     expect(line()?.textContent).toContain('10,000');
 
-    // It can't be had: no figure, and still none (not a blinking bar) while it is tried again.
+    // It can't be had for now: the figure still stays, while it is tried again.
     await act(async () => asked.get(hourOf(T0 + HOUR))?.[0]?.reject(new Error('down')));
-    expect(line()?.textContent).toContain('—');
+    expect(line()?.textContent).toContain('10,000');
     await newQuote(T0 + HOUR + 60_000);
     expect(asked.get(hourOf(T0 + HOUR))).toHaveLength(2);
+    expect(line()?.textContent).toContain('10,000');
+
+    // More than a day on with no price: no figure, and still none (not a blinking bar) while it is tried again.
+    const later = T0 + 26 * HOUR;
+    await newQuote(later);
+    await act(async () => asked.get(hourOf(later))?.[0]?.reject(new Error('down')));
+    expect(line()?.textContent).toContain('—');
+    await newQuote(later + 60_000);
+    expect(asked.get(hourOf(later))).toHaveLength(2);
     expect(loading()).toBe(false);
     expect(line()?.textContent).toContain('—');
-    await act(async () => asked.get(hourOf(T0 + HOUR))?.[1]?.resolve({ cents: 6_000_000 }));
+    await act(async () => asked.get(hourOf(later))?.[1]?.resolve({ cents: 6_000_000 }));
     expect(line()?.textContent).toContain('10,000');
   });
 });

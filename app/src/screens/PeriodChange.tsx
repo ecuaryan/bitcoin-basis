@@ -45,8 +45,9 @@ type Outcome = { status: 'loading' } | { status: 'none' } | { status: 'ready'; c
  * The change over `period` against the hero's `worthNowCents`. The start's price: for 24H the quote's own price 24 hours
  * before it was fetched (`prevDayUsdCents`, as the header's change); otherwise the price history's hour (asked for only
  * for the period picked, kept for the session and, for your own book, on this device). While a new hour's price is on
- * its way the last one at hand stands in (`keptStart`), so the figure does not blink. No price, no figure: one that
- * failed stays "no figure" while it is tried again.
+ * its way, or could not be had for now, the last one at hand stands in (`keptStart`: at most a day earlier), so the
+ * figure does not blink. With none at hand there is no figure, and one that failed stays "no figure" while it is tried
+ * again.
  */
 function usePeriodChange(period: Period, worthNowCents: number | null): Outcome {
   const { entries, isDemo, today } = useLedger();
@@ -69,7 +70,7 @@ function usePeriodChange(period: Period, worthNowCents: number | null): Outcome 
       const atHand = (sec: number) => pricesOf(service).get(sec) ?? (isDemo ? null : deviceCacheOf().get(sec));
       price = atHand(startSec);
       missing = price === null && !(failed.at === fetchedAt && failed.secs.has(startSec));
-      if (price === null && !failed.secs.has(startSec)) {
+      if (price === null) {
         const kept = keptStart(startSec, atHand);
         if (kept !== null) {
           price = kept.cents;

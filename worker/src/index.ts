@@ -6,7 +6,8 @@ import { fromB64u, randomBytes, sameSecret, sha256, toB64u } from './crypto.ts';
 import { errorResponse, fail, finish, guard, HttpError, json, readBytes, readJson } from './http.ts';
 import { SECURITY_HEADERS } from './headers.ts';
 import { priceChart, priceSeries } from './price-chart.ts';
-import { historicalPrice, livePrice } from './price.ts';
+import { historicalPrice } from './price-past.ts';
+import { livePrice } from './price.ts';
 import {
   backup, currentEpoch, currentRecovery, deliveryKey, deliveryOut, getJson, history, historyKey, kemKey, kemOut, listAll, newestDelivery, newestKem, putNew, recoveryKey,
   type Claimed, type Credential, type Delivery, type Env,
