@@ -8,6 +8,7 @@ import { cx } from '../lib/cx.ts';
 import { averageLines, type AverageBasis, type HoldingsView } from '../lib/holdings-view.ts';
 import { useHoldingsView } from './use-holdings-view.ts';
 import { BalanceNudge } from './BalanceNudge.tsx';
+import { BitcoinPriceCard } from './BitcoinPrice.tsx';
 import { LoanNudge, LoansSection } from './loans/loan-parts.tsx';
 import { RecentPurchases } from './RecentPurchases.tsx';
 import { WalletsCard } from './WalletsTable.tsx';
@@ -363,7 +364,7 @@ function TaxableAndRetirement({ view, wide }: { view: HoldingsView; wide: boolea
 // ---- Phone -----------------------------------------------------------------------------
 
 /**
- * One order on both sizes, most looked-at first: what it is all worth and the gain, anything to do, recent purchases,
+ * One order on both sizes, most looked-at first: what it is all worth and the gain, the Bitcoin price, anything to do, recent purchases,
  * the loans (above or below break-even), taxable and retirement (one card), the wallets, then the look-back cards
  * (stack by year, with each tier's share in its legend, and average cost against price). Each figure is shown once.
  */
@@ -386,6 +387,7 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
         <HeroSummary view={view} className="mt-2.5" />
       </section>
 
+      <BitcoinPriceCard wide={false} />
       <BalanceNudge />
       <LoanNudge />
       <RecentPurchases />
@@ -434,6 +436,7 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
         </section>
       </header>
 
+      <BitcoinPriceCard wide />
       <BalanceNudge />
       <LoanNudge />
       <RecentPurchases />

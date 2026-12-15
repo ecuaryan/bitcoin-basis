@@ -74,8 +74,12 @@ export function scrubText(points: readonly PricePoint[], index: number, averageC
 
 const TOUCH_CLEAR_MS = 1400;
 
-/** Pointer (hover, or press-and-drag for touch and pen) and keyboard scrubbing over `count` points. */
-export function useChartScrub(points: readonly PricePoint[]) {
+/**
+ * Pointer (hover, or press-and-drag for touch and pen) and keyboard scrubbing over `points`. `inset`: how far (px) the
+ * line stops short of the touch area on each side, so its first and last points can be reached without a finger at the
+ * edge of the screen.
+ */
+export function useChartScrub(points: readonly PricePoint[], inset = 0) {
   const [index, setIndex] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pressed = useRef(false);
@@ -87,7 +91,8 @@ export function useChartScrub(points: readonly PricePoint[]) {
 
   const at = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return nearestIndex(points, r.width === 0 ? 0 : (e.clientX - r.left) / r.width);
+    const width = r.width - 2 * inset;
+    return nearestIndex(points, width <= 0 ? 0 : (e.clientX - r.left - inset) / width);
   };
   const clear = () => {
     stop();

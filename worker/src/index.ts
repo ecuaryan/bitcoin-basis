@@ -5,7 +5,8 @@ import { configOk } from './config.ts';
 import { fromB64u, randomBytes, sameSecret, sha256, toB64u } from './crypto.ts';
 import { errorResponse, fail, finish, guard, HttpError, json, readBytes, readJson } from './http.ts';
 import { SECURITY_HEADERS } from './headers.ts';
-import { historicalPrice, livePrice, priceSeries } from './price.ts';
+import { priceChart, priceSeries } from './price-chart.ts';
+import { historicalPrice, livePrice } from './price.ts';
 import {
   backup, currentEpoch, currentRecovery, deliveryKey, deliveryOut, getJson, history, historyKey, kemKey, kemOut, listAll, newestDelivery, newestKem, putNew, recoveryKey,
   type Claimed, type Credential, type Delivery, type Env,
@@ -76,9 +77,10 @@ async function verifyStepUp(env: Env, session: Session, input: StepUpInput, purp
 const routes: Record<string, (c: Ctx) => Promise<Response>> = {
   'GET /api/status': async ({ env }) => json({ claimed: await isClaimed(env) }),
 
-  // Public price, fetched here so the browser never talks to a third party (src/price.ts).
+  // Public price, fetched here so the browser never talks to a third party (src/price.ts, src/price-chart.ts).
   'GET /api/price': ({ req, env }) => livePrice(req, env),
   'GET /api/price/history': ({ req, env, url }) => historicalPrice(req, env, url),
+  'GET /api/price/chart': ({ req, env, url }) => priceChart(req, env, url),
   'GET /api/price/series': ({ req, env, url }) => priceSeries(req, env, url),
 
   'POST /api/register/options': async (c) => {

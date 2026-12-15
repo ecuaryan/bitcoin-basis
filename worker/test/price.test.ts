@@ -6,7 +6,9 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coinbaseBase, krakenBase, mempoolBase } from '../src/config.ts';
-import { dailySeries, decimalDollarsToCents, livePrice, MAX_SERIES_DAYS, priceSeries, seriesDays } from '../src/price.ts';
+import { coinbaseCandles, dailySeries, krakenCandles, MAX_CHART_POINTS, MAX_SERIES_DAYS, priceChart, priceSeries, RANGES, rangeWindow, seriesDays, toChart, type Candle, type PriceChart } from '../src/price-chart.ts';
+import { livePrice } from '../src/price.ts';
+import { decimalDollarsToCents } from '../src/price-upstream.ts';
 import { Client, ORIGIN, startServer } from './harness.ts';
 
 /** `chunked`: sent in pieces with no Content-Length, as a source streaming an endless answer would. */
@@ -124,6 +126,7 @@ function wholeHistory(days: number, usdAt: (t: number) => number = (t) => 50_000
   for (let t = now() - (now() % HOUR); t > now() - days * DAY; t -= t > now() - 1095 * DAY ? HOUR : DAY) prices.push({ time: t, USD: usdAt(t) });
   return JSON.stringify({ prices, exchangeRates: {} });
 }
+const CANDLES = '/products/BTC-USD/candles';
 const isWhole = (url: URL) => url.pathname === '/api/v1/historical-price' && !url.searchParams.has('timestamp');
 
 // In order: the Worker's cache outlives a test, and the first good answer fills it for an hour.
@@ -173,8 +176,10 @@ describe('GET /api/price/series', () => {
     }
     // A whole past day: its high is the 23:00 price (the fake's highest), its close the same hour.
     expect(points[0]?.slice(1)).toEqual([5_023_000, 5_023_000]);
-    expect(seen.map((s) => s.url)).toEqual(['/api/v1/historical-price?currency=USD']);
-    const h = seen[0]?.headers ?? {};
+    // mempool once, and Coinbase's days (which this fake does not have, so mempool's stand alone).
+    const asked = seen.length;
+    expect(seen.filter((s) => !s.url.startsWith(CANDLES)).map((s) => s.url)).toEqual(['/api/v1/historical-price?currency=USD']);
+    const h = seen.find((s) => !s.url.startsWith(CANDLES))?.headers ?? {};
     expect(h.cookie).toBeUndefined();
     expect(h.origin).toBeUndefined();
     expect(h.referer).toBeUndefined();
@@ -182,13 +187,13 @@ describe('GET /api/price/series', () => {
     // Another window comes from the same cached answer.
     const week = await c.get('/api/price/series?days=7');
     expect((week.data as { points: unknown[] }).points).toEqual(points.slice(-7));
-    expect(seen).toHaveLength(1);
+    expect(seen).toHaveLength(asked);
   });
 });
 
 describe('daily series', () => {
   const T = 1_759_708_800; // a UTC midnight (2025-10-06)
-  it('keeps the last price and the highest of each UTC day, oldest first, whatever order mempool sends', () => {
+  it('keeps the last price, the highest and the lowest of each UTC day, oldest first, whatever order mempool sends', () => {
     const data = {
       prices: [
         { time: T + DAY + 5 * HOUR, USD: 120_000 },
@@ -199,8 +204,8 @@ describe('daily series', () => {
       ],
     };
     expect(dailySeries(data, T)).toEqual([
-      [T, 12_450_050, 12_607_300],
-      [T + DAY, 12_000_000, 12_000_000],
+      [T, 12_450_050, 12_607_300, 12_300_000],
+      [T + DAY, 12_000_000, 12_000_000, 12_000_000],
     ]);
   });
 
@@ -463,7 +468,7 @@ describe('price series (stand-in cache)', () => {
     match: (req: Request) => Promise.resolve(store.has(req.url) ? new Response(store.get(req.url)?.body) : undefined),
     put: async (req: Request, res: Response) => void store.set(req.url, { body: await res.text(), cacheControl: res.headers.get('Cache-Control') }),
   };
-  const env = { ORIGIN, MEMPOOL_URL: FAKE, DEV_ALLOW_HTTP: '1' };
+  const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: 'off', DEV_ALLOW_HTTP: '1' };
   const ask = async (days: number) => {
     const res = await priceSeries(new Request(`${ORIGIN}/api/price/series?days=${days}`, { headers: { 'Sec-Fetch-Site': 'same-origin' } }), env, new URL(`${ORIGIN}/api/price/series?days=${days}`)).catch((e: unknown) => e);
     return res instanceof Response ? ((await res.json()) as { points: [number, number, number][] }) : res;
@@ -482,9 +487,9 @@ describe('price series (stand-in cache)', () => {
     reply = () => ({ status: 200, body: whole });
     const three = await ask(1095);
     expect((three as { points: unknown[] }).points).toHaveLength(1095);
-    const cachedSeries = store.get(`${ORIGIN}/__price/series/v1`);
+    const cachedSeries = store.get(`${ORIGIN}/__price/daily/v1`);
     expect(cachedSeries?.cacheControl).toBe('public, max-age=3600');
-    expect(JSON.parse(cachedSeries?.body ?? '{}').points).toHaveLength(MAX_SERIES_DAYS);
+    expect(JSON.parse(cachedSeries?.body ?? '{}').days).toHaveLength(MAX_SERIES_DAYS + 30); // all of it: the chart's ALL reads it too
     expect(JSON.stringify(three).length).toBeLessThan(40_000);
     seen.length = 0;
     expect(((await ask(99_999)) as { points: unknown[] }).points).toHaveLength(MAX_SERIES_DAYS);
@@ -498,12 +503,157 @@ describe('price series (stand-in cache)', () => {
   });
 });
 
+const T0 = Date.parse('2026-12-15T07:19:30Z');
+const NOW = Math.floor(T0 / 1000);
+/** Coinbase's answer for a request: a candle per step, newest first, 50,000 and flat but for what `at` says. */
+const candlesFor = (url: URL, at: (t: number) => { high?: number; low?: number; close?: number } = () => ({})): Reply => {
+  const step = Number(url.searchParams.get('granularity'));
+  const rows = [];
+  const end = Date.parse(url.searchParams.get('end') ?? '') / 1000;
+  for (let t = Date.parse(url.searchParams.get('start') ?? '') / 1000; t <= end; t += step) {
+    const { high = 50_010, low = 49_990, close = 50_000 } = at(t);
+    rows.unshift([t, low, high, 50_000, close, 1.5]);
+  }
+  return { status: 200, body: JSON.stringify(rows) };
+};
+
+describe('price chart', () => {
+  const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, KRAKEN_URL: FAKE, DEV_ALLOW_HTTP: '1' };
+  const ask = async (range: string, e: Record<string, string> = {}, nowMs = T0): Promise<PriceChart> =>
+    (await (await priceChart(new Request(`${ORIGIN}/api/price/chart?range=${range}`), { ...env, ...e }, new URL(`${ORIGIN}/api/price/chart?range=${range}`), nowMs)).json()) as PriceChart;
+  const krakenRows = (step: number, count: number, low = '49000.0') => ({
+    status: 200,
+    body: JSON.stringify({ error: [], result: { last: 1, XXBTZUSD: Array.from({ length: count }, (_, i) => [NOW - (NOW % step) - (count - 1 - i) * step, '50000.0', '50100.0', i === count - 2 ? low : '49900.0', '50050.0', '50000.0', '1.0', 3]) } }),
+  });
+
+  it('an unknown range is a 400, and nothing is asked', async () => {
+    for (const bad of ['', '2d', '1D', 'constructor']) await expect(ask(bad)).rejects.toMatchObject({ status: 400 });
+    expect(seen).toHaveLength(0);
+  });
+
+  it.each([
+    ['1h', 60, '2026-12-15T06:19:00Z'],
+    ['1d', 300, '2026-12-14T07:15:00Z'],
+    ['1w', HOUR, '2026-12-08T07:00:00Z'],
+    ['1m', HOUR, '2026-11-15T07:00:00Z'],
+    ['ytd', DAY, '2026-01-01T00:00:00Z'],
+    ['1y', DAY, '2025-12-15T00:00:00Z'],
+  ] as const)('%s: real candles from its start to now, never more than 300 asked for at once', async (range, step, start) => {
+    reply = (url) => (url.pathname === CANDLES ? candlesFor(url) : down());
+    const c = await ask(range);
+    expect(c.step).toBe(step);
+    expect(c.points[0]?.[0]).toBe(Date.parse(start) / 1000);
+    expect(c.points.at(-1)).toEqual([NOW, 5_000_000]);
+    expect(c.points.length).toBeLessThanOrEqual(MAX_CHART_POINTS + 1);
+    for (const s of seen) {
+      const q = new URL(s.url, 'http://fake').searchParams;
+      expect((Date.parse(q.get('end') ?? '') - Date.parse(q.get('start') ?? '')) / 1000 / step).toBeLessThan(300);
+    }
+  });
+
+  it('the high and low are the candles\' own, wherever they fall, though the month is thinned', async () => {
+    // Wicks inside hours whose closes say nothing about them.
+    const lowAt = Date.parse('2026-12-05T13:00:00Z') / 1000;
+    const highAt = Date.parse('2026-11-20T04:00:00Z') / 1000;
+    reply = (url) => (url.pathname === CANDLES ? candlesFor(url, (t) => (t === lowAt ? { low: 40_787.96 } : t === highAt ? { high: 66_100 } : {})) : down());
+    const c = await ask('1m');
+    expect(c.low).toEqual([lowAt + HOUR / 2, 4_078_796]);
+    expect(c.high).toEqual([highAt + HOUR / 2, 6_610_000]);
+    expect(c.points.length).toBeLessThan(720);
+  });
+
+  it('a page of Coinbase\'s failing, or an old answer, goes to Kraken whole: a hole could hide the low', async () => {
+    let n = 0;
+    reply = (url) => (url.pathname === CANDLES ? (++n === 2 ? down() : candlesFor(url)) : url.pathname === '/0/public/OHLC' ? krakenRows(4 * HOUR, 720, '40702.6') : down());
+    expect((await ask('1m')).low[1]).toBe(4_070_260);
+    // Trading stopped hours ago: its last candles are not the past hour's.
+    reply = (url) => (url.pathname === CANDLES ? { status: 200, body: JSON.stringify([[NOW - 3000 - (NOW % 60), 1, 3, 2, 2, 1]]) } : krakenRows(60, 720));
+    expect((await ask('1h')).low[1]).toBe(4_900_000);
+    expect(seen.at(-1)?.url).toBe('/0/public/OHLC?pair=XBTUSD&interval=1');
+  });
+
+  it('both down, or both off, is a 502', async () => {
+    reply = down;
+    await expect(ask('1d')).rejects.toMatchObject({ status: 502 });
+    seen.length = 0;
+    await expect(ask('1d', { COINBASE_URL: 'off', KRAKEN_URL: 'off' })).rejects.toMatchObject({ status: 502 });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('all: mempool\'s days before Coinbase, Coinbase\'s real highs after; the daily series shows the same high', async () => {
+    const old = Date.parse('2010-07-19T00:00:00Z') / 1000;
+    const peak = Date.parse('2025-10-06T00:00:00Z') / 1000;
+    reply = (url) =>
+      url.pathname === CANDLES
+        ? candlesFor(url, (t) => (t === peak ? { high: 126_296 } : {}))
+        : isWhole(url)
+          ? { status: 200, body: JSON.stringify({ prices: [{ time: peak + HOUR, USD: 126_073 }, { time: old, USD: 0.08584 }, { time: old + 7 * DAY, USD: 0.0505 }] }) }
+          : down();
+    const c = await ask('all');
+    expect(c.points[0]).toEqual([old, 9]);
+    expect(c.low).toEqual([old + 7 * DAY + DAY / 2, 5]);
+    expect(c.high).toEqual([peak + DAY / 2, 12_629_600]);
+    expect(c.points.length).toBeLessThanOrEqual(MAX_CHART_POINTS + 1);
+    const url = new URL(`${ORIGIN}/api/price/series?days=1095`);
+    const { points } = (await (await priceSeries(new Request(url), env, url, T0)).json()) as { points: [number, number, number][] };
+    expect(Math.max(...points.map((p) => p[2]))).toBe(12_629_600);
+  });
+
+  it('sends a User-Agent, generic: Coinbase answers its candles with a 400 without one', async () => {
+    reply = (url) => (url.pathname === CANDLES ? candlesFor(url) : down());
+    await ask('1d');
+    expect(seen.map((s) => s.headers['user-agent'])).toEqual(['price-relay']);
+  });
+
+  it('tells the sources nothing about the browser', async () => {
+    reply = (url) => (url.pathname === CANDLES ? candlesFor(url) : down());
+    const c = new Client(server);
+    c.cookie = '__Secure-bb_session=secret';
+    expect((await c.get('/api/price/chart?range=1h')).status).toBe(200);
+    for (const s of seen) {
+      expect([s.headers.cookie, s.headers.origin, s.headers.referer]).toEqual([undefined, undefined, undefined]);
+      expect(JSON.stringify(s.headers)).not.toContain(c.ip);
+    }
+  });
+});
+
+describe('chart parts', () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  it('this year: starts January 1, in hours while it is young, and takes over once the old year is over everywhere near', () => {
+    expect(rangeWindow('ytd', at('2027-01-01T06:00:00Z'))).toEqual({ from: at('2026-01-01T00:00:00Z'), step: DAY });
+    expect(rangeWindow('ytd', at('2027-01-01T12:00:00Z'))).toEqual({ from: at('2027-01-01T00:00:00Z'), step: HOUR });
+    expect(rangeWindow('ytd', at('2027-03-01T00:00:00Z'))).toEqual({ from: at('2027-01-01T00:00:00Z'), step: DAY });
+  });
+
+  it('a month back keeps to the shorter month', () => {
+    expect(rangeWindow('1m', at('2026-03-31T10:00:00Z')).from).toBe(at('2026-02-28T10:00:00Z'));
+    expect(RANGES).toHaveLength(7);
+  });
+
+  it('high and low in one candle: two times inside it, in the order its close suggests', () => {
+    const c: Candle = { t: 6000, open: 100, high: 130, low: 80, close: 120 };
+    const up = toChart([c], 60, 9000);
+    expect(up.low[0]).toBeLessThan(up.high[0]);
+    const fell = toChart([{ ...c, close: 90 }], 60, 9000);
+    expect(fell.high[0]).toBeLessThan(fell.low[0]);
+    expect(up.points).toEqual([[6000, 100], [6060, 120]]);
+  });
+
+  it('is strict about what the exchanges send', () => {
+    expect(coinbaseCandles([[60, 1, 3, 2, 2.5, 9]])).toEqual([{ t: 60, open: 200, high: 300, low: 100, close: 250 }]);
+    for (const bad of [null, {}, [1], [[60, 1, 3, 2]], [['60', 1, 3, 2, 2, 1]], [[60, 5, 3, 2, 2, 1]], [[60, 0, 3, 2, 2, 1]], [[60, 1, 1.5, 2, 2, 1]]]) expect(coinbaseCandles(bad), JSON.stringify(bad)).toBeNull();
+    const k = (row: unknown, error: unknown[] = []) => ({ error, result: { XXBTZUSD: [row] } });
+    expect(krakenCandles(k([60, '2', '3', '1', '2.5', '2', '1', 4]))).toEqual([{ t: 60, open: 200, high: 300, low: 100, close: 250 }]);
+    for (const bad of [null, {}, k(1), k([60, 2, 3, 1, 2]), k([60, '2', '3', '1', '2'], ['EGeneral']), { error: [], result: { XXBTZUSD: 1 } }, { error: [], result: 1 }]) expect(krakenCandles(bad), JSON.stringify(bad)).toBeNull();
+  });
+});
+
 describe('same origin only, no session needed', () => {
   it('another site cannot use the price endpoints (Origin or Sec-Fetch-Site)', async () => {
     reply = historyOk(1);
     const c = new Client(server);
     const ts = pastHour();
-    for (const path of ['/api/price', `/api/price/history?ts=${ts}`, '/api/price/series?days=30']) {
+    for (const path of ['/api/price', `/api/price/history?ts=${ts}`, '/api/price/series?days=30', '/api/price/chart?range=1d']) {
       expect((await c.get(path, { origin: 'https://evil.example' })).status, path).toBe(403);
       const crossSite = await server.fetch(`http://localhost${path}`, { headers: { 'Sec-Fetch-Site': 'cross-site' } });
       expect(crossSite.status, path).toBe(403);

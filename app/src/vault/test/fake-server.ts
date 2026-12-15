@@ -108,6 +108,8 @@ export class FakeServer {
     const c = this.priceAt(day);
     return c === null ? null : { closeCents: c, highCents: c };
   };
+  /** `GET /api/price/chart?range=` answers this (null: every exchange down, 502): `{ step, points, high, low }`. */
+  priceChart: (range: string) => unknown = () => null;
   private readonly sessions = new Map<string, Session>();
   private readonly challenges = new Map<string, { challenge: string; type: 'create' | 'get'; purpose?: string; cookie?: string }>();
 
@@ -233,6 +235,10 @@ export class FakeServer {
         const ts = Number(url.searchParams.get('ts'));
         const cents = Number.isSafeInteger(ts) && ts > 0 ? this.priceAt(Math.floor(ts / 3600) * 3600) : null;
         return cents === null ? { status: 404, json: { error: 'no price' } } : { status: 200, json: { usdCents: cents } };
+      }
+      case 'GET /api/price/chart': {
+        const chart = this.priceChart(url.searchParams.get('range') ?? '');
+        return chart === null ? { status: 502, json: { error: 'bad_gateway' } } : { status: 200, json: chart };
       }
       case 'GET /api/price/series': {
         const raw = url.searchParams.get('days') ?? '';

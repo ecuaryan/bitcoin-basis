@@ -13,7 +13,7 @@ export const SEGMENT_CLASSES = (on: boolean) => (on ? 'bg-accent/15 font-semibol
 
 /** Pick one of a few options. A radio group: arrow keys move, Tab leaves. Options share the row evenly and
  * never break a label: when they don't fit on one line (a phone, five options) they wrap to a second row. */
-export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: readonly SegmentedOption<T>[]; value: T; onChange(value: T): void; label: string; className?: string }) {
+export function Segmented<T extends string>({ options, value, onChange, label, className, dense = false }: { options: readonly SegmentedOption<T>[]; value: T; onChange(value: T): void; label: string; className?: string; /** Many very short options (a chart's ranges): less space around each, so seven stay on one line on a phone. */ dense?: boolean }) {
   const id = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -46,7 +46,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cx('press min-h-11 min-w-fit flex-1 rounded-lg px-2.5 text-sm normal-nums', SEGMENT_CLASSES(on))}
+            className={cx('press min-h-11 min-w-fit flex-1 rounded-lg text-sm normal-nums', dense ? 'px-1' : 'px-2.5', SEGMENT_CLASSES(on))}
           >
             {o.sub === undefined ? (
               <span className="whitespace-nowrap">{o.label}</span>

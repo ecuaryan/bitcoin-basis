@@ -1,6 +1,7 @@
 import { averageCostPerBtc, formatBtc, holdings, replay } from '@bitcoin-basis/engine';
 import { describe, expect, it } from 'vitest';
-import { buildDemoBook, DEMO_PRICE_CENTS, DEMO_TODAY, demoPriceSeries, W } from './demo-data.ts';
+import { CHART_RANGES } from '../data/price-chart.ts';
+import { buildDemoBook, DEMO_PREV_DAY_CENTS, DEMO_PRICE_CENTS, DEMO_TODAY, demoPriceSeries, demoRangePrices, W } from './demo-data.ts';
 
 describe('demo book', () => {
   const book = buildDemoBook();
@@ -68,5 +69,28 @@ describe('demo price series (the chart)', () => {
     expect(peak.highCents).toBeGreaterThan(DEMO_PRICE_CENTS);
     // The same every time.
     expect(demoPriceSeries(end, 1095)).toEqual(days);
+  });
+});
+
+describe('demo price chart', () => {
+  const ranges = CHART_RANGES.map((r) => demoRangePrices(r.value));
+
+  it('every range ends at the demo\'s price, in whole cents, in order, between its high and low', () => {
+    for (const r of ranges) {
+      expect(r.points.at(-1)).toEqual({ ms: Date.parse(`${DEMO_TODAY}T16:00:00Z`), cents: DEMO_PRICE_CENTS });
+      r.points.forEach((p, i) => {
+        expect(Number.isSafeInteger(p.cents) && p.cents <= r.high.cents && p.cents >= r.low.cents).toBe(true);
+        if (i > 0) expect(p.ms).toBeGreaterThan(r.points[i - 1]?.ms ?? 0);
+      });
+    }
+    expect(ranges[1]?.points[0]?.cents).toBe(DEMO_PREV_DAY_CENTS);
+  });
+
+  it('a longer range never has a lower high or a higher low than a shorter one inside it', () => {
+    const order = [0, 1, 2, 3, 5, 6].map((i) => ranges[i]); // YTD aside: early in a year it is inside a month
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i]?.high.cents).toBeGreaterThanOrEqual(order[i - 1]?.high.cents ?? 0);
+      expect(order[i]?.low.cents).toBeLessThanOrEqual(order[i - 1]?.low.cents ?? 0);
+    }
   });
 });

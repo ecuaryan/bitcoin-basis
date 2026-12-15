@@ -8,6 +8,8 @@
  * Taxable average cost $41,250.18; 94% documented.
  */
 import { createUuidV7, mulDivRoundHalfUp, oldestFirst, replay, SATS_PER_BTC, suggestLoanPayment, type BuyEntry, type Entry, type LedgerState, type LotPick, type Tier, type WalletId } from '@bitcoin-basis/engine';
+import type { ChartRange, RangePrices } from '../data/price-chart.ts';
+import type { PricePoint } from '../data/price-history.ts';
 
 export const DEMO_TODAY = '2026-11-20';
 export const DEMO_PRICE_CENTS = 9_481_240;
@@ -127,6 +129,50 @@ export function demoPriceSeries(endMs: number, days: number): { dayMs: number; c
     const dayMs = last - (days - 1 - k) * DAY;
     return { dayMs, ...demoDailyPrice(dayMs) };
   });
+}
+
+const FIVE_MIN = 300_000;
+
+/**
+ * The demo price at a five-minute mark in its last month: between the days' own prices, with small invented swings that
+ * fade out at each day's ends and over the last day (which starts at the demo's "yesterday" price).
+ */
+function demoFinePrice(ms: number): number {
+  const endOf = (day: number) => demoDailyPrice(day * DAY).closeCents;
+  const lastDay = DEMO_TODAY_MS - DAY;
+  const [from, to, a, b] =
+    ms >= lastDay ? [lastDay, DEMO_TODAY_MS, DEMO_PREV_DAY_CENTS, DEMO_PRICE_CENTS] : [Math.floor(ms / DAY) * DAY, Math.min(lastDay, (Math.floor(ms / DAY) + 1) * DAY), endOf(Math.floor(ms / DAY) - 1), endOf(Math.floor(ms / DAY))];
+  const end = to === lastDay && ms < lastDay ? DEMO_PREV_DAY_CENTS : b;
+  const base = a + mulDivRoundHalfUp(end - a, ms - from, to - from);
+  // A swing (permille) at each whole hour and half as much at each five minutes, straight lines between the hours.
+  const roll = (n: number, size: number) => Math.floor(mulberry32(n)() * (2 * size + 1)) - size;
+  const hour = Math.floor(ms / 3_600_000);
+  const part = ms - hour * 3_600_000;
+  const swing = roll(hour, 90) * (3_600_000 - part) + roll(hour + 1, 90) * part;
+  const ends = Math.min(ms - from, to - ms, 3 * 3_600_000);
+  const tenThousandths = mulDivRoundHalfUp(Math.trunc(swing / 3_600_000) + roll(ms / FIVE_MIN, 12), ends, 3 * 3_600_000);
+  return base + mulDivRoundHalfUp(base, tenThousandths, 10_000);
+}
+
+/** The demo's price chart for a range, ending at its fixed "now". Invented, like the rest of the demo. */
+export function demoRangePrices(range: ChartRange): RangePrices {
+  const now = DEMO_TODAY_MS;
+  const fine = (fromMs: number): PricePoint[] => Array.from({ length: Math.floor((now - fromMs) / FIVE_MIN) + 1 }, (_, i) => ({ ms: fromMs + i * FIVE_MIN, cents: demoFinePrice(fromMs + i * FIVE_MIN) }));
+  const extreme = (points: readonly PricePoint[], sign: 1 | -1) => points.reduce((m, p) => ((p.cents - m.cents) * sign > 0 ? p : m));
+  const back = { '1h': 3_600_000, '1d': DAY, '1w': 7 * DAY, '1m': 31 * DAY };
+  if (range === '1h' || range === '1d' || range === '1w' || range === '1m') {
+    const all = fine(now - back[range]);
+    const every = range === '1w' || range === '1m' ? 12 : 1;
+    return { stepMs: every * FIVE_MIN, points: all.filter((_, i) => i % every === 0), high: extreme(all, 1), low: extreme(all, -1) };
+  }
+  const from = range === 'ytd' ? Date.parse(`${DEMO_TODAY.slice(0, 4)}-01-01T00:00:00Z`) : range === '1y' ? now - (now % DAY) - 365 * DAY : (CURVE_MS[0] as readonly [number, number])[0];
+  const days = demoPriceSeries(now, Math.round((now - (now % DAY) - from) / DAY) + 1);
+  const closes = days.map((d): PricePoint => ({ ms: Math.min(now, d.dayMs + DAY), cents: d.closeCents }));
+  const points = [{ ms: from, cents: demoDailyPrice(from - DAY).closeCents }, ...closes];
+  // The last month's days take their highs and lows from the finer prices, so a week's low is never under a year's.
+  const recent = fine(now - 31 * DAY);
+  const highs = days.map((d): PricePoint => ({ ms: Math.min(now - 1, d.dayMs + DAY / 2), cents: d.highCents }));
+  return { stepMs: DAY, points, high: extreme([...highs, ...points, ...recent], 1), low: extreme([...points, ...recent], -1) };
 }
 
 function mulberry32(seed: number): () => number {

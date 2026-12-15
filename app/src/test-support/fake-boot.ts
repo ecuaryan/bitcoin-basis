@@ -5,7 +5,9 @@
  */
 import { createMempoolPriceService, type PriceService } from '../data/price.ts';
 import { incomingRecovery } from '../data/recovery-handoff.ts';
-import { DEMO_PRICE_CENTS, demoDailyPrice, demoPriceAt } from '../demo/demo-data.ts';
+import { CHART_RANGES } from '../data/price-chart.ts';
+import type { PricePoint } from '../data/price-history.ts';
+import { DEMO_PRICE_CENTS, demoDailyPrice, demoPriceAt, demoRangePrices } from '../demo/demo-data.ts';
 import { createApiClient } from '../vault/api.ts';
 import { createMemoryDb } from '../vault/idb.ts';
 import { FakeAuthenticator } from '../vault/test/fake-authenticator.ts';
@@ -41,6 +43,15 @@ export async function openFakeVault(): Promise<Vault> {
   server.priceCents = DEMO_PRICE_CENTS;
   server.priceAt = (ts) => demoPriceAt(ts * 1000);
   server.priceDay = (day) => demoDailyPrice(day * 1000);
+  // The price chart's ranges are the demo's, moved from its fixed "now" to the clock's.
+  server.priceChart = (range) => {
+    const known = CHART_RANGES.find((r) => r.value === range);
+    if (known === undefined) return null;
+    const { stepMs, points, high, low } = demoRangePrices(known.value);
+    const later = Math.floor((Date.now() - (points.at(-1)?.ms ?? 0)) / 1000);
+    const out = (p: PricePoint) => [Math.floor(p.ms / 1000) + later, p.cents];
+    return { step: stepMs / 1000, points: points.map(out), high: out(high), low: out(low) };
+  };
   // Like a real platform authenticator, it refuses to create a second passkey for these records
   // (`excludeCredentials`); after `forgetDevice()` its passkey stands in for one synced from another device.
   const auth = new FakeAuthenticator('e2e', { origin: window.location.origin, rpId: host, honorExclude: true });

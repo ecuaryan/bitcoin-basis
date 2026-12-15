@@ -32,13 +32,18 @@ function useNow(on: boolean): number {
   return now;
 }
 
+/** `priceAge` of a price on screen, kept up to date while you look. */
+export function usePriceAge(quote: PriceQuote | null): ReturnType<typeof priceAge> {
+  const now = useNow(quote?.source === 'live');
+  return priceAge(quote, Math.max(now, quote?.fetchedAt ?? 0));
+}
+
 /**
  * ` · as of 3:12 PM` after a price that is not current (muted; amber past 30 minutes), nothing otherwise. `alone`: just
  * `as of 3:12 PM`, on a line of its own.
  */
 export function PriceAge({ quote, alone = false, className }: { quote: PriceQuote | null; alone?: boolean; className?: string }) {
-  const now = useNow(quote?.source === 'live');
-  const age = priceAge(quote, Math.max(now, quote?.fetchedAt ?? 0));
+  const age = usePriceAge(quote);
   if (age === null) return null;
   if (alone) return <span className={cx(age.veryOld ? 'text-amber' : 'text-muted', className)}>{age.text}</span>;
   return (
@@ -55,8 +60,7 @@ export function PriceAge({ quote, alone = false, className }: { quote: PriceQuot
  */
 export function PriceAgeLine({ className }: { className?: string }) {
   const { quote } = usePrice();
-  const now = useNow(quote?.source === 'live');
-  const age = priceAge(quote, Math.max(now, quote?.fetchedAt ?? 0));
+  const age = usePriceAge(quote);
   if (age === null) return null;
   return <span className={cx('text-xs', age.veryOld ? 'text-amber' : 'text-muted', className)}>Price {age.text}</span>;
 }

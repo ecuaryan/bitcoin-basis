@@ -1,7 +1,9 @@
+import { parseRangePrices, type ChartRange, type RangePrices } from './price-chart.ts';
+
 /**
- * Bitcoin price (USD only), in integer cents per BTC. The app asks its own Worker (`/api/price`,
- * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price from Coinbase Exchange,
- * then Kraken, then mempool.space; history from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
+ * Bitcoin price (USD only), in integer cents per BTC. The app asks its own Worker (`/api/price`, `/api/price/chart`,
+ * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price and the charts from
+ * Coinbase Exchange, then Kraken, then mempool.space; the price at a past hour from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
  * app. The CSP allows only 'self'.
  */
 export const PRICE_API = '/api/price';
@@ -40,6 +42,8 @@ export interface PriceService {
   historical(unixSeconds: number, signal?: AbortSignal): Promise<number>;
   /** One point per UTC day for the last `days` days, oldest first, in one request. Absent where there is none. */
   series?(days: number, signal?: AbortSignal): Promise<DailyPrice[]>;
+  /** One range of the price chart, with its high and low. Absent where there is none. */
+  chart?(range: ChartRange, signal?: AbortSignal): Promise<RangePrices>;
 }
 
 /** One UTC day of the price series. */
@@ -139,9 +143,16 @@ export function createMempoolPriceService(fetchFn: FetchLike = (url, init) => fe
     return points;
   }
 
+  async function chart(range: ChartRange, signal?: AbortSignal): Promise<RangePrices> {
+    const prices = parseRangePrices(await get(`${PRICE_API}/chart?range=${range}`, signal));
+    if (prices === null) throw new PriceError('The price service sent an unexpected answer.');
+    return prices;
+  }
+
   return {
     historical,
     series,
+    chart,
     async current(signal) {
       const body = await get(PRICE_API, signal);
       const fetchedAt = now();
@@ -156,13 +167,14 @@ export function createMempoolPriceService(fetchFn: FetchLike = (url, init) => fe
 }
 
 /** A price that never changes: for demo data and tests. */
-export function createFixedPriceService(usdCents: number, prevDayUsdCents: number | null = null, history?: (unixSeconds: number) => number): PriceService {
+export function createFixedPriceService(usdCents: number, prevDayUsdCents: number | null = null, history?: (unixSeconds: number) => number, chart?: (range: ChartRange) => RangePrices): PriceService {
   return {
     current: () => {
       const at = Date.now();
       return Promise.resolve({ usdCents, prevDayUsdCents, fetchedAt: at, asOf: at, stale: false, source: 'fixed' });
     },
     historical: (ts) => Promise.resolve(history ? history(ts) : usdCents),
+    ...(chart ? { chart: (range: ChartRange) => Promise.resolve(chart(range)) } : {}),
   };
 }
 
