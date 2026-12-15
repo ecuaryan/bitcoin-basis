@@ -9,9 +9,10 @@ import { useLedger } from '../../data/ledger-provider.tsx';
 import type { LockReason, UnlockOptions, UnlockStep } from '../../vault/index.ts';
 import { FaceIdIcon, FingerprintIcon, KeyIcon } from '../../ui/auth-icons.tsx';
 import { ShieldIcon } from '../../ui/more-icons.tsx';
-import { BigButton, ErrorLine, Frame, Glow, LogoMark, NotSeedPhrase, TextButton } from './parts.tsx';
+import { BigButton, ErrorLine, Frame, Glow, LogoMark, NARROW, NotSeedPhrase, TextButton } from './parts.tsx';
 import { PublicPrice } from './PublicPrice.tsx';
 import { RecoveryInput } from './RecoveryInput.tsx';
+import { cx } from '../../lib/cx.ts';
 import { useTitle } from '../../ui/use-title.ts';
 
 /** A gentle line about why the app locked itself (nothing when the person pressed Lock). */
@@ -42,30 +43,8 @@ export function unlockCaption(platform: Platform): string {
   }
 }
 
-let autoPromptUsed = false;
-/** Test hook: forget that the passkey prompt was already tried in this page session. */
-export function resetAutoPrompt(): void {
-  autoPromptUsed = false;
-}
-
 /** After this long on one step, offer "Taking too long? Try again". */
 export const SLOW_AFTER_MS = 20_000;
-
-/**
- * Once per page load, on a fresh start (nobody pressed Lock, no idle or background lock), the
- * passkey prompt opens by itself so unlocking is one touch, but only while the page is visible and
- * focused: a prompt asked for from a page that isn't (a home-screen app still launching, a tab in
- * the background) may never show, and must not hold the button up. If the browser refuses it
- * (Safari, Android without a tap) the Unlock button is the way in, with no error.
- */
-export function shouldAutoPrompt(o: { passkeyOk: boolean; lockReason: LockReason | null; used: boolean; showingPasskey: boolean; visible: boolean; focused: boolean }): boolean {
-  return o.passkeyOk && o.lockReason === null && !o.used && o.showingPasskey && o.visible && o.focused;
-}
-
-function pageActive(): { visible: boolean; focused: boolean } {
-  if (typeof document === 'undefined') return { visible: false, focused: false };
-  return { visible: document.visibilityState === 'visible', focused: typeof document.hasFocus === 'function' && document.hasFocus() };
-}
 
 /** What the Unlock button says while an unlock runs. Never names Face ID on Android. */
 export function stepText(step: UnlockStep, platform: Platform): string {
@@ -87,11 +66,6 @@ export function stepText(step: UnlockStep, platform: Platform): string {
 /** Abandoned on purpose (a newer attempt, or Try again): nothing to show. */
 function wasAbandoned(e: unknown): boolean {
   return (e instanceof VaultError && e.code === 'aborted') || (e instanceof PasskeyError && e.code === 'aborted');
-}
-
-/** An automatic prompt that didn't happen is not an error: the button is right there. */
-function quietAutoFailure(e: unknown): boolean {
-  return wasCancelled(e) || wasAbandoned(e) || (e instanceof PasskeyError && e.code === 'unsupported') || (e instanceof VaultError && (e.code === 'passkeys-unsupported' || e.code === 'passkey-timeout'));
 }
 
 /**
@@ -144,7 +118,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
   const reason = lockReasonText(status.lockReason, status.autoLockMinutes);
   useTitle('Unlock');
 
-  const run = async (first: UnlockStep, fn: (o: UnlockOptions) => Promise<unknown>, auto = false) => {
+  const run = async (first: UnlockStep, fn: (o: UnlockOptions) => Promise<unknown>) => {
     attempt.current?.abort(); // a tap while a prompt is pending (perhaps one the phone never showed) starts over
     const ctrl = new AbortController();
     attempt.current = ctrl;
@@ -156,7 +130,6 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
       await fn({ signal: ctrl.signal, onStep: (s) => current() && setStep(s) });
     } catch (e) {
       if (!current() || wasAbandoned(e)) return;
-      if (auto && quietAutoFailure(e)) return;
       setError(wasCancelled(e) ? 'Cancelled. Tap to try again.' : explainError(e));
       setUntrusted(e instanceof VaultError && e.code === 'untrusted-key');
     } finally {
@@ -185,7 +158,8 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
     setUntrusted(false);
   };
 
-  const unlockWithPasskey = (auto = false) => run('connecting', (o) => vault.unlockWithPasskey(o), auto);
+  // Only ever from a tap: the price chart is here to be read, and a passkey prompt would cover it.
+  const unlockWithPasskey = () => run('connecting', (o) => vault.unlockWithPasskey(o));
 
   useEffect(() => {
     if (step === null) return;
@@ -193,19 +167,6 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
     return () => clearTimeout(t);
   }, [step]);
   const slow = step !== null && slowStep === step;
-
-  useEffect(() => {
-    const ok = () => shouldAutoPrompt({ passkeyOk, lockReason: status.lockReason, used: autoPromptUsed, showingPasskey: !useCode, ...pageActive() });
-    if (!ok()) return;
-    // A tick later, so a remount (React's development double effects) doesn't spend the one try.
-    const t = setTimeout(() => {
-      if (!ok()) return;
-      autoPromptUsed = true; // set before asking: never a second automatic prompt (cancel, refusal or a remount)
-      void unlockWithPasskey(true);
-    }, 0);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival
-  }, []);
 
   // Before the prompt has answered, the button stays live: tapping it starts over with a fresh tap.
   const canRestart = step === null || step === 'connecting' || step === 'passkey';
@@ -216,7 +177,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
   );
 
   return (
-    <Frame glowTop={null} className="items-center pb-9">
+    <Frame glowTop={null} wide className="items-center pb-9">
       {/* The price is public, so it is here without unlocking. Typing a recovery code gets the screen to itself. */}
       {!useCode && (
         <>
@@ -226,10 +187,10 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
             <h1 className="relative m-0 font-display text-[22px] font-semibold tracking-[-0.02em]">Bitcoin Basis</h1>
           </div>
           <div className="relative w-full">
-            <PublicPrice rest={620} />
+            <PublicPrice rest={620} restWide={562} />
           </div>
           <div className="relative flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-[13px] leading-[1.45] lg:flex-none">
-            <p className="m-0 max-w-[280px] text-soft">Your records are encrypted on this device. Only you can open them.</p>
+            <p className="m-0 max-w-[280px] text-soft lg:max-w-none">Your records are encrypted on this device. Only you can open them.</p>
             {reason !== null && <p className="m-0 text-muted">{reason}</p>}
           </div>
         </>
@@ -247,7 +208,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
         </div>
       )}
 
-      <div className="relative flex w-full flex-col gap-3.5">
+      <div className={cx('relative flex flex-col gap-3.5', NARROW)}>
         {useCode ? (
           <form
             className="flex flex-col gap-3.5"
@@ -285,6 +246,11 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
               {step !== null ? stepText(step, detected) : 'Unlock'}
             </BigButton>
             {slowLine || <p className="m-0 text-center text-xs text-muted">{unlockCaption(detected)}</p>}
+          </>
+        )}
+        {/* Side by side on a wide screen, which leaves the chart more height. */}
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:justify-center lg:gap-6">
+          {!useCode && (
             <TextButton
               onClick={() => {
                 tryAgain();
@@ -293,16 +259,16 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
             >
               Use my recovery code instead
             </TextButton>
-          </>
-        )}
-        <TextButton
-          onClick={() => {
-            tryAgain();
-            void loadDemo();
-          }}
-        >
-          Show the demo
-        </TextButton>
+          )}
+          <TextButton
+            onClick={() => {
+              tryAgain();
+              void loadDemo();
+            }}
+          >
+            Show the demo
+          </TextButton>
+        </div>
         <div className="flex items-center justify-center gap-2 text-xs normal-nums text-muted">
           <ShieldIcon size={14} />
           Self-hosted · end-to-end encrypted · no tracking

@@ -8,7 +8,7 @@ import { cx } from '../../lib/cx.ts';
 import { KeyIcon, PrinterIcon } from '../../ui/auth-icons.tsx';
 import { PlusIcon } from '../../ui/icons.tsx';
 import { ChevronLeftIcon, UploadIcon } from '../../ui/more-icons.tsx';
-import { BigButton, BigLink, CodeGroups, ErrorLine, Frame, GroupMap, LogoMark, NotSeedPhrase, TextButton } from './parts.tsx';
+import { BigButton, BigLink, CodeGroups, ErrorLine, Frame, GroupMap, LogoMark, NARROW, NotSeedPhrase, TextButton } from './parts.tsx';
 import { PublicPrice } from './PublicPrice.tsx';
 import { RecoveryInput } from './RecoveryInput.tsx';
 import { SaveCode } from './SaveCode.tsx';
@@ -211,17 +211,17 @@ function WelcomeSkeleton() {
 /** The server already holds records: there is nothing to claim, only to open, and the public price to look at. */
 function ClaimedHome({ onOpen, onDemo }: { onOpen(): void; onDemo(): void }) {
   return (
-    <Frame>
+    <Frame wide>
       <section className="relative flex flex-col items-center gap-3 pt-[max(24px,env(safe-area-inset-top))] text-center">
         <LogoMark size={48} />
         <h1 className="m-0 font-display text-[26px] font-semibold leading-[1.1] tracking-[-0.02em]">These records are already set up.</h1>
-        <p className="m-0 max-w-[300px] text-[15px] leading-normal text-soft">Open them with your recovery code or a passkey.</p>
+        <p className="m-0 max-w-[300px] text-[15px] leading-normal text-soft lg:max-w-none">Open them with your recovery code or a passkey.</p>
       </section>
       <div className="relative mt-5">
-        <PublicPrice rest={600} />
+        <PublicPrice rest={600} restWide={580} />
       </div>
       <div className="min-h-5 flex-1 lg:flex-none" />
-      <div className="relative flex flex-col gap-3">
+      <div className={cx('relative flex flex-col gap-3', NARROW)}>
         <BigButton onClick={onOpen}>I already use Bitcoin Basis</BigButton>
       </div>
       <div className="relative mt-2 flex flex-col items-center gap-0.5 text-center text-xs text-muted">

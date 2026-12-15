@@ -143,7 +143,7 @@ async function restoreAndEnter(d: Device, code: string, addPasskey: boolean): Pr
   await expect(d.page.getByRole('heading', { name: 'Holdings' })).toBeVisible({ timeout: 60_000 });
 }
 
-/** Unlock with the passkey (the app may prompt on its own). */
+/** Unlock with the passkey (the app waits for a tap). */
 async function passkeyUnlock(page: Page): Promise<void> {
   const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
   const lock = page.getByRole('button', { name: 'Lock', exact: true });

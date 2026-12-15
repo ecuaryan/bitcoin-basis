@@ -11,7 +11,7 @@ import { PasskeyError } from '../../vault/passkey.ts';
 import { VaultError } from '../../vault/errors.ts';
 import { currentPlatform } from '../../data/platform.ts';
 import { RequireVault } from './RequireVault.tsx';
-import { SLOW_AFTER_MS, Unlock, resetAutoPrompt, shouldAutoPrompt } from './Unlock.tsx';
+import { SLOW_AFTER_MS, Unlock } from './Unlock.tsx';
 import type { UnlockOptions, UnlockResult } from '../../vault/index.ts';
 
 let app: Rendered | null = null;
@@ -73,7 +73,6 @@ describe('route guard', () => {
 
 describe('Unlock', () => {
   beforeEach(() => {
-    resetAutoPrompt();
     // happy-dom never has focus; a real visible, focused page does.
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
@@ -159,7 +158,7 @@ describe('Unlock', () => {
     return { device, auth };
   }
 
-  /** Let the automatic prompt start (it waits one timer tick) and its promise chains run. */
+  /** Let timers and promise chains run: anything the screen does by itself has happened. */
   const arrive = () =>
     act(async () => {
       await new Promise((r) => setTimeout(r, 5));
@@ -177,24 +176,28 @@ describe('Unlock', () => {
     return { fn, signals };
   }
 
-  it('does not prompt by itself while the page is hidden or not focused (a home-screen app still launching)', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  it('never asks for the passkey by itself, not even on a fresh load of a visible page: the price is there to be read', async () => {
     const device = await reloaded();
     let asked = 0;
-    device.vault.unlockWithPasskey = () => {
+    const real = device.vault.unlockWithPasskey.bind(device.vault);
+    device.vault.unlockWithPasskey = (o) => {
       asked += 1;
-      return Promise.reject(new PasskeyError('cancelled'));
+      return real(o);
     };
     app = await renderWithVault(<Unlock platform="android" />, device);
     await arrive();
     expect(asked).toBe(0);
     expect(label()).toBe('Unlock');
+    await click(mainButton() as HTMLButtonElement);
+    expect(asked).toBe(1);
+    await vi.waitFor(() => expect(device.vault.status.state).toBe('unlocked'), { timeout: 5000 });
   });
 
-  it('an automatic prompt the phone never shows: the button stays live, a tap starts over and unlocks', async () => {
+  it('a prompt the phone never shows: the button stays live, another tap starts over and unlocks', async () => {
     const { device, auth } = await reloadedWithAuth();
     auth.hangGets = 1;
     app = await renderWithVault(<Unlock platform="android" />, device);
+    await click(mainButton() as HTMLButtonElement);
     await arrive();
     expect(auth.calls.get).toBeGreaterThan(0);
     expect(label()).toBe('Waiting for your fingerprint…');
@@ -251,60 +254,13 @@ describe('Unlock', () => {
     await vi.waitFor(() => expect(device.vault.status.state).toBe('unlocked'), { timeout: 5000 });
   });
 
-  it('asks for the passkey by itself once after a fresh load, never again', async () => {
-    const device = await reloaded();
-    let asked = 0;
-    const real = device.vault.unlockWithPasskey.bind(device.vault);
-    device.vault.unlockWithPasskey = () => {
-      asked += 1;
-      return real();
-    };
-    app = await renderWithVault(<Unlock platform="android" />, device);
-    await arrive();
-    expect(asked).toBe(1);
-    app.unmount();
-    const d2 = await reloaded();
-    let asked2 = 0;
-    d2.vault.unlockWithPasskey = () => {
-      asked2 += 1;
-      return Promise.reject(new PasskeyError('cancelled'));
-    };
-    app = await renderWithVault(<Unlock platform="android" />, d2);
-    await arrive();
-    expect(asked2).toBe(0); // already tried in this page session
-  });
-
-  it('a refused automatic prompt falls back silently to the button', async () => {
+  it('a dismissed prompt says so, and the button is ready again', async () => {
     const device = await reloaded();
     device.vault.unlockWithPasskey = () => Promise.reject(new PasskeyError('cancelled'));
     app = await renderWithVault(<Unlock platform="android" />, device);
-    await arrive();
+    await click(mainButton() as HTMLButtonElement);
+    expect(app.container.querySelector('[role=alert]')?.textContent).toContain('Cancelled. Tap to try again.');
     expect(label()).toBe('Unlock');
-    expect(app.container.querySelector('[role=alert]')).toBeNull();
-  });
-
-  it('does not prompt by itself after an explicit Lock', async () => {
-    const { device } = await deviceWithVault('locked');
-    let asked = 0;
-    device.vault.unlockWithPasskey = () => {
-      asked += 1;
-      return Promise.reject(new PasskeyError('cancelled'));
-    };
-    app = await renderWithVault(<Unlock platform="android" />, device);
-    await arrive();
-    expect(asked).toBe(0);
-  });
-
-  it('never prompts by itself after Lock or an idle lock', () => {
-    const o = { passkeyOk: true, lockReason: null, used: false, showingPasskey: true, visible: true, focused: true } as const;
-    expect(shouldAutoPrompt(o)).toBe(true);
-    expect(shouldAutoPrompt({ ...o, visible: false })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, focused: false })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, lockReason: 'user' })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, lockReason: 'idle' })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, lockReason: 'hidden' })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, used: true })).toBe(false);
-    expect(shouldAutoPrompt({ ...o, passkeyOk: false })).toBe(false);
   });
 
   it('refused as untrusted-key: says what happened, and offers to forget this device behind one confirmation', async () => {

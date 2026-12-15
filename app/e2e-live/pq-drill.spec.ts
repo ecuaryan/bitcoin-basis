@@ -148,7 +148,7 @@ async function snapshot(page: Page): Promise<{ count: string; entries: string; b
   return { count, entries, btc: btc.at(-1) ?? '', wallets: WALLETS.filter((w) => text.includes(w)) };
 }
 
-/** Unlock with the passkey (the app may prompt on its own). */
+/** Unlock with the passkey (the app waits for a tap). */
 async function passkeyUnlock(page: Page): Promise<void> {
   const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
   const lock = page.getByRole('button', { name: 'Lock', exact: true });

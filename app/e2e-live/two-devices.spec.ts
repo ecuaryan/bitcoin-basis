@@ -209,7 +209,7 @@ async function holdings(page: Page): Promise<{ btc: string[]; wallets: string[] 
   return { btc, wallets };
 }
 
-/** Unlock with the passkey: the app may prompt on its own after a reload; otherwise press Unlock (after `beforeTap`). */
+/** Unlock with the passkey: the app waits for a tap on Unlock (after `beforeTap`). */
 async function passkeyUnlock(page: Page, beforeTap?: () => Promise<void>): Promise<void> {
   const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
   const lock = page.getByRole('button', { name: 'Lock', exact: true });
@@ -346,7 +346,7 @@ test('two devices: setup, sync, restore, lock, fresh device, rotate, and an opaq
   await expect(a.getByRole('heading', { name: 'Holdings' })).toBeVisible();
   expect(await holdings(a)).toEqual(holdingsA2);
 
-  // After a reload the app may open the passkey prompt by itself; if it waits for a tap, check the Mac wording first.
+  // After a reload the app waits for a tap: check the Mac wording first.
   await b.reload();
   await passkeyUnlock(b, async () => {
     await expect(b.getByText('Touch ID or password', { exact: true })).toBeVisible();

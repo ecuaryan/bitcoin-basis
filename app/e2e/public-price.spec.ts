@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setUp } from './fake.ts';
-import { expectNoViolations } from './helpers.ts';
+import { expectNoViolations, openDemo } from './helpers.ts';
 
 /** The public price before sign-in: on the lock screen, and where the app is already set up but not open here. */
 const cardOf = (page: Page) => page.getByRole('region', { name: 'Price chart' });
@@ -57,6 +57,33 @@ test('Unlock is in view without scrolling, on small phones too, and stays put wh
   await expect(card.getByTestId('range-high')).toBeVisible();
   // Nothing under the chart jumps when it arrives (a fraction of a pixel of centering aside).
   expect(Math.abs(((await unlockOf(page).boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1);
+});
+
+test('on desktop the chart is as big as on Holdings, and follows the window', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop only');
+  await openDemo(page);
+  const size = async () => {
+    const card = await cardOf(page).boundingBox();
+    return { width: card?.width ?? 0, chart: (await cardOf(page).getByRole('slider').boundingBox())?.height ?? 0 };
+  };
+  await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
+  const holdings = await size();
+  expect(holdings.width).toBeGreaterThan(1100);
+
+  await setUp(page);
+  await lock(page);
+  await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
+  expect(await size()).toEqual(holdings);
+  // Everything else keeps its usual width, and a shorter window makes a shorter chart, with Unlock and the rest in view.
+  expect((await unlockOf(page).boundingBox())?.width).toBeLessThan(400);
+  await page.setViewportSize({ width: 1440, height: 789 });
+  await expect.poll(async () => (await size()).chart).toBeLessThan(holdings.chart);
+  await expect(page.getByRole('button', { name: 'Show the demo' })).toBeInViewport({ ratio: 1 });
+  // From a phone's width to a desktop's and back.
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await expect.poll(async () => (await size()).width).toBeLessThan(400);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect.poll(size).toEqual(holdings);
 });
 
 test('a device that has not opened the records yet sees the price too', async ({ page }) => {

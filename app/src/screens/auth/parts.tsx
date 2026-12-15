@@ -4,15 +4,21 @@ import { cx } from '../../lib/cx.ts';
 import { InfoIcon } from '../../ui/more-icons.tsx';
 
 /** Full-screen frame for first run and unlock: dark page, soft orange glow, no tabs. */
-/** `glowTop: null` turns the page glow off (for screens that center a glow behind their own content). */
-export function Frame({ children, glowTop = 60, className }: { children: ReactNode; glowTop?: number | null; className?: string }) {
+/**
+ * `glowTop: null` turns the page glow off (for screens that center a glow behind their own content). `wide`: from 1024px,
+ * as wide as Holdings, for the price chart; give everything else in it `NARROW`.
+ */
+export function Frame({ children, glowTop = 60, wide = false, className }: { children: ReactNode; glowTop?: number | null; wide?: boolean; className?: string }) {
   return (
     <div className="relative min-h-dvh overflow-x-clip bg-bg text-text">
       {glowTop !== null && <Glow style={{ top: glowTop }} />}
-      <main className={cx('relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col px-6 pb-8 lg:justify-center', className)}>{children}</main>
+      <main className={cx('relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col px-6 pb-8 lg:justify-center', wide && 'lg:max-w-[1188px]', className)}>{children}</main>
     </div>
   );
 }
+
+/** The column of buttons and fields inside a `wide` frame: no wider than in a plain one. */
+export const NARROW = 'w-full lg:mx-auto lg:max-w-[392px]';
 
 /** Soft orange glow, 520×420, horizontally centered. */
 export function Glow({ style, className }: { style?: CSSProperties; className?: string }) {
