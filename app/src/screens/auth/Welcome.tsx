@@ -215,12 +215,12 @@ function ClaimedHome({ onOpen, onDemo }: { onOpen(): void; onDemo(): void }) {
       <section className="relative flex flex-col items-center gap-3 pt-[max(24px,env(safe-area-inset-top))] text-center">
         <LogoMark size={48} />
         <h1 className="m-0 font-display text-[26px] font-semibold leading-[1.1] tracking-[-0.02em]">These records are already set up.</h1>
-        <p className="m-0 max-w-[300px] text-[15px] leading-normal text-soft lg:max-w-none">Open them with your recovery code or a passkey.</p>
+        <p className="m-0 max-w-[300px] text-[15px] leading-normal text-soft sm:max-w-none">Open them with your recovery code or a passkey.</p>
       </section>
       <div className="relative mt-5">
         <PublicPrice rest={600} restWide={580} />
       </div>
-      <div className="min-h-5 flex-1 lg:flex-none" />
+      <div className="min-h-5 flex-1 sm:flex-none" />
       <div className={cx('relative flex flex-col gap-3', NARROW)}>
         <BigButton onClick={onOpen}>I already use Bitcoin Basis</BigButton>
       </div>

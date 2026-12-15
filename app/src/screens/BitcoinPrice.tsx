@@ -176,7 +176,7 @@ export function BitcoinPriceCard({ wide, height = wide ? 280 : 210, refresh = fa
     setRange(r);
   };
   return (
-    <Card as="section" aria-label="Price chart" className="relative flex flex-col gap-3">
+    <Card as="section" aria-label="Price chart" data-price-chip={refresh || undefined} className="relative flex flex-col gap-3">
       <h2 className="sr-only">Bitcoin price</h2>
       {refresh && <PriceRefreshButton className="absolute right-4 top-4 lg:right-5 lg:top-5" />}
       {/* Keyed by range, so a point being read in one is never carried into another. */}

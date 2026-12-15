@@ -189,14 +189,14 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
           <div className="relative w-full">
             <PublicPrice rest={620} restWide={562} />
           </div>
-          <div className="relative flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-[13px] leading-[1.45] lg:flex-none">
-            <p className="m-0 max-w-[280px] text-soft lg:max-w-none">Your records are encrypted on this device. Only you can open them.</p>
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-[13px] leading-[1.45] sm:flex-none">
+            <p className="m-0 max-w-[280px] text-soft sm:max-w-none">Your records are encrypted on this device. Only you can open them.</p>
             {reason !== null && <p className="m-0 text-muted">{reason}</p>}
           </div>
         </>
       )}
       {useCode && (
-        <div className="relative flex flex-1 flex-col items-center justify-center gap-[22px] pt-10 lg:flex-none lg:pb-10 lg:pt-0">
+        <div className="relative flex flex-1 flex-col items-center justify-center gap-[22px] pt-10 sm:flex-none sm:pb-10 sm:pt-0">
           <div className="relative">
             {/* The glow follows the logo, which is centered vertically at every screen height. */}
             <Glow className="top-1/2 -translate-y-1/2" />
@@ -249,7 +249,7 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
           </>
         )}
         {/* Side by side on a wide screen, which leaves the chart more height. */}
-        <div className="flex flex-col gap-3.5 lg:flex-row lg:justify-center lg:gap-6">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:justify-center sm:gap-6">
           {!useCode && (
             <TextButton
               onClick={() => {

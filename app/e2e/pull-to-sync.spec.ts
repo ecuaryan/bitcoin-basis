@@ -150,6 +150,31 @@ test('a loan, a wallet and Settings refresh on a pull too, not just the main tab
   }
 });
 
+test('the lock screen refreshes its price on a pull too, and stays locked', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Lock', exact: true }).first().click();
+  const readout = page.getByTestId('price-readout');
+  await expect(readout).toContainText(/\$[\d,]+/);
+  await page.evaluate(() => {
+    const w = window as unknown as { __syncs: number };
+    w.__syncs = 0;
+    const f = window.__bbFake;
+    if (!f) return;
+    f.server.priceCents = 12_345_600;
+    const orig = f.vault.sync.bind(f.vault);
+    f.vault.sync = () => {
+      w.__syncs++;
+      return orig();
+    };
+  });
+  await drag(page, { x: 200, y: 110 }, 300);
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  await expect(page.getByText('Up to date')).toBeVisible();
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+  await expect(readout).toContainText('$123,456');
+  expect(await page.evaluate(() => [window.__bbFake?.vault.status.state, (window as unknown as { __syncs: number }).__syncs])).toEqual(['locked', 0]);
+});
+
 test('a short pull does nothing', async ({ page }) => {
   await setUp(page);
   await page.evaluate(() => ((window as unknown as { __syncs: number }).__syncs = 0));

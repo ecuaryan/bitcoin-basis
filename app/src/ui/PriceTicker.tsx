@@ -99,7 +99,7 @@ export function PriceChip() {
 /** Desktop sidebar: "Bitcoin price", the price, its 24-hour move and the refresh button. */
 export function PriceCard({ className }: { className?: string }) {
   return (
-    <section aria-label="Bitcoin price" className={cx('flex flex-col gap-0.5 rounded-[14px] border border-line bg-surface px-3.5 py-2.5', className)}>
+    <section aria-label="Bitcoin price" data-price-chip className={cx('flex flex-col gap-0.5 rounded-[14px] border border-line bg-surface px-3.5 py-2.5', className)}>
       <span className="text-xs text-muted">Bitcoin price</span>
       <span className="flex flex-col items-start gap-0.5 text-lg font-bold">
         <PriceNow />

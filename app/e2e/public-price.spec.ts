@@ -68,36 +68,37 @@ test('Unlock is in view without scrolling, on small phones too, and stays put wh
   expect(Math.abs(((await unlockOf(page).boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1);
 });
 
-test('on desktop the chart is as big as on Holdings, and follows the window', async ({ page, isMobile }) => {
+test('the chart is as wide as the window at every width, and as tall as on Holdings where it fits', async ({ page, isMobile }) => {
   test.skip(isMobile, 'desktop only');
-  await openDemo(page);
   const size = async () => {
     const card = await cardOf(page).boundingBox();
     return { width: card?.width ?? 0, chart: (await cardOf(page).getByRole('slider').boundingBox())?.height ?? 0 };
   };
+  await openDemo(page);
   await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
   const holdings = await size();
-  expect(holdings.width).toBeGreaterThan(1100);
-  // The same size, give or take a scrollbar: Holdings scrolls, the lock screen doesn't (15px on Linux and Windows, none on a Mac).
-  const sameAsHoldings = async () => {
-    const s = await size();
-    return s.chart === holdings.chart && Math.abs(s.width - holdings.width) <= 20;
-  };
 
   await setUp(page);
   await lock(page);
   await expect(cardOf(page).getByTestId('range-high')).toBeVisible();
-  expect(await sameAsHoldings(), JSON.stringify({ holdings, lock: await size() })).toBe(true);
-  // Everything else keeps its usual width, and a shorter window makes a shorter chart, with Unlock and the rest in view.
-  expect((await unlockOf(page).boundingBox())?.width).toBeLessThan(400);
+  expect((await size()).chart).toBe(holdings.chart);
+  // Dragged narrower and back: only the page's margins beside it (24px, 40px on a desktop), never a jump to a phone's width.
+  for (const width of [1440, 1100, 1023, 923, 700, 640, 639, 500, 1920]) {
+    await page.setViewportSize({ width, height: 1040 });
+    await expect.poll(async () => Math.round((await size()).width), `${width}px`).toBe(width - (width >= 1024 ? 80 : 48));
+    // Everything else keeps its usual width, right under the chart.
+    const unlock = await unlockOf(page).boundingBox();
+    expect(unlock?.width).toBeLessThanOrEqual(392);
+    await expect(unlockOf(page)).toBeInViewport({ ratio: 1 });
+    if (width >= 640) {
+      const card = await cardOf(page).boundingBox();
+      expect((unlock?.y ?? 0) - ((card?.y ?? 0) + (card?.height ?? 0)), `${width}px`).toBeLessThan(80);
+    }
+  }
+  // A shorter window makes a shorter chart, with the rest in view.
   await page.setViewportSize({ width: 1440, height: 789 });
   await expect.poll(async () => (await size()).chart).toBeLessThan(holdings.chart);
   await expect(page.getByRole('button', { name: 'Show the demo' })).toBeInViewport({ ratio: 1 });
-  // From a phone's width to a desktop's and back.
-  await page.setViewportSize({ width: 800, height: 1000 });
-  await expect.poll(async () => (await size()).width).toBeLessThan(400);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect.poll(sameAsHoldings).toBe(true);
 });
 
 test('a device that has not opened the records yet sees the price too', async ({ page }) => {
