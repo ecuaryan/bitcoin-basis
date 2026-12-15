@@ -5,6 +5,7 @@ import { usePrice } from '../data/price-provider.tsx';
 import { reloadIfNewer } from '../register-sw.ts';
 import { useVaultOptional } from '../data/vault-provider.tsx';
 import { prefersReducedMotion } from './motion.ts';
+import { onCoinDrop } from './coin-drop.ts';
 import { confirmHaptic } from './haptics.ts';
 import { BitcoinLogo } from './bitcoin-logo.tsx';
 
@@ -17,7 +18,10 @@ const WHEEL_PULL = 0.16;
 const WHEEL_GAP_MS = 250;
 /** Wheel events count in pixels, or in lines (Firefox with a mouse). */
 const LINE_PX = 33;
-type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'updating' | 'done' | 'closing';
+/** After a refresh button: the coin spins at least this long, and at most that long for a slow answer. */
+const DROP_MS = 700;
+const DROP_MAX_MS = 10_000;
+type Phase = 'idle' | 'pulling' | 'ready' | 'checking' | 'updating' | 'done' | 'closing' | 'failed';
 const COIN = 40;
 /**
  * The coin's top: off the top of the screen at rest, sliding down as you pull, and past the header (its price chip
@@ -49,12 +53,15 @@ function insideScrolled(t: EventTarget | null): boolean {
  * starts at the top counts, so flicking back up a long page never refreshes. It is easier to do without meaning to
  * than a pull, so it doesn't load a newer version of the app over signed-in records (the app offers that by itself).
  *
+ * A refresh button clicked with a mouse brings the coin down as well (`dropCoin`), for the price alone: it waits for the
+ * answer, and only a new price gets the glint. Without one the coin just goes back up.
+ *
  * `signedIn={false}`: on the lock screen, where only the price (and the app's version) can be refreshed.
  */
 export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
   const vault = useVaultOptional();
   const { isDemo } = useLedger();
-  const { refresh: refreshPrice } = usePrice();
+  const { refresh: refreshPrice, status: priceStatus } = usePrice();
   const { pathname } = useLocation();
   const [phase, setPhase] = useState<Phase>('idle');
   const [pull, setPull] = useState(0);
@@ -65,6 +72,10 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
   const wheel = useRef({ at: -Infinity, mine: false, dist: 0, used: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coin = useRef<HTMLDivElement>(null);
+  const latestStatus = useRef(priceStatus);
+  useEffect(() => {
+    latestStatus.current = priceStatus;
+  }, [priceStatus]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -80,10 +91,10 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
       timer.current = setTimeout(f, ms);
     };
     /** Not far enough: the coin goes back up. */
-    const letGo = () => {
+    const letGo = (how: 'closing' | 'failed' = 'closing') => {
       s.pull = 0;
       setPull(0);
-      set('closing');
+      set(how);
       later(() => set('idle'), 200);
     };
     const own = (t: EventTarget | null) => t instanceof Element && t.closest('[role="dialog"], [role="slider"], input[type="range"], [data-no-pull]') !== null;
@@ -143,14 +154,35 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
           }
         }
         else await new Promise((r) => setTimeout(r, 600));
-        if (gone) return;
-        set('done');
-        await landCoin(coin.current);
-        if (gone) return;
-        setPull(0);
-        set('idle');
+        if (!gone) await land();
       })();
     };
+    const land = async () => {
+      set('done');
+      await landCoin(coin.current);
+      if (gone) return;
+      setPull(0);
+      set('idle');
+    };
+    /** A refresh button was clicked and has asked for the price itself. */
+    const onDrop = () => {
+      if (busy() || s.on) return;
+      if (timer.current !== null) clearTimeout(timer.current);
+      setWheeling(false);
+      set('checking');
+      setPull(0);
+      // Drawn above the screen first, so it comes down from there.
+      requestAnimationFrame(() => requestAnimationFrame(() => !gone && s.phase === 'checking' && setPull(THRESHOLD)));
+      void (async () => {
+        const start = performance.now();
+        do await new Promise((r) => setTimeout(r, performance.now() - start < DROP_MS ? DROP_MS : 50));
+        while (!gone && latestStatus.current === 'loading' && performance.now() - start < DROP_MAX_MS);
+        if (gone) return;
+        if (latestStatus.current === 'ok') await land();
+        else letGo('failed');
+      })();
+    };
+    const offDrop = onCoinDrop(onDrop);
     const onWheel = (e: WheelEvent) => {
       const w = wheel.current;
       const starts = e.timeStamp - w.at > WHEEL_GAP_MS;
@@ -209,6 +241,7 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('touchcancel', onEnd);
       gone = true;
+      offDrop();
       if (timer.current !== null) clearTimeout(timer.current);
       // Nothing is left to finish it: never leave the coin out.
       s.on = false;
@@ -220,7 +253,7 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
 
   if (!enabled || phase === 'idle') return null;
   const calm = prefersReducedMotion();
-  const text = phase === 'checking' ? 'Refreshing…' : phase === 'updating' ? 'Opening the new version…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to refresh' : 'Pull to refresh';
+  const text = phase === 'checking' ? 'Refreshing…' : phase === 'updating' ? 'Opening the new version…' : phase === 'done' ? 'Up to date' : phase === 'ready' ? 'Let go to refresh' : phase === 'failed' ? 'Couldn’t get the price' : phase === 'closing' ? '' : 'Pull to refresh';
   const busy = phase === 'checking' || phase === 'updating';
   const ready = phase === 'ready' || busy;
   const dragging = phase === 'pulling' || phase === 'ready';

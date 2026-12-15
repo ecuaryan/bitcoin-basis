@@ -99,3 +99,52 @@ test('flicking back up a long page stops at the top without refreshing, and so d
   await pause(page);
   expect(await seen()).toBe(false);
 });
+
+/** What the coin said while it was out, from here on (it can be gone within a second). */
+async function listen(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="pull-to-sync"]')?.textContent ?? '';
+      if (text !== '' && w.__said.at(-1) !== text) w.__said.push(text);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+}
+
+test('the refresh button brings the coin down too: it lands on a new price, and goes back up without one', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Lock', exact: true }).first().click();
+  const refresh = page.getByRole('button', { name: 'Refresh the price' });
+  const readout = page.getByTestId('price-readout');
+  await expect(page.getByTestId('range-high')).toBeVisible();
+  const said = await listen(page);
+  await page.evaluate(() => {
+    const f = window.__bbFake;
+    if (f) f.server.priceCents = 12_345_600;
+  });
+  // Clicking again while it is out never starts a second one.
+  await refresh.click();
+  await refresh.click();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(readout).toContainText('$123,456');
+  expect(await said()).toEqual(['Refreshing…', 'Up to date']);
+
+  await page.evaluate(() => window.__bbFake?.server.failing.set('/api/price', 503));
+  await refresh.click();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(readout).toContainText('$123,456');
+  expect(await said()).toEqual(['Refreshing…', 'Up to date', 'Refreshing…', 'Couldn’t get the price']);
+});
+
+test('signed in, the refresh button in the sidebar brings the coin down for the price alone', async ({ page }) => {
+  await openDemo(page);
+  const said = await listen(page);
+  await page.getByRole('region', { name: 'Bitcoin price' }).getByRole('button', { name: 'Refresh the price' }).click();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  await expect(layer(page)).toHaveCount(0);
+  expect((await said())[0]).toBe('Refreshing…');
+});

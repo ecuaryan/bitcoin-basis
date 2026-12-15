@@ -175,6 +175,16 @@ test('the lock screen refreshes its price on a pull too, and stays locked', asyn
   expect(await page.evaluate(() => [window.__bbFake?.vault.status.state, (window as unknown as { __syncs: number }).__syncs])).toEqual(['locked', 0]);
 });
 
+test('on a touch screen the refresh button only turns its icon: the coin is for pulling', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Lock', exact: true }).first().click();
+  const refresh = page.getByRole('button', { name: 'Refresh the price' });
+  await refresh.tap();
+  await expect(refresh.locator('svg')).toHaveClass(/animate-spin/);
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+  await expect(refresh.locator('svg')).not.toHaveClass(/animate-spin/);
+});
+
 test('a short pull does nothing', async ({ page }) => {
   await setUp(page);
   await page.evaluate(() => ((window as unknown as { __syncs: number }).__syncs = 0));

@@ -3,6 +3,7 @@ import type { PriceQuote } from '../data/price.ts';
 import { usePrice } from '../data/price-provider.tsx';
 import { cx } from '../lib/cx.ts';
 import { shortWhen } from '../lib/format.ts';
+import { dropCoin } from './coin-drop.ts';
 import { RefreshIcon } from './more-icons.tsx';
 
 /** A live price older than this shows its time. */
@@ -71,6 +72,7 @@ export const SPIN_MS = 1000;
 /**
  * Asking for the price again, and whether the icon turns: while it loads, and for one full turn after a tap. An answer
  * often takes under a tenth of a second and can be the same price, which would look as if the tap did nothing.
+ * With a mouse, the Bitcoin coin comes down too (`dropCoin`).
  */
 export function usePriceRefresh(): { spinning: boolean; press(): void } {
   const { status, refresh } = usePrice();
@@ -84,6 +86,7 @@ export function usePriceRefresh(): { spinning: boolean; press(): void } {
   const press = useCallback(() => {
     setTaps((n) => n + 1);
     refresh();
+    dropCoin();
   }, [refresh]);
   return { spinning: status === 'loading' || taps !== turned, press };
 }
