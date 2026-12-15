@@ -2,8 +2,8 @@ import { parseRangePrices, type ChartRange, type RangePrices } from './price-cha
 
 /**
  * Bitcoin price (USD only), in integer cents per BTC. The app asks its own Worker (`/api/price`, `/api/price/chart`,
- * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price and the charts from
- * Coinbase Exchange, then Kraken, then mempool.space; the price at a past hour from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
+ * `/api/price/history`, `/api/price/series`), which fetches prices server-side (the live price from Coinbase
+ * Exchange, then Kraken, then mempool.space; the charts from Kraken's candles; the price at a past hour from mempool.space): the browser never contacts a third party, so they never see your IP address or when you open the
  * app. The CSP allows only 'self'.
  */
 export const PRICE_API = '/api/price';

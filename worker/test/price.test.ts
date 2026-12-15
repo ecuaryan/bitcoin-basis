@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coinbaseBase, krakenBase, mempoolBase } from '../src/config.ts';
-import { coinbaseCandles, dailySeries, krakenCandles, MAX_CHART_POINTS, MAX_SERIES_DAYS, priceChart, priceSeries, RANGES, rangeWindow, seriesDays, toChart, type Candle, type PriceChart } from '../src/price-chart.ts';
+import { coinbaseCandles, dailySeries, krakenCandles, MAX_CHART_POINTS, MAX_SERIES_DAYS, mergeHistory, priceChart, priceSeries, RANGES, rangeWindow, seriesDays, toChart, type Candle, type PriceChart } from '../src/price-chart.ts';
 import { livePrice } from '../src/price.ts';
 import { decimalDollarsToCents } from '../src/price-upstream.ts';
 import { Client, ORIGIN, startServer } from './harness.ts';
@@ -127,6 +127,7 @@ function wholeHistory(days: number, usdAt: (t: number) => number = (t) => 50_000
   return JSON.stringify({ prices, exchangeRates: {} });
 }
 const CANDLES = '/products/BTC-USD/candles';
+const OHLC = '/0/public/OHLC';
 const isWhole = (url: URL) => url.pathname === '/api/v1/historical-price' && !url.searchParams.has('timestamp');
 
 // In order: the Worker's cache outlives a test, and the first good answer fills it for an hour.
@@ -176,9 +177,9 @@ describe('GET /api/price/series', () => {
     }
     // A whole past day: its high is the 23:00 price (the fake's highest), its close the same hour.
     expect(points[0]?.slice(1)).toEqual([5_023_000, 5_023_000]);
-    // mempool once, and Coinbase's days (which this fake does not have, so mempool's stand alone).
+    // mempool once, and the exchanges' days (which this fake does not have, so mempool's stand alone).
     const asked = seen.length;
-    expect(seen.filter((s) => !s.url.startsWith(CANDLES)).map((s) => s.url)).toEqual(['/api/v1/historical-price?currency=USD']);
+    expect(seen.filter((s) => !s.url.startsWith(CANDLES) && !s.url.startsWith('/0/public/OHLC')).map((s) => s.url)).toEqual(['/api/v1/historical-price?currency=USD']);
     const h = seen.find((s) => !s.url.startsWith(CANDLES))?.headers ?? {};
     expect(h.cookie).toBeUndefined();
     expect(h.origin).toBeUndefined();
@@ -468,7 +469,7 @@ describe('price series (stand-in cache)', () => {
     match: (req: Request) => Promise.resolve(store.has(req.url) ? new Response(store.get(req.url)?.body) : undefined),
     put: async (req: Request, res: Response) => void store.set(req.url, { body: await res.text(), cacheControl: res.headers.get('Cache-Control') }),
   };
-  const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: 'off', DEV_ALLOW_HTTP: '1' };
+  const env = { ORIGIN, MEMPOOL_URL: FAKE, KRAKEN_URL: 'off', DEV_ALLOW_HTTP: '1' };
   const ask = async (days: number) => {
     const res = await priceSeries(new Request(`${ORIGIN}/api/price/series?days=${days}`, { headers: { 'Sec-Fetch-Site': 'same-origin' } }), env, new URL(`${ORIGIN}/api/price/series?days=${days}`)).catch((e: unknown) => e);
     return res instanceof Response ? ((await res.json()) as { points: [number, number, number][] }) : res;
@@ -487,7 +488,7 @@ describe('price series (stand-in cache)', () => {
     reply = () => ({ status: 200, body: whole });
     const three = await ask(1095);
     expect((three as { points: unknown[] }).points).toHaveLength(1095);
-    const cachedSeries = store.get(`${ORIGIN}/__price/daily/v1`);
+    const cachedSeries = store.get(`${ORIGIN}/__price/daily/v3`);
     expect(cachedSeries?.cacheControl).toBe('public, max-age=3600');
     expect(JSON.parse(cachedSeries?.body ?? '{}').days).toHaveLength(MAX_SERIES_DAYS + 30); // all of it: the chart's ALL reads it too
     expect(JSON.stringify(three).length).toBeLessThan(40_000);
@@ -538,9 +539,9 @@ describe('price chart', () => {
     ['1m', HOUR, '2026-11-15T07:00:00Z'],
     ['ytd', DAY, '2026-01-01T00:00:00Z'],
     ['1y', DAY, '2025-12-15T00:00:00Z'],
-  ] as const)('%s: real candles from its start to now, never more than 300 asked for at once', async (range, step, start) => {
+  ] as const)('%s from Coinbase: real candles from its start to now, never more than 300 asked for at once', async (range, step, start) => {
     reply = (url) => (url.pathname === CANDLES ? candlesFor(url) : down());
-    const c = await ask(range);
+    const c = await ask(range, { KRAKEN_URL: 'off' });
     expect(c.step).toBe(step);
     expect(c.points[0]?.[0]).toBe(Date.parse(start) / 1000);
     expect(c.points.at(-1)).toEqual([NOW, 5_000_000]);
@@ -562,14 +563,35 @@ describe('price chart', () => {
     expect(c.points.length).toBeLessThan(720);
   });
 
-  it('a page of Coinbase\'s failing, or an old answer, goes to Kraken whole: a hole could hide the low', async () => {
-    let n = 0;
-    reply = (url) => (url.pathname === CANDLES ? (++n === 2 ? down() : candlesFor(url)) : url.pathname === '/0/public/OHLC' ? krakenRows(4 * HOUR, 720, '40702.6') : down());
-    expect((await ask('1m')).low[1]).toBe(4_070_260);
-    // Trading stopped hours ago: its last candles are not the past hour's.
-    reply = (url) => (url.pathname === CANDLES ? { status: 200, body: JSON.stringify([[NOW - 3000 - (NOW % 60), 1, 3, 2, 2, 1]]) } : krakenRows(60, 720));
-    expect((await ask('1h')).low[1]).toBe(4_900_000);
-    expect(seen.at(-1)?.url).toBe('/0/public/OHLC?pair=XBTUSD&interval=1');
+  it('Kraken first, in one request; its shortest candles that reach back to the start', async () => {
+    reply = (url) => (url.pathname === OHLC ? krakenRows(Number(url.searchParams.get('interval')) * 60, 720) : down());
+    for (const [range, minutes] of [['1h', 1], ['1d', 5], ['1w', 60], ['1m', 240], ['ytd', 1440], ['1y', 1440]] as const) {
+      seen.length = 0;
+      const c = await ask(range);
+      expect(seen.map((x) => x.url), range).toEqual([`${OHLC}?pair=XBTUSD&interval=${minutes}`]);
+      expect(c.step).toBe(minutes * 60);
+      expect(c.points[0]?.[0]).toBeGreaterThan(rangeWindow(range, NOW).from - minutes * 60);
+      expect(c.low[1]).toBe(4_900_000);
+    }
+  });
+
+  it('an old answer from Kraken (trading halted) goes to Coinbase; a page of Coinbase\'s failing is no answer at all: a hole could hide the low', async () => {
+    reply = (url) => (url.pathname === OHLC ? { status: 200, body: JSON.stringify({ error: [], result: { XXBTZUSD: [[NOW - 3000 - (NOW % 60), '2', '3', '1', '2', '2', '1', 1]] } }) } : candlesFor(url));
+    expect((await ask('1h')).low[1]).toBe(4_999_000);
+    const second = '2026-11-27T19:00:00Z';
+    reply = (url) => (url.pathname === CANDLES && url.searchParams.get('start') !== second ? candlesFor(url) : down());
+    await expect(ask('1m')).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('a page turned away once or twice is asked for again, so a busy moment is not a failure', async () => {
+    const turnedAway = new Map<string, number>();
+    reply = (url) => {
+      if (url.pathname !== CANDLES) return down();
+      const n = (turnedAway.get(url.search) ?? 0) + 1;
+      turnedAway.set(url.search, n);
+      return n <= 2 ? { status: 429, body: '{"message":"Public rate limit exceeded"}' } : candlesFor(url);
+    };
+    expect((await ask('1m')).step).toBe(HOUR);
   });
 
   it('both down, or both off, is a 502', async () => {
@@ -580,29 +602,99 @@ describe('price chart', () => {
     expect(seen).toHaveLength(0);
   });
 
-  it('all: mempool\'s days before Coinbase, Coinbase\'s real highs after; the daily series shows the same high', async () => {
+  it('all: mempool\'s days with Kraken\'s real highs; the daily series shows the same high', async () => {
     const old = Date.parse('2010-07-19T00:00:00Z') / 1000;
     const peak = Date.parse('2025-10-06T00:00:00Z') / 1000;
+    const weekOf = (t: number) => t - (t % (7 * DAY));
+    const rows = (step: number) => Array.from({ length: 100 }, (_, i) => NOW - (NOW % step) - (99 - i) * step).map((t) => [t, '50000.0', t === weekOf(peak) ? '126198.1' : '50100.0', '49900.0', '50050.0', '50000.0', '1.0', 3]);
     reply = (url) =>
-      url.pathname === CANDLES
-        ? candlesFor(url, (t) => (t === peak ? { high: 126_296 } : {}))
+      url.pathname === OHLC
+        ? { status: 200, body: JSON.stringify({ error: [], result: { XXBTZUSD: rows(Number(url.searchParams.get('interval')) * 60) } }) }
         : isWhole(url)
           ? { status: 200, body: JSON.stringify({ prices: [{ time: peak + HOUR, USD: 126_073 }, { time: old, USD: 0.08584 }, { time: old + 7 * DAY, USD: 0.0505 }] }) }
           : down();
     const c = await ask('all');
     expect(c.points[0]).toEqual([old, 9]);
     expect(c.low).toEqual([old + 7 * DAY + DAY / 2, 5]);
-    expect(c.high).toEqual([peak + DAY / 2, 12_629_600]);
+    expect(c.high).toEqual([peak + DAY / 2, 12_619_810]);
     expect(c.points.length).toBeLessThanOrEqual(MAX_CHART_POINTS + 1);
     const url = new URL(`${ORIGIN}/api/price/series?days=1095`);
     const { points } = (await (await priceSeries(new Request(url), env, url, T0)).json()) as { points: [number, number, number][] };
-    expect(Math.max(...points.map((p) => p[2]))).toBe(12_629_600);
+    expect(Math.max(...points.map((p) => p[2]))).toBe(12_619_810);
+  });
+
+  describe('the daily history, kept', () => {
+    const store = new Map<string, { body: string; ttl: number }>();
+    const fresh = `${ORIGIN}/__price/daily/v3`;
+    const sampled = `${ORIGIN}/__price/mempool-days/v1`;
+    const old = Date.parse('2010-07-19T00:00:00Z') / 1000;
+    const mempoolDays = { status: 200, body: JSON.stringify({ prices: [{ time: old, USD: 0.08 }, { time: NOW - DAY, USD: 48_000 }, { time: NOW - HOUR, USD: 48_000 }] }) };
+    const krakenOk = (url: URL) => krakenRows(Number(url.searchParams.get('interval')) * 60, 600);
+    beforeEach(() => {
+      store.clear();
+      vi.stubGlobal('caches', {
+        default: {
+          match: (req: Request) => Promise.resolve(store.has(req.url) ? new Response(store.get(req.url)?.body) : undefined),
+          put: async (req: Request, res: Response) => void store.set(req.url, { body: await res.text(), ttl: Number(/\d+/.exec(res.headers.get('Cache-Control') ?? '')?.[0]) }),
+        },
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('mempool is asked once a month, Kraken once an hour', async () => {
+      reply = (url) => (url.pathname === OHLC ? krakenOk(url) : isWhole(url) ? mempoolDays : down());
+      expect((await ask('all')).points[0]).toEqual([old, 8]);
+      expect([store.get(fresh)?.ttl, store.get(sampled)?.ttl]).toEqual([HOUR, 30 * DAY]);
+      store.delete(fresh);
+      store.delete(`${ORIGIN}/__price/chart/v2/all`);
+      seen.length = 0;
+      reply = (url) => (url.pathname === OHLC ? krakenOk(url) : down());
+      expect((await ask('all')).points[0]).toEqual([old, 8]);
+      expect(seen.map((x) => x.url).sort()).toEqual([`${OHLC}?pair=XBTUSD&interval=10080`, `${OHLC}?pair=XBTUSD&interval=1440`]);
+    });
+
+    it('mempool down: it starts with Kraken\'s first week, and mempool is tried again in 5 minutes', async () => {
+      reply = (url) => (url.pathname === OHLC ? krakenOk(url) : down());
+      const c = await ask('all');
+      expect(c.points[0]?.[0]).toBeLessThan(NOW - 590 * 7 * DAY);
+      expect(store.get(fresh)?.ttl).toBe(300);
+      expect(store.has(sampled)).toBe(false);
+    });
+
+    it('Kraken down: mempool\'s samples, tried again in 5 minutes', async () => {
+      reply = (url) => (isWhole(url) ? mempoolDays : down());
+      expect((await ask('all')).high[1]).toBe(4_800_000);
+      expect(store.get(fresh)?.ttl).toBe(300);
+    });
+
+    it('Kraken down weeks after mempool was asked: mempool is asked again, not answered from what was kept', async () => {
+      reply = (url) => (url.pathname === OHLC ? krakenOk(url) : isWhole(url) ? mempoolDays : down());
+      await ask('all');
+      for (const k of [fresh, `${ORIGIN}/__price/chart/v2/all`]) store.delete(k);
+      const later = NOW + 20 * DAY;
+      reply = (url) => (isWhole(url) ? { status: 200, body: JSON.stringify({ prices: [{ time: old, USD: 0.08 }, { time: later - HOUR, USD: 47_000 }] }) } : down());
+      expect((await ask('all', {}, later * 1000)).points.at(-1)).toEqual([later, 4_700_000]);
+    });
+
+    it('an old answer from mempool is not kept', async () => {
+      reply = (url) => (url.pathname === OHLC ? krakenOk(url) : isWhole(url) ? { status: 200, body: JSON.stringify({ prices: [{ time: old, USD: 0.08 }] }) } : down());
+      expect((await ask('all')).points[0]).toEqual([old, 8]);
+      expect(store.has(sampled)).toBe(false);
+    });
+
+    it('two years of days alone are not all of it: a 502, and nothing is kept', async () => {
+      reply = (url) => (url.pathname === OHLC && url.searchParams.get('interval') === '1440' ? krakenOk(url) : down());
+      await expect(ask('all')).rejects.toMatchObject({ status: 502 });
+      expect(store.size).toBe(0);
+    });
   });
 
   it('sends a User-Agent, generic: Coinbase answers its candles with a 400 without one', async () => {
     reply = (url) => (url.pathname === CANDLES ? candlesFor(url) : down());
     await ask('1d');
-    expect(seen.map((s) => s.headers['user-agent'])).toEqual(['price-relay']);
+    expect(seen.map((s) => s.headers['user-agent'])).toEqual(['price-relay', 'price-relay']); // Kraken, then Coinbase
   });
 
   it('tells the sources nothing about the browser', async () => {
@@ -618,6 +710,20 @@ describe('price chart', () => {
 });
 
 describe('chart parts', () => {
+  it('a week\'s real high and low go to its days nearest to them; a week with no day stands as one', () => {
+    const W = 2800 * 7 * DAY;
+    const week = (t: number, high: number, low: number): Candle => ({ t, open: 50, high, low, close: 60 });
+    const sampled: [number, number, number, number][] = [[W, 50, 55, 45], [W + DAY, 50, 70, 48], [W + 2 * DAY, 50, 52, 40]];
+    const traded: Candle[] = [{ t: W + 2 * DAY, open: 50, high: 53, low: 39, close: 51 }];
+    expect(mergeHistory(sampled, [week(W - 7 * DAY, 90, 30), week(W, 75, 39)], traded)).toEqual([
+      [W - DAY, 60, 90, 30],
+      [W, 50, 55, 45],
+      [W + DAY, 50, 75, 48],
+      [W + 2 * DAY, 51, 53, 39],
+    ]);
+    expect(sampled[1]).toEqual([W + DAY, 50, 70, 48]); // what was kept is left as it was
+  });
+
   const at = (iso: string) => Date.parse(iso) / 1000;
   it('this year: starts January 1, in hours while it is young, and takes over once the old year is over everywhere near', () => {
     expect(rangeWindow('ytd', at('2027-01-01T06:00:00Z'))).toEqual({ from: at('2026-01-01T00:00:00Z'), step: DAY });

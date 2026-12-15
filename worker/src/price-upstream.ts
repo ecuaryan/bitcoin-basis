@@ -18,7 +18,7 @@ export const HOUR = 3600;
 export const DAY = 24 * HOUR;
 export const UPSTREAM_TIMEOUT_MS = 8000;
 const MAX_UPSTREAM_BYTES = 64 * 1024;
-/** Coinbase refuses to send candles to a caller without one, and a Worker sends none itself. Generic: it names no app and nobody. */
+/** Coinbase refuses candles to a caller without one, and a Worker sends none itself. Generic: it names no app and nobody. */
 const USER_AGENT = 'price-relay';
 
 /** Dollars (number) to integer cents, or null if not a sane positive price. */
