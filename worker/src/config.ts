@@ -51,7 +51,7 @@ export function mempoolBase(env: { MEMPOOL_URL?: string; DEV_ALLOW_HTTP?: string
 }
 
 /**
- * The first live-price source: `off` when COINBASE_URL is `off`, null if it is not acceptable, else its base URL
+ * The first live-price source, and the second for past prices: `off` when COINBASE_URL is `off`, null if it is not acceptable, else its base URL
  * (default api.exchange.coinbase.com).
  */
 export function coinbaseBase(env: { COINBASE_URL?: string; DEV_ALLOW_HTTP?: string }): string | 'off' | null {

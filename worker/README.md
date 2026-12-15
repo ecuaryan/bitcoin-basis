@@ -3,7 +3,7 @@
 One Cloudflare Worker that does two things:
 
 - **Hosts the app.** Static files from `../app/dist`, served by Workers static assets (single-page-app fallback). Worker code runs only for `/assets/*`, so a missing build file is a 404 instead of `index.html`.
-- **Relays the public BTC price** (`GET /api/price`, `GET /api/price/history?ts=`, `GET /api/price/chart?range=` and `GET /api/price/series?days=` for the charts): fetched server-side (the live price from Coinbase Exchange, then Kraken, then mempool.space; the price chart from Kraken's candles, then Coinbase's; a past hour from Kraken's trades, then mempool; the years before Kraken's from mempool) and cached, so the browser never contacts a third party.
+- **Relays the public BTC price** (`GET /api/price`, `GET /api/price/history?ts=`, `GET /api/price/chart?range=` and `GET /api/price/series?days=` for the charts): fetched server-side (the live price from Coinbase Exchange, then Kraken, then mempool.space; the price chart from Kraken's candles, then Coinbase's; a past hour from Kraken's trades, then Coinbase's candles, then mempool; the years before Kraken's from mempool) and cached, so the browser never contacts a third party.
 - **Runs the sync API** under `/api/*`: passkey sign-in, recovery sign-in, and an append-only store of encrypted blobs in a private R2 bucket. It never sees a key or plaintext, and has no code path that deletes or overwrites anything.
 
 The contract with the app is [`docs/sync-protocol.md`](../docs/sync-protocol.md).
@@ -15,7 +15,7 @@ The contract with the app is [`docs/sync-protocol.md`](../docs/sync-protocol.md)
 | `src/index.ts` | Routes and the cron entry point |
 | `src/session.ts` | Revocable session cookie, single-use challenge and step-up tokens |
 | `src/config.ts` | Refuses to serve the API unless `ORIGIN` is https and `RP_ID` is its hostname; checks `MEMPOOL_URL`, `COINBASE_URL` and `KRAKEN_URL` |
-| `src/price.ts` | Public price relay: same-origin only, rate limited, timestamps rounded down to the hour, Cache API. Live price: Coinbase Exchange, then Kraken, then mempool, then the last good price (6 hours, marked stale). A past hour: Kraken's first trade in it, then mempool |
+| `src/price.ts` | Public price relay: same-origin only, rate limited, timestamps rounded down to the hour, Cache API. Live price: Coinbase Exchange, then Kraken, then mempool, then the last good price (6 hours, marked stale). A past hour: its first trade on Kraken, then on Coinbase, then mempool |
 | `src/price-chart.ts` | The charts' history: one range with its high and low (kept a minute), and the daily history (kept an hour): mempool's days (asked for monthly) with the real highs and lows of Kraken's weeks, since 2013, and days, for the last two years. Kraken comes first because Coinbase's candles often fail when asked for from a deployed Worker (seen December 2026) |
 | `src/price-upstream.ts` | What the price endpoints share: same-origin check, rate limit, how a source is asked (bounded size and time, a generic User-Agent, nothing about the browser), the cache |
 | `src/webauthn.ts` | Passkey options and verification (`@simplewebauthn/server`) |
@@ -45,7 +45,7 @@ Tests run the real Worker in `workerd` with local R2 (`npm test -w worker`, also
 | `SESSION_SECRET` | secret | 32+ random characters; signs sessions and challenges. Changing it signs everyone out |
 | `SETUP_CODE` | secret | 16+ characters; lets the first passkey register. Useless once the vault is claimed |
 | `MEMPOOL_URL` | var | The last source for the live price and a past hour, and the chart's years before Kraken's (default `https://mempool.space`). Set it to your own mempool instance if you run one; https only |
-| `COINBASE_URL` | var | First source for the live price, second for the price chart (default `https://api.exchange.coinbase.com`, its public BTC-USD ticker: the last trade; no key). `off` skips it; https only |
+| `COINBASE_URL` | var | First source for the live price, second for the price chart and a past hour (default `https://api.exchange.coinbase.com`, its public BTC-USD ticker: the last trade; no key). `off` skips it; https only |
 | `KRAKEN_URL` | var | Second source for the live price, asked when Coinbase fails, and first for the charts and a past hour (default `https://api.kraken.com`, its public XBTUSD ticker; no key). `off` skips it; with both off, the live price is mempool's alone and the price chart has only ALL; https only |
 | `ASSETS` | static assets | The built app (`../app/dist`) |
 | `PRICE_LIMITER` | rate limit | 120 price requests a minute per IP |

@@ -79,7 +79,8 @@ export function krakenCandles(data: unknown): Candle[] | null {
   return out;
 }
 
-const isoSec = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19) + 'Z';
+/** `sec` as Coinbase takes times: `2026-12-01T05:00:00Z`. */
+export const isoSec = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19) + 'Z';
 
 /** One page of Coinbase's candles, asked for again if it was turned away. */
 async function coinbasePage(base: string, path: string, retries: { left: number }): Promise<Candle[]> {

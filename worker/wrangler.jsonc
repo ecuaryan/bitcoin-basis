@@ -33,7 +33,7 @@
     // The live price comes first from Coinbase Exchange's last trade, then Kraken's, then mempool (whose price is
     // a median it works out only every few minutes). No key, nothing about you is sent. "off" skips a source;
     // with both off, mempool alone (then the last good price, kept 6 hours). The price chart uses the same two, and a past
-    // hour's price comes from Kraken, then mempool.
+    // hour's price comes from Kraken, then Coinbase, then mempool.
     "COINBASE_URL": "https://api.exchange.coinbase.com",
     "KRAKEN_URL": "https://api.kraken.com"
   },

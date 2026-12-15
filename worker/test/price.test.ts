@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coinbaseBase, krakenBase, mempoolBase } from '../src/config.ts';
 import { coinbaseCandles, dailySeries, krakenCandles, MAX_CHART_POINTS, MAX_SERIES_DAYS, mergeHistory, priceChart, priceSeries, RANGES, rangeWindow, seriesDays, toChart, type Candle, type PriceChart } from '../src/price-chart.ts';
-import { livePrice } from '../src/price.ts';
+import { historicalPrice, livePrice } from '../src/price.ts';
 import { decimalDollarsToCents } from '../src/price-upstream.ts';
 import { Client, ORIGIN, startServer } from './harness.ts';
 
@@ -66,20 +66,66 @@ describe('GET /api/price/history', () => {
     expect(JSON.stringify(seen[0]?.headers)).not.toContain(c.ip);
   });
 
+  /** Kraken as given, Coinbase's hour opening at $47,900, mempool at $330. */
+  const OPEN = '/products/BTC-USD/candles';
+  const hourCandle = (url: URL): Reply => ({ status: 200, body: JSON.stringify([[Date.parse(url.searchParams.get('start') ?? '') / 1000, 47_800, 48_000, 47_900, 47_950, 12.5]]) });
+  const busy: Reply = { status: 429, body: '{"message":"Public rate limit exceeded"}' };
+  const tooMany: Reply = { status: 200, body: '{"error":["EGeneral:Too many requests"]}' };
+  const paths = () => seen.map((s) => s.url.replace(/\?.*/, ''));
+
   it.each([
     ['a trade after the hour', tradeOk('338.74738', HOUR)],
     ['a trade before it', tradeOk('338.74738', -1)],
-    ['an error', () => ({ status: 200, body: '{"error":["EGeneral:Too many requests"]}' })],
+    ['an error', () => tooMany],
     ['no trades', () => ({ status: 200, body: '{"error":[],"result":{"XXBTZUSD":[],"last":"1"}}' })],
     ['a nonsense price', tradeOk('-5')],
-  ])('%s from Kraken goes to mempool', async (_label, kraken) => {
-    reply = (url) => (url.pathname === TRADES ? kraken(url) : historyOk(330)(url));
+  ])('%s from Kraken goes to Coinbase: that hour\'s opening price', async (_label, kraken) => {
+    reply = (url) => (url.pathname === TRADES ? kraken(url) : url.pathname === OPEN ? hourCandle(url) : down());
     const hour = pastHour();
-    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 33_000, source: 'mempool' });
-    expect(seen).toHaveLength(2);
+    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 4_790_000, source: 'coinbase' });
+    expect(paths()).toEqual([TRADES, OPEN]);
+    const at = new Date(hour * 1000).toISOString().replace('.000', '');
+    expect(seen[1]?.url).toBe(`${OPEN}?granularity=3600&start=${at}&end=${at}`);
   });
 
-  it('without Kraken: rounds the timestamp down to the hour, asks mempool once, and answers integer cents', async () => {
+  it('both exchanges busy: each is asked once more before mempool, whose price can be from another day', async () => {
+    let asked = 0;
+    reply = (url) => (url.pathname === TRADES ? (asked++ === 0 ? tooMany : tradeOk('47985.3')(url)) : url.pathname === OPEN ? busy : historyOk(330)(url));
+    const hour = pastHour();
+    expect((await new Client(server).get(`/api/price/history?ts=${hour}`)).data).toEqual({ ts: hour, usdCents: 4_798_530, source: 'kraken' });
+    expect(paths()).toEqual([TRADES, OPEN, TRADES]);
+  });
+
+  it('keeps mempool\'s price for long only where no exchange has one; if one did not answer, for minutes', async () => {
+    const ttls: number[] = [];
+    vi.stubGlobal('caches', {
+      default: { match: () => Promise.resolve(undefined), put: (_: Request, res: Response) => Promise.resolve(void ttls.push(Number(/\d+/.exec(res.headers.get('Cache-Control') ?? '')?.[0]))) },
+    });
+    try {
+      const env = { ORIGIN, MEMPOOL_URL: FAKE, COINBASE_URL: FAKE, KRAKEN_URL: FAKE, DEV_ALLOW_HTTP: '1' };
+      const ask = async (more: Record<string, string> = {}) => {
+        const url = new URL(`${ORIGIN}/api/price/history?ts=${pastHour()}`);
+        return ((await (await historicalPrice(new Request(url), { ...env, ...more }, url)).json()) as { source: string }).source;
+      };
+      const none = (url: URL): Reply => (url.pathname === TRADES ? tradeOk('338.7', 9 * HOUR)(url) : url.pathname === OPEN ? { status: 200, body: '[]' } : historyOk(330)(url));
+      reply = none;
+      expect(await ask()).toBe('mempool');
+      expect(paths()).toEqual([TRADES, OPEN, '/api/v1/historical-price']); // a plain "none" is not asked for twice
+      reply = (url) => (url.pathname === OPEN ? busy : none(url));
+      expect(await ask()).toBe('mempool');
+      reply = (url) => (url.pathname === OPEN ? hourCandle(url) : busy);
+      expect(await ask()).toBe('coinbase');
+      reply = historyOk(330);
+      seen.length = 0;
+      expect(await ask({ COINBASE_URL: 'off', KRAKEN_URL: 'off' })).toBe('mempool');
+      expect(paths()).toEqual(['/api/v1/historical-price']);
+      expect(ttls).toEqual([30 * DAY, 300, 30 * DAY, 30 * DAY]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('without the exchanges: rounds the timestamp down to the hour, and answers integer cents', async () => {
     reply = historyOk(97_123.45);
     const hour = pastHour();
     const c = new Client(server);
@@ -87,11 +133,12 @@ describe('GET /api/price/history', () => {
     expect(res.status).toBe(200);
     expect(res.data).toEqual({ ts: hour, usdCents: 9_712_345, source: 'mempool' });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(seen.map((s) => s.url)).toEqual([`${TRADES}?pair=XBTUSD&since=${hour}&count=1`, `/api/v1/historical-price?currency=USD&timestamp=${hour}`]);
+    expect(paths()).toEqual([TRADES, OPEN, TRADES, OPEN, '/api/v1/historical-price']);
+    expect(seen[4]?.url).toBe(`/api/v1/historical-price?currency=USD&timestamp=${hour}`);
     // Any time in the same hour is the same answer, served from the cache.
     const again = await c.get(`/api/price/history?ts=${hour + 3599}`);
     expect(again.data).toEqual({ ts: hour, usdCents: 9_712_345, source: 'mempool' });
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(5);
   });
 
   it('sends mempool no cookie, Origin, Referer or client address', async () => {
