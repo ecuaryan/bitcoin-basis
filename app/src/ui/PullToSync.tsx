@@ -12,12 +12,6 @@ import { BitcoinLogo } from './bitcoin-logo.tsx';
 const THRESHOLD = 64;
 const MAX_PULL = 96;
 const PULL_TICK_MS = 25;
-/** How far the coin comes per pixel scrolled up with a mouse or trackpad: about four notches of a wheel refresh. */
-const WHEEL_PULL = 0.16;
-/** Scroll events this close together (a flick's glide too) are one scroll; a pause this long lets the coin go. */
-const WHEEL_GAP_MS = 250;
-/** Wheel events count in pixels, or in lines (Firefox with a mouse). */
-const LINE_PX = 33;
 /** After a refresh button: the coin spins at least this long, and at most that long for a slow answer. */
 const DROP_MS = 700;
 const DROP_MAX_MS = 10_000;
@@ -29,14 +23,8 @@ const COIN = 40;
  */
 const coinY = (pull: number) => -COIN - 4 + pull * 1.75;
 
-/** Is `t` inside something scrolled down by itself? Scrolling up there is its own. */
-function insideScrolled(t: EventTarget | null): boolean {
-  for (let el = t instanceof Element ? t : null; el !== null && el !== document.body && el !== document.documentElement; el = el.parentElement) if (el.scrollTop > 0) return true;
-  return false;
-}
-
 /**
- * Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
+ * Touch screens only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
  * drops the keys), and pulling down from the top of any screen in the app (a loan, a wallet and Settings too) refreshes instead: the Bitcoin price, and entries
  * saved on your other devices.
  * A Bitcoin coin (the Bitcoin logo) slides down from the top as you pull, turning with your finger; let go and it
@@ -48,13 +36,10 @@ function insideScrolled(t: EventTarget | null): boolean {
  * listener is there only while the screen is at the top, where a pull can start.
  * Sheets, sliders and the chart scrub keep their own drags.
  *
- * With a mouse or trackpad, scrolling up when the page is already at the top pulls the coin down the same way. There is
- * no letting go of a wheel: far enough refreshes, and a pause before that sends the coin back. Only a scroll that
- * starts at the top counts, so flicking back up a long page never refreshes. It is easier to do without meaning to
- * than a pull, so it doesn't load a newer version of the app over signed-in records (the app offers that by itself).
- *
- * A refresh button clicked with a mouse brings the coin down as well (`dropCoin`), for the price alone: it waits for the
- * answer, and only a new price gets the glint. Without one the coin just goes back up.
+ * A mouse or trackpad has no pull: a page is never told when fingers leave a trackpad, so a pull there holds on to the
+ * scroll that follows it (and in Safari, a blocking wheel listener with `overscroll-behavior` set stops the wheel from
+ * scrolling at all). A refresh button clicked with a mouse brings the coin down instead (`dropCoin`), for the price
+ * alone: it waits for the answer, and only a new price gets the glint. Without one the coin just goes back up.
  *
  * `signedIn={false}`: on the lock screen, where only the price (and the app's version) can be refreshed.
  */
@@ -65,11 +50,9 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
   const { pathname } = useLocation();
   const [phase, setPhase] = useState<Phase>('idle');
   const [pull, setPull] = useState(0);
-  const [wheeling, setWheeling] = useState(false);
   // Every screen under the header; /log only opens the Log sheet, which keeps its own drags.
   const enabled = pathname !== '/log' || !signedIn;
   const state = useRef({ y0: 0, x0: 0, on: false, pull: 0, phase: 'idle' as Phase });
-  const wheel = useRef({ at: -Infinity, mine: false, dist: 0, used: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coin = useRef<HTMLDivElement>(null);
   const latestStatus = useRef(priceStatus);
@@ -120,7 +103,6 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
       // The pull owns this gesture: no page scroll while the coin follows the finger, either way.
       if (e.cancelable) e.preventDefault();
       if (timer.current !== null) clearTimeout(timer.current);
-      setWheeling(false);
       s.pull = Math.min(MAX_PULL, dy * 0.5);
       setPull(s.pull);
       const next = s.pull >= THRESHOLD ? 'ready' : 'pulling';
@@ -137,9 +119,9 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
         letGo();
         return;
       }
-      run('asked');
+      run();
     };
-    const run = (newVersion: 'asked' | 'locked') => {
+    const run = () => {
       if (timer.current !== null) clearTimeout(timer.current);
       set('checking');
       setPull(THRESHOLD);
@@ -148,7 +130,7 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
         if (vault !== null && !isDemo) {
           await (signedIn ? vault.sync().catch(() => undefined) : new Promise((r) => setTimeout(r, 600)));
           // A newer version of the app is out: load it (signing in again), as refreshing the page would.
-          if (await reloadIfNewer(vault, newVersion)) {
+          if (await reloadIfNewer(vault, 'asked')) {
             set('updating');
             return;
           }
@@ -168,7 +150,6 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
     const onDrop = () => {
       if (busy() || s.on) return;
       if (timer.current !== null) clearTimeout(timer.current);
-      setWheeling(false);
       set('checking');
       setPull(0);
       // Drawn above the screen first, so it comes down from there.
@@ -183,48 +164,12 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
       })();
     };
     const offDrop = onCoinDrop(onDrop);
-    const onWheel = (e: WheelEvent) => {
-      const w = wheel.current;
-      const starts = e.timeStamp - w.at > WHEEL_GAP_MS;
-      w.at = e.timeStamp;
-      if (starts) {
-        w.dist = 0;
-        w.used = false;
-        const up = e.deltaY < 0 && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey; // ctrl: a pinch, or zooming
-        w.mine = up && !s.on && !busy() && window.scrollY <= 0 && document.querySelector('[role="dialog"]') === null && !insideScrolled(e.target);
-      }
-      if (!w.mine) return;
-      w.dist -= e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1);
-      if (w.dist <= 0) {
-        // Back down past where it started: the page scrolls again.
-        w.mine = false;
-        if (!w.used) letGo();
-        return;
-      }
-      // The coin moves, not the page (a Mac would stretch it), until this scroll is over.
-      if (e.cancelable) e.preventDefault();
-      if (w.used) return; // one refresh per scroll, however long it glides on
-      s.pull = w.dist * WHEEL_PULL;
-      setWheeling(true);
-      if (s.pull >= THRESHOLD) {
-        w.used = true;
-        run(signedIn ? 'locked' : 'asked');
-        return;
-      }
-      setPull(s.pull);
-      if (s.phase !== 'pulling') set('pulling');
-      later(letGo, WHEEL_GAP_MS);
-    };
-    // The blocking listeners only while at the top (the browser decides at touchstart whether to wait for it).
+    // The blocking touchmove listener only while at the top (the browser decides at touchstart whether to wait for it).
     let blocking = false;
-    window.addEventListener('wheel', onWheel, { passive: true });
     const onScroll = () => {
       const atTop = window.scrollY <= 0;
       if (atTop === blocking || s.on) return;
       blocking = atTop;
-      // Away from the top it only notes when a scroll began, so it never holds one up.
-      window.removeEventListener('wheel', onWheel);
-      window.addEventListener('wheel', onWheel, { passive: !atTop });
       if (atTop) window.addEventListener('touchmove', onMove, { passive: false });
       else window.removeEventListener('touchmove', onMove);
     };
@@ -237,7 +182,6 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('touchcancel', onEnd);
       gone = true;
@@ -274,7 +218,7 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
           left: `calc(50% - ${COIN / 2}px)`,
           top: 0,
           transform: `translateY(${coinY(pull)}px) scale(${ready ? 1.08 : 0.85 + Math.min(1, pull / THRESHOLD) * 0.15})`,
-          transition: calm || (dragging && !wheeling) ? 'none' : dragging ? 'transform 120ms ease-out' : 'transform 240ms cubic-bezier(0.3, 1.3, 0.5, 1)',
+          transition: calm || dragging ? 'none' : 'transform 240ms cubic-bezier(0.3, 1.3, 0.5, 1)',
         }}
       >
         <span
@@ -284,8 +228,6 @@ export function PullToSync({ signedIn = true }: { signedIn?: boolean }) {
             height: COIN,
             filter: ready ? 'drop-shadow(0 0 10px rgb(247 147 26 / 0.75))' : 'drop-shadow(0 4px 10px rgb(247 147 26 / 0.35))',
             transform: busy || calm ? undefined : `rotateY(${pull * 5.6}deg)`,
-            // A wheel moves in steps: turn between them.
-            ...(wheeling && dragging && !calm ? { transition: 'filter 150ms, transform 120ms ease-out' } : {}),
           }}
         >
           <BitcoinLogo size={COIN} />

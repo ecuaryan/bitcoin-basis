@@ -177,6 +177,10 @@
     -webkit-font-smoothing: antialiased;
     background: var(--color-bg);
   }
+  /* With a mouse or trackpad there is no pull, and a Mac would stretch the whole app away from the top of its window. */
+  @media (hover: hover) and (pointer: fine) {
+    html, body { overscroll-behavior-y: none; }
+  }
   /* ...except in running text: Inter's tabular set also widens the hyphen ("Long - term"). Money and
      Amount stay tabular wherever they sit (they carry tabular-nums themselves). */
   p, dt, label, legend, summary, h1, h2, h3, h4 {
