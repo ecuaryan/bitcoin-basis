@@ -8,7 +8,7 @@ import { shortWhen } from '../lib/format.ts';
 import { PriceNow } from './PriceTicker.tsx';
 import { click } from '../test/render.tsx';
 import { PrefsProvider } from './prefs.tsx';
-import { priceAge } from './PriceFreshness.tsx';
+import { priceAge, SPIN_MS } from './PriceFreshness.tsx';
 
 const T0 = Date.parse('2026-11-20T15:00:00Z');
 const MIN = 60_000;
@@ -97,14 +97,19 @@ describe('PriceNow', () => {
     expect(document.querySelector('.text-loss')).toBeNull();
   });
 
-  it('the refresh button asks for the price again and spins while it loads', async () => {
+  it('the refresh button asks for the price again and spins while it loads, one full turn at least', async () => {
     const s = scripted([quote(T0), null]);
     await mount(s.service);
     expect(s.calls()).toBe(1);
     await click(button() as HTMLButtonElement);
     expect(s.calls()).toBe(2);
     expect(spinning()).toBe(true);
+    // However fast the answer, the tap is seen to have done something.
     await act(async () => s.release());
+    expect(spinning()).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SPIN_MS);
+    });
     expect(spinning()).toBe(false);
   });
 
@@ -116,6 +121,9 @@ describe('PriceNow', () => {
     expect(text()).toBe('$95,000');
     expect(text()).not.toMatch(/out of date|Can’t load/);
     expect(document.querySelector('.text-loss')).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SPIN_MS);
+    });
     expect(spinning()).toBe(false);
   });
 

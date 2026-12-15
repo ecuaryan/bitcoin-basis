@@ -8,7 +8,7 @@ import { formatMoney } from '../lib/format.ts';
 import { percentOf, shownWhole } from '../lib/period-change.ts';
 import { Card } from '../ui/Card.tsx';
 import { useChartScrub } from '../ui/chart-scrub.ts';
-import { PriceAge, usePriceAge } from '../ui/PriceFreshness.tsx';
+import { PriceAge, PriceRefreshButton, usePriceAge } from '../ui/PriceFreshness.tsx';
 import { CHART_INSET, RangeChart } from '../ui/RangeChart.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
 import { ChangeIcon } from '../ui/WorthLine.tsx';
@@ -164,8 +164,11 @@ function Waiting({ failed, height }: { failed: boolean; height: number }) {
   );
 }
 
-/** `height`: the chart's own height in px; by default what suits Holdings. */
-export function BitcoinPriceCard({ wide, height = wide ? 280 : 210 }: { wide: boolean; height?: number }) {
+/**
+ * `height`: the chart's own height in px; by default what suits Holdings. `refresh`: a refresh button in the card's
+ * corner, for a screen without the one at the top of the app.
+ */
+export function BitcoinPriceCard({ wide, height = wide ? 280 : 210, refresh = false }: { wide: boolean; height?: number; refresh?: boolean }) {
   const [range, setRange] = useState<ChartRange>(chosenRange);
   const { prices, failed } = useRangePrices(range);
   const choose = (r: ChartRange) => {
@@ -173,8 +176,9 @@ export function BitcoinPriceCard({ wide, height = wide ? 280 : 210 }: { wide: bo
     setRange(r);
   };
   return (
-    <Card as="section" aria-label="Price chart" className="flex flex-col gap-3">
+    <Card as="section" aria-label="Price chart" className="relative flex flex-col gap-3">
       <h2 className="sr-only">Bitcoin price</h2>
+      {refresh && <PriceRefreshButton className="absolute right-4 top-4 lg:right-5 lg:top-5" />}
       {/* Keyed by range, so a point being read in one is never carried into another. */}
       {prices === null ? <Waiting failed={failed} height={height} /> : <Drawn key={range} range={range} prices={prices} height={height} />}
       <Segmented dense options={CHART_RANGES.map((r) => ({ value: r.value, label: r.label }))} value={range} onChange={choose} label="Price chart range" className={wide ? 'w-full max-w-[460px] self-center' : 'w-full'} />

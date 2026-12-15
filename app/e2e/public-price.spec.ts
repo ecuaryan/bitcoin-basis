@@ -23,6 +23,15 @@ test('the lock screen shows the price and its chart; every range works, locked a
   }
   await card.getByRole('slider').press('Home');
   await expect(card).toContainText('Start of the range');
+
+  // The refresh button in its corner brings a new price, still locked.
+  await page.evaluate(() => {
+    const f = window.__bbFake;
+    if (f) f.server.priceCents = 9_612_300;
+  });
+  await card.getByRole('button', { name: 'Refresh the price' }).click();
+  await card.getByRole('slider').press('End');
+  await expect(card.getByTestId('price-readout')).toContainText('$96,123');
   expect(await page.evaluate(() => window.__bbFake?.vault.status.state)).toBe('locked');
   await expectNoViolations(page);
 

@@ -34,7 +34,7 @@ export function PublicPrice({ rest, restWide }: { rest: number; restWide: number
   const height = useChartHeight(wide ? restWide : rest, wide);
   return (
     <PriceProvider service={service}>
-      <BitcoinPriceCard wide={wide} height={height} />
+      <BitcoinPriceCard wide={wide} height={height} refresh />
     </PriceProvider>
   );
 }

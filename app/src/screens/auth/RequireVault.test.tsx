@@ -80,8 +80,8 @@ describe('Unlock', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
-  /** The Unlock button, whatever it says: the first one after the price chart's ranges. */
-  const mainButton = () => document.querySelector<HTMLButtonElement>('button:not([role=radio])');
+  /** The Unlock button, whatever it says: the first one that isn't in the price card. */
+  const mainButton = () => [...document.querySelectorAll('button')].find((b) => b.closest('[aria-label="Price chart"]') === null);
   const label = () => mainButton()?.textContent ?? '';
 
   it.each([

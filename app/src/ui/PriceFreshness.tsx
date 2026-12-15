@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { PriceQuote } from '../data/price.ts';
 import { usePrice } from '../data/price-provider.tsx';
 import { cx } from '../lib/cx.ts';
@@ -65,21 +65,44 @@ export function PriceAgeLine({ className }: { className?: string }) {
   return <span className={cx('text-xs', age.veryOld ? 'text-amber' : 'text-muted', className)}>Price {age.text}</span>;
 }
 
+/** One turn of the refresh icon (`animate-spin`). */
+export const SPIN_MS = 1000;
+
 /**
- * A small refresh icon beside the price: asks for the live price again now and spins while it loads. Its hit area
+ * Asking for the price again, and whether the icon turns: while it loads, and for one full turn after a tap. An answer
+ * often takes under a tenth of a second and can be the same price, which would look as if the tap did nothing.
+ */
+export function usePriceRefresh(): { spinning: boolean; press(): void } {
+  const { status, refresh } = usePrice();
+  const [taps, setTaps] = useState(0);
+  const [turned, setTurned] = useState(0);
+  useEffect(() => {
+    if (taps === 0) return;
+    const t = setTimeout(() => setTurned(taps), SPIN_MS);
+    return () => clearTimeout(t);
+  }, [taps]);
+  const press = useCallback(() => {
+    setTaps((n) => n + 1);
+    refresh();
+  }, [refresh]);
+  return { spinning: status === 'loading' || taps !== turned, press };
+}
+
+/**
+ * A small refresh icon beside the price: asks for the live price again now and spins (`usePriceRefresh`). Its hit area
  * is 44px, made with padding and an equal negative margin, so the text around it does not move.
  */
 export function PriceRefreshButton({ className }: { className?: string }) {
-  const { status, refresh } = usePrice();
+  const { spinning, press } = usePriceRefresh();
   return (
     <button
       type="button"
-      onClick={refresh}
+      onClick={press}
       aria-label="Refresh the price"
       title="Refresh the price"
       className={cx('-m-3.5 flex-none self-center rounded-full bg-transparent p-3.5 text-muted hover:text-soft active:text-soft', className)}
     >
-      <RefreshIcon size={16} className={cx('block', status === 'loading' && 'animate-spin')} />
+      <RefreshIcon size={16} className={cx('block', spinning && 'animate-spin')} />
     </button>
   );
 }
