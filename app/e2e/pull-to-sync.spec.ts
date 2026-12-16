@@ -175,14 +175,36 @@ test('the lock screen refreshes its price on a pull too, and stays locked', asyn
   expect(await page.evaluate(() => [window.__bbFake?.vault.status.state, (window as unknown as { __syncs: number }).__syncs])).toEqual(['locked', 0]);
 });
 
-test('on a touch screen the refresh button only turns its icon: the coin is for pulling', async ({ page }) => {
+test('a tap on a refresh button brings the coin down too: on the lock screen, and on the price at the top', async ({ page }) => {
   await setUp(page);
-  await page.getByRole('button', { name: 'Lock', exact: true }).first().click();
-  const refresh = page.getByRole('button', { name: 'Refresh the price' });
-  await refresh.tap();
-  await expect(refresh.locator('svg')).toHaveClass(/animate-spin/);
+  await page.getByRole('button', { name: 'Add a wallet' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
+  await sheet.getByLabel('Name', { exact: true }).fill('Strike');
+  await sheet.getByRole('button', { name: 'Add wallet' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const priceIs = (cents: number) =>
+    page.evaluate((c) => {
+      const f = window.__bbFake;
+      if (f) f.server.priceCents = c;
+    }, cents);
+  const chip = page.getByRole('button', { name: /^Bitcoin price/ });
+  await priceIs(12_345_600);
+  await chip.tap();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
   await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
-  await expect(refresh.locator('svg')).not.toHaveClass(/animate-spin/);
+  await expect(chip).toContainText('$123,456');
+
+  await page.getByRole('button', { name: 'Lock', exact: true }).first().click();
+  await expect(page.getByTestId('range-high')).toBeVisible();
+  await priceIs(12_445_600);
+  await page.getByRole('button', { name: 'Refresh the price' }).tap();
+  await expect(page.getByTestId('pull-coin')).toBeVisible();
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
+  await expect(page.getByTestId('price-readout')).toContainText('$124,456');
+  // The pull still works right after.
+  await drag(page, { x: 200, y: 110 }, 300);
+  await expect(page.getByText('Up to date')).toBeVisible();
+  await expect(page.getByTestId('pull-to-sync')).toHaveCount(0);
 });
 
 test('a short pull does nothing', async ({ page }) => {

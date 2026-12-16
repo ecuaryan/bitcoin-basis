@@ -81,11 +81,33 @@ test('the refresh button brings the coin down too: it lands on a new price, and 
   expect(await said()).toEqual(['Refreshing…', 'Up to date', 'Refreshing…', 'Couldn’t get the price']);
 });
 
-test('signed in, the refresh button in the sidebar brings the coin down for the price alone', async ({ page }) => {
-  await openDemo(page);
-  const said = await listen(page);
-  await page.getByRole('region', { name: 'Bitcoin price' }).getByRole('button', { name: 'Refresh the price' }).click();
-  await expect(page.getByTestId('pull-coin')).toBeVisible();
-  await expect(layer(page)).toHaveCount(0);
-  expect((await said())[0]).toBe('Refreshing…');
+test('signed in, the refresh buttons in the sidebar and on the chart both bring the coin down for the price', async ({ page }) => {
+  await setUp(page);
+  await page.getByRole('button', { name: 'Add a wallet' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
+  await sheet.getByLabel('Name', { exact: true }).fill('Strike');
+  await sheet.getByRole('button', { name: 'Add wallet' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Holdings has its chart once there is a purchase.
+  await expect(page.getByRole('region', { name: 'Price chart' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log', exact: true }).first().click();
+  const log = page.getByRole('dialog', { name: 'Log' });
+  await log.getByLabel('Amount', { exact: true }).fill('0.01');
+  await log.getByLabel('Total paid, including fees').fill('500');
+  await log.getByRole('button', { name: 'Save purchase' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const sidebar = page.getByRole('region', { name: 'Bitcoin price' });
+  const chart = page.getByRole('region', { name: 'Price chart' });
+  for (const [card, cents, text] of [[sidebar, 12_345_600, '$123,456'], [chart, 12_445_600, '$124,456']] as const) {
+    await page.evaluate((c) => {
+      const f = window.__bbFake;
+      if (f) f.server.priceCents = c;
+    }, cents);
+    await card.getByRole('button', { name: 'Refresh the price' }).click();
+    await expect(page.getByTestId('pull-coin')).toBeVisible();
+    await expect(layer(page)).toHaveCount(0);
+    // Wherever it was clicked, the two prices on screen agree.
+    await expect(sidebar).toContainText(text);
+    await expect(chart.getByTestId('price-readout')).toContainText(text);
+  }
 });

@@ -166,7 +166,7 @@ function Waiting({ failed, height }: { failed: boolean; height: number }) {
 
 /**
  * `height`: the chart's own height in px; by default what suits Holdings. `refresh`: a refresh button in the card's
- * corner, for a screen without the one at the top of the app.
+ * corner (not on a phone's Holdings, where the one at the top of the app is right above).
  */
 export function BitcoinPriceCard({ wide, height = wide ? 280 : 210, refresh = false }: { wide: boolean; height?: number; refresh?: boolean }) {
   const [range, setRange] = useState<ChartRange>(chosenRange);

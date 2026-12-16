@@ -439,7 +439,7 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
         </section>
       </header>
 
-      <BitcoinPriceCard wide />
+      <BitcoinPriceCard wide refresh />
       <BalanceNudge />
       <LoanNudge />
       <RecentPurchases />

@@ -24,7 +24,7 @@ const COIN = 40;
 const coinY = (pull: number) => -COIN - 4 + pull * 1.75;
 
 /**
- * Touch screens only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
+ * The pull is for touch screens only: Chrome's own pull-to-refresh is switched off (`overscroll-behavior-y: contain`, it reloads the page and
  * drops the keys), and pulling down from the top of any screen in the app (a loan, a wallet and Settings too) refreshes instead: the Bitcoin price, and entries
  * saved on your other devices.
  * A Bitcoin coin (the Bitcoin logo) slides down from the top as you pull, turning with your finger; let go and it
@@ -38,7 +38,7 @@ const coinY = (pull: number) => -COIN - 4 + pull * 1.75;
  *
  * A mouse or trackpad has no pull: a page is never told when fingers leave a trackpad, so a pull there holds on to the
  * scroll that follows it (and in Safari, a blocking wheel listener with `overscroll-behavior` set stops the wheel from
- * scrolling at all). A refresh button clicked with a mouse brings the coin down instead (`dropCoin`), for the price
+ * scrolling at all). Every refresh button, on any screen, brings the coin down as well (`dropCoin`), for the price
  * alone: it waits for the answer, and only a new price gets the glint. Without one the coin just goes back up.
  *
  * `signedIn={false}`: on the lock screen, where only the price (and the app's version) can be refreshed.
@@ -253,20 +253,22 @@ async function landCoin(el: HTMLElement | null): Promise<void> {
   const leave = el.animate(frames, { duration: calm ? 200 : 380, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' }).finished.catch(() => undefined);
   // The glint starts as the coin passes the chip on its way up.
   await new Promise((r) => setTimeout(r, calm ? 0 : 240));
-  const chip = document.querySelector<HTMLElement>('[data-price-chip]');
-  // It swells by a few pixels, however wide it is (the lock screen's chart is as wide as the window).
-  const swell = chip === null ? 1 : 1 + Math.min(0.06, 8 / Math.max(1, chip.offsetWidth));
-  const glint = chip
-    ?.animate(
-      calm
-        ? [{ borderColor: '#f7931a' }, { borderColor: '' }]
-        : [
-            { borderColor: '#f7931a', boxShadow: '0 0 0 0 rgb(247 147 26 / 0.65)', transform: `scale(${swell})` },
-            { borderColor: '', boxShadow: '0 0 0 12px rgb(247 147 26 / 0)', transform: 'scale(1)' },
-          ],
-      { duration: 650, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-    )
-    .finished.catch(() => undefined);
-  await Promise.all([leave, glint]);
+  // Every price with a refresh button of its own: on a desktop's Holdings, the sidebar's and the chart.
+  const glints = [...document.querySelectorAll<HTMLElement>('[data-price-chip]')].map((chip) => {
+    // It swells by a few pixels, however wide it is (the lock screen's chart is as wide as the window).
+    const swell = 1 + Math.min(0.06, 8 / Math.max(1, chip.offsetWidth));
+    return chip
+      .animate(
+        calm
+          ? [{ borderColor: '#f7931a' }, { borderColor: '' }]
+          : [
+              { borderColor: '#f7931a', boxShadow: '0 0 0 0 rgb(247 147 26 / 0.65)', transform: `scale(${swell})` },
+              { borderColor: '', boxShadow: '0 0 0 12px rgb(247 147 26 / 0)', transform: 'scale(1)' },
+            ],
+        { duration: 650, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      )
+      .finished.catch(() => undefined);
+  });
+  await Promise.all([leave, ...glints]);
   el.style.visibility = 'hidden';
 }

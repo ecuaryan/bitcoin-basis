@@ -8,7 +8,8 @@ import { expectNoViolations, go } from './helpers.ts';
 const PRICE_WHOLE = formatMoney(DEMO_PRICE_CENTS, { precision: 'dollars' });
 // Today's price lives in the header on every screen: a card in the desktop sidebar, a chip (also the refresh) on a phone.
 const priceOf = (page: Page) => page.getByRole('region', { name: 'Bitcoin price' }).or(page.getByRole('button', { name: /^Bitcoin price/ }));
-const refreshOf = (page: Page) => page.getByRole('button', { name: /Refresh the price/ });
+// On a desktop's Holdings the price chart has one of its own too.
+const refreshOf = (page: Page) => page.getByRole('button', { name: /Refresh the price/ }).first();
 const AS_OF = /as of ([A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d [AP]M/;
 
 async function addWallet(page: Page, name: string): Promise<void> {

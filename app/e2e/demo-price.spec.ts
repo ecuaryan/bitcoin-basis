@@ -40,7 +40,7 @@ test('the demo is valued at the real price, everywhere the same one', async ({ p
 
   // It stays live.
   usd = 60_000;
-  await page.getByRole('button', { name: /Refresh the price/ }).click();
+  await page.getByRole('button', { name: /Refresh the price/ }).first().click();
   await expect(hero.getByText('$126,000')).toBeVisible();
   // Nothing of it is kept for your own book.
   expect(await page.evaluate(() => window.localStorage.getItem('bb.last-price'))).toBeNull();

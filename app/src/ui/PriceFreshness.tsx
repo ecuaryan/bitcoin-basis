@@ -72,7 +72,7 @@ export const SPIN_MS = 1000;
 /**
  * Asking for the price again, and whether the icon turns: while it loads, and for one full turn after a tap. An answer
  * often takes under a tenth of a second and can be the same price, which would look as if the tap did nothing.
- * With a mouse, the Bitcoin coin comes down too (`dropCoin`).
+ * The Bitcoin coin comes down too (`dropCoin`).
  */
 export function usePriceRefresh(): { spinning: boolean; press(): void } {
   const { status, refresh } = usePrice();
