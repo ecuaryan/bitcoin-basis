@@ -43,7 +43,7 @@ export function PublicPrice({ rest, restWide }: { rest: number; restWide: number
   return (
     <PriceProvider service={service}>
       <PullToSync signedIn={false} />
-      <BitcoinPriceCard wide={wide} height={height} refresh />
+      <BitcoinPriceCard wide={wide} height={height} />
     </PriceProvider>
   );
 }

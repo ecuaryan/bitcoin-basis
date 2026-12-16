@@ -52,7 +52,9 @@ test('Holdings: hiding amounts and changing the unit move nothing', async ({ pag
 test('Log sheet: switching kinds keeps the sheet and its Save button still', async ({ page }) => {
   await page.getByRole('button', { name: 'Log', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Log' });
-  await expect(dialog).toBeVisible();
+  // The sheet opens before its forms have loaded; this is about switching between them.
+  await expect(dialog.getByRole('tab', { name: 'Bought' })).toBeVisible();
+  await page.waitForTimeout(300);
   const sheetTop = await top(dialog);
   for (const tab of ['Received', 'Moved', 'Sold or spent', 'Gave', 'Bought']) {
     expect(await shiftDuring(page, () => dialog.getByRole('tab', { name: tab }).click())).toBeLessThan(NEAR_ZERO);

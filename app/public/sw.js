@@ -45,6 +45,44 @@ function isAsset(pathname, res) {
   return got.startsWith(want);
 }
 
+/**
+ * Asks for a file, and asks again when no answer has begun after `slowMs` (twice at most): the server now and then leaves
+ * one request waiting for 10 seconds or more while the same file, asked for again, comes at once. The first answer
+ * wins and the others are dropped. A request that fails outright (offline) is not repeated.
+ */
+function fetchFile(input, init, slowMs) {
+  return new Promise((resolve, reject) => {
+    const asks = [];
+    let waiting = 0;
+    let timer;
+    const ask = (again) => {
+      const ctl = new AbortController();
+      asks.push(ctl);
+      waiting += 1;
+      // 'no-store': the browser's cache makes a second request for the same file wait for the first.
+      fetch(input, { ...init, ...(again ? { cache: 'no-store' } : {}), signal: ctl.signal }).then(
+        (res) => {
+          clearTimeout(timer);
+          for (const other of asks) if (other !== ctl) other.abort();
+          resolve(res);
+        },
+        (e) => {
+          waiting -= 1;
+          if (waiting > 0) return;
+          clearTimeout(timer);
+          reject(e);
+        },
+      );
+      if (asks.length < 3) timer = setTimeout(() => ask(true), slowMs);
+    };
+    ask(false);
+  });
+}
+
+/** A file a screen is waiting for; and one fetched ahead of time, many at once, which may be slow on a slow connection. */
+const SLOW_MS = 1500;
+const SLOW_AHEAD_MS = 4000;
+
 self.addEventListener('install', (event) => {
   const urls = Array.isArray(PRECACHE) ? PRECACHE : [];
   event.waitUntil(
@@ -53,7 +91,7 @@ self.addEventListener('install', (event) => {
       .then((c) =>
         Promise.all(
           ['/', ...urls].map((url) =>
-            fetch(url, { cache: 'reload' }).then((res) => {
+            fetchFile(url, { cache: 'reload' }, SLOW_AHEAD_MS).then((res) => {
               const ok = url === '/' ? isShell(res) : isAsset(new URL(url, self.location.origin).pathname, res);
               if (!ok) throw new Error(`precache: unexpected response for ${url}`);
               return c.put(url, res);
@@ -116,7 +154,7 @@ self.addEventListener('fetch', (event) => {
       caches.match(req).then(
         (hit) =>
           hit ||
-          fetch(req).then((res) => {
+          fetchFile(req, {}, SLOW_MS).then((res) => {
             if (isAsset(url.pathname, res)) {
               const copy = res.clone();
               event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));

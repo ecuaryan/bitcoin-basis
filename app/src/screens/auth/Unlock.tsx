@@ -11,6 +11,7 @@ import { FaceIdIcon, FingerprintIcon, KeyIcon } from '../../ui/auth-icons.tsx';
 import { ShieldIcon } from '../../ui/more-icons.tsx';
 import { BigButton, ErrorLine, Frame, Glow, LogoMark, NARROW, NotSeedPhrase, TextButton } from './parts.tsx';
 import { PublicPrice } from './PublicPrice.tsx';
+import { loadLogBody } from '../log/LogSheet.tsx';
 import { RecoveryInput } from './RecoveryInput.tsx';
 import { cx } from '../../lib/cx.ts';
 import { useTitle } from '../../ui/use-title.ts';
@@ -117,6 +118,11 @@ export function Unlock({ platform }: { platform?: Platform } = {}) {
   const attempt = useRef<AbortController | null>(null);
   const reason = lockReasonText(status.lockReason, status.autoLockMinutes);
   useTitle('Unlock');
+  // Ready before you are in: the Log button opens with its forms in place.
+  useEffect(() => {
+    const t = setTimeout(() => void loadLogBody().catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   const run = async (first: UnlockStep, fn: (o: UnlockOptions) => Promise<unknown>) => {
     attempt.current?.abort(); // a tap while a prompt is pending (perhaps one the phone never showed) starts over

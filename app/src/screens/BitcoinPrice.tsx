@@ -8,6 +8,7 @@ import { formatMoney } from '../lib/format.ts';
 import { percentOf, shownWhole } from '../lib/period-change.ts';
 import { Card } from '../ui/Card.tsx';
 import { useChartScrub } from '../ui/chart-scrub.ts';
+import { LoadingCoin } from '../ui/LoadingCoin.tsx';
 import { PriceAge, PriceRefreshButton, usePriceAge } from '../ui/PriceFreshness.tsx';
 import { CHART_INSET, RangeChart } from '../ui/RangeChart.tsx';
 import { Segmented } from '../ui/Segmented.tsx';
@@ -145,7 +146,6 @@ function Drawn({ range, prices, height }: { range: ChartRange; prices: RangePric
 function Waiting({ failed, height }: { failed: boolean; height: number }) {
   const { quote } = usePrice();
   const known = quote !== null && quote.source !== 'manual';
-  const text = failed ? 'The price chart isn’t available right now' : 'Loading the price chart…';
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -156,19 +156,21 @@ function Waiting({ failed, height }: { failed: boolean; height: number }) {
         <span className={PRICE}>{known ? dollars(quote.usdCents) : '—'}</span>
         <span className="min-h-5" />
       </div>
-      {/* The chart's height and its line of dates, so nothing below moves when it arrives. */}
-      <div role="img" aria-label={text} className={cx('flex items-center justify-center rounded-xl bg-surface-2 text-xs text-muted', !failed && 'animate-pulse')} style={{ height: height + 20 }}>
-        {failed ? text : null}
+      {/* Laid out like the drawn chart (its height, then its line of dates), so nothing below moves when it arrives. */}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-center rounded-xl bg-surface-2 text-xs text-muted" style={{ height }}>
+          {failed ? <span role="status">The price chart isn’t available right now</span> : <LoadingCoin text="Loading the price chart…" />}
+        </div>
+        <div aria-hidden="true" className="text-xs">
+          &nbsp;
+        </div>
       </div>
     </>
   );
 }
 
-/**
- * `height`: the chart's own height in px; by default what suits Holdings. `refresh`: a refresh button in the card's
- * corner (not on a phone's Holdings, where the one at the top of the app is right above).
- */
-export function BitcoinPriceCard({ wide, height = wide ? 280 : 210, refresh = false }: { wide: boolean; height?: number; refresh?: boolean }) {
+/** `height`: the chart's own height in px; by default what suits Holdings. */
+export function BitcoinPriceCard({ wide, height = wide ? 280 : 210 }: { wide: boolean; height?: number }) {
   const [range, setRange] = useState<ChartRange>(chosenRange);
   const { prices, failed } = useRangePrices(range);
   const choose = (r: ChartRange) => {
@@ -176,9 +178,9 @@ export function BitcoinPriceCard({ wide, height = wide ? 280 : 210, refresh = fa
     setRange(r);
   };
   return (
-    <Card as="section" aria-label="Price chart" data-price-chip={refresh || undefined} className="relative flex flex-col gap-3">
+    <Card as="section" aria-label="Price chart" data-price-chip className="relative flex flex-col gap-3">
       <h2 className="sr-only">Bitcoin price</h2>
-      {refresh && <PriceRefreshButton className="absolute right-4 top-4 lg:right-5 lg:top-5" />}
+      <PriceRefreshButton className="absolute right-4 top-4 lg:right-5 lg:top-5" />
       {/* Keyed by range, so a point being read in one is never carried into another. */}
       {prices === null ? <Waiting failed={failed} height={height} /> : <Drawn key={range} range={range} prices={prices} height={height} />}
       <Segmented dense options={CHART_RANGES.map((r) => ({ value: r.value, label: r.label }))} value={range} onChange={choose} label="Price chart range" className={wide ? 'w-full max-w-[460px] self-center' : 'w-full'} />

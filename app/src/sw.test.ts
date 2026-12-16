@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORIGIN = 'https://bb.example.workers.dev';
 type FetchEvent = { request: Request; respondWith(p: Promise<Response>): void; waitUntil(p: Promise<unknown>): void };
@@ -41,11 +41,16 @@ function loadSw(network: (req: Request) => Promise<Response>, { precache = [] as
     keys: () => Promise.resolve([...cacheNames]),
     delete: (name: string) => Promise.resolve(cacheNames.delete(name)),
   };
-  const fetchImpl = (input: Request | string) => network(typeof input === 'string' ? new Request(new URL(input, ORIGIN)) : input);
+  const asked: { path: string; cache: string | undefined; signal: AbortSignal | undefined }[] = [];
+  const fetchImpl = (input: Request | string, init?: RequestInit) => {
+    const req = typeof input === 'string' ? new Request(new URL(input, ORIGIN)) : input;
+    asked.push({ path: new URL(req.url).pathname, cache: init?.cache, signal: init?.signal ?? undefined });
+    return network(req);
+  };
   const src = readFileSync(resolve(import.meta.dirname, '../public/sw.js'), 'utf8')
     .replace("'__BB_VERSION__'", '"v2"')
     .replace("'__BB_PRECACHE__'", JSON.stringify(precache));
-  runInNewContext(src, { self, caches, fetch: fetchImpl, URL, Response, Request, Promise, Array, JSON, Error });
+  runInNewContext(src, { setTimeout, clearTimeout, AbortController, self, caches, fetch: fetchImpl, URL, Response, Request, Promise, Array, JSON, Error });
 
   /** Runs an extendable event and waits for everything it started. */
   const run = async (type: string, request?: Request): Promise<Response | null> => {
@@ -56,7 +61,7 @@ function loadSw(network: (req: Request) => Promise<Response>, { precache = [] as
     while (pending.length) await pending.shift();
     return res;
   };
-  return { store, cacheNames, posted, run, fetch: (req: Request) => run('fetch', req) };
+  return { store, cacheNames, posted, asked, run, fetch: (req: Request) => run('fetch', req) };
 }
 
 function nav(path: string): Request {
@@ -139,6 +144,48 @@ describe('build files', () => {
     const sw = loadSw(() => Promise.resolve(typed('x', type)));
     await sw.fetch(new Request(ORIGIN + path));
     expect(sw.store.has(path)).toBe(false);
+  });
+
+  describe('a file the server leaves waiting', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const path = '/assets/LogBody-abc.js';
+    const never = () => new Promise<Response>(() => {});
+
+    it('is asked for again after 1.5 s, past the browser cache; the first answer wins and the stalled one is dropped', async () => {
+      let calls = 0;
+      const sw = loadSw(() => (++calls === 1 ? never() : Promise.resolve(typed('x', 'text/javascript'))));
+      const res = sw.fetch(new Request(ORIGIN + path));
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(calls).toBe(1);
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await res)?.status).toBe(200);
+      expect(sw.asked.map((a) => [a.cache, a.signal?.aborted])).toEqual([[undefined, true], ['no-store', false]]);
+      expect(sw.store.has(path)).toBe(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(calls).toBe(2);
+    });
+
+    it('a slow but coming answer still counts, and it is asked for three times at most', async () => {
+      const answers: ((r: Response) => void)[] = [];
+      const sw = loadSw(() => new Promise<Response>((ok) => answers.push(ok)));
+      const res = sw.fetch(new Request(ORIGIN + path));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(answers).toHaveLength(3);
+      answers[0]?.(typed('first', 'text/javascript'));
+      expect(await (await res)?.text()).toBe('first');
+    });
+
+    it('offline it fails at once, without asking again', async () => {
+      let calls = 0;
+      const sw = loadSw(() => {
+        calls += 1;
+        return Promise.reject(new TypeError('offline'));
+      });
+      await expect(sw.fetch(new Request(ORIGIN + path))).rejects.toThrow('offline');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(calls).toBe(1);
+    });
   });
 
   it('the API and the price are never intercepted or cached', async () => {

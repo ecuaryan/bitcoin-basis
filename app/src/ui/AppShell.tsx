@@ -1,6 +1,7 @@
 import { flushPendingSaves } from '../lib/pending-saves.ts';
-import { createContext, lazy, useEffect, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { loadLogBody, LogSheet } from '../screens/log/LogSheet.tsx';
 import { PullToSync } from './PullToSync.tsx';
 import { LoadingSkeleton, ReadyOutlet } from './ready-gate.tsx';
 import { useLedger } from '../data/ledger-provider.tsx';
@@ -16,10 +17,6 @@ import { EyeIcon, EyeOffIcon, GearIcon, HoldingsIcon, LockIcon, PlusIcon, Record
 import { useMediaQuery } from './motion.ts';
 import { usePrefs } from './prefs.tsx';
 import { useToast } from './Toast.tsx';
-
-// The Log sheet (all its forms) loads the first time it is opened.
-const loadLogSheet = () => import('../screens/log/LogSheet.tsx');
-const LogSheet = lazy(() => loadLogSheet().then((m) => ({ default: m.LogSheet })));
 
 export const WIDE_QUERY = '(min-width: 1024px)';
 /** Two layouts: phone (tabs along the bottom) and desktop (sidebar) from 1024px. */
@@ -300,17 +297,15 @@ function DesktopShell({ onLog }: { onLog(): void }) {
 export function AppShell() {
   const wide = useIsWide();
   const [logOpen, setLogOpen] = useState(false);
-  const [logLoaded, setLogLoaded] = useState(false);
-  // Fetch the sheet quietly once the first screen is up, so the + button feels instant.
+  // Fetch the forms quietly once the first screen is up, if the lock screen hasn't yet.
   useEffect(() => {
-    const t = setTimeout(() => void loadLogSheet(), 1500);
+    const t = setTimeout(() => void loadLogBody().catch(() => undefined), 1500);
     return () => clearTimeout(t);
   }, []);
   const [preset, setPreset] = useState<LogPreset>({});
   const open = useCallback((p?: LogPreset) => {
     setPreset(p ?? {});
     setLogOpen(true);
-    setLogLoaded(true);
   }, []);
   // The + button: on an exchange or retirement wallet's page it starts on Bought with that wallet picked.
   // (Coins reach a self-custody wallet by a move, and a frozen or archived one takes no purchases, so those start as usual.)
@@ -325,11 +320,7 @@ export function AppShell() {
     <LogContext.Provider value={api}>
       {wide ? <DesktopShell onLog={openPlain} /> : <PhoneShell onLog={openPlain} />}
       <LinkHistoryPrompt />
-      {logLoaded ? (
-        <Suspense fallback={null}>
-          <LogSheet open={logOpen} onClose={() => setLogOpen(false)} preset={preset} />
-        </Suspense>
-      ) : null}
+      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} preset={preset} />
     </LogContext.Provider>
   );
 }
