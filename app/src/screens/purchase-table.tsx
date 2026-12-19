@@ -10,6 +10,7 @@ import { Change, percentText } from '../ui/WorthLine.tsx';
 import { usePrefs } from '../ui/prefs.tsx';
 import { TIER_BG } from './holdings-parts.tsx';
 import { Approx } from './loans/loan-parts.tsx';
+import { BELOW_STICKY_HEAD, STICKY_HEAD } from '../ui/sticky-head.ts';
 
 /** The purchase-style table shared by the wallet's lots and Holdings' Recently added. */
 
@@ -117,7 +118,7 @@ export function RetirementTag() {
  */
 export function PurchaseTableHead({ tail, cost = 'Paid' }: { tail: string; cost?: 'Paid' | 'Cost' }) {
   return (
-    <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
+    <div aria-hidden="true" className={cx(ROW, STICKY_HEAD, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
       <span className="col-start-1">Date</span>
       <span className={C.btc}>Bitcoin</span>
       <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>
@@ -182,5 +183,5 @@ export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'p
 }
 
 /** A row's button: the whole row opens the purchase. */
-export const ROW_BUTTON = cx(ROW, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center');
+export const ROW_BUTTON = cx(ROW, BELOW_STICKY_HEAD, 'min-h-[54px] content-center gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center');
 export const ROW_ITEM = cx(ROW, 'border-b border-line-soft last:border-b-0');

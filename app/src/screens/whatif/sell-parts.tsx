@@ -1,5 +1,6 @@
 import type { DisposalPick, SalePlan, Tier } from '@bitcoin-basis/engine';
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { STICKY_HEAD } from '../../ui/sticky-head.ts';
 import { cx } from '../../lib/cx.ts';
 import { TIER_LABEL } from '../../lib/origin.ts';
 import { countOf, maskDigits, shortDate } from '../../lib/format.ts';
@@ -212,8 +213,8 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
         <span className="min-w-0 flex-1 text-sm font-semibold @min-[40rem]:text-[15px]">Lots used in {planName}</span>
         <ChevronDownIcon size={16} className={cx('flex-none text-muted', open && 'rotate-180')} />
       </button>
-      <div id={id} hidden={!open} className={cx(LOTS_GRID, 'pb-2.5 tabular-nums @min-[40rem]:pb-3')}>
-        <div aria-hidden="true" className={cx(LOTS_ROW, 'border-t border-line pb-1.5 pt-2 text-xs text-muted @min-[40rem]:text-xs')}>
+      <div id={id} hidden={!open} className={cx(LOTS_GRID, 'border-t border-line pb-2.5 tabular-nums @min-[40rem]:pb-3')}>
+        <div aria-hidden="true" className={cx(LOTS_ROW, STICKY_HEAD, 'border-b border-line-soft pb-1.5 pt-2 text-xs text-muted @min-[40rem]:text-xs')}>
           <span className="col-start-1 row-start-1">
             <span className="@min-[40rem]:hidden">Lot</span>
             <span className={WIDE}>Bought</span>
@@ -224,7 +225,7 @@ export function LotsUsedTable({ planName, plan }: { planName: string; plan: Sale
         </div>
         <ul aria-label={`Lots used in ${planName}`} className="col-span-full m-0 grid list-none grid-cols-subgrid p-0">
           {used.rows.map((p, i) => (
-            <li key={`${p.lotId}-${i}`} className={cx(LOTS_ROW, 'border-t border-line-soft py-2.5')}>
+            <li key={`${p.lotId}-${i}`} className={cx(LOTS_ROW, 'border-t border-line-soft py-2.5 first:border-t-0')}>
               <span className={cx(L.btc, MAIN_CELL, 'font-semibold @min-[40rem]:font-normal')}>
                 <Amount sats={p.sats} interactive={false} alwaysBtc />
                 <span className="sr-only"> BTC</span>

@@ -8,6 +8,7 @@ import { Amount } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { PlainMoney } from '../../ui/plain-money.tsx';
 import { EmptyLine, ShowMore } from '../../ui/SectionHeader.tsx';
+import { BELOW_STICKY_HEAD, STICKY_HEAD } from '../../ui/sticky-head.ts';
 import { fromParts } from '../../lib/worth-now.ts';
 import { AfterInterest, C, Gain, MAIN, NARROW_ONLY, Percent, ROW, SUB, WIDE_ONLY } from '../purchase-table.tsx';
 
@@ -123,7 +124,7 @@ function PurchaseRow({ p, wallet, onOpen }: { p: LoanPurchase; wallet: string; o
   const partly = p.heldSats !== p.sats;
   return (
     <li className={cx(ROW, 'border-b border-line-soft')}>
-      <button type="button" aria-haspopup="dialog" onClick={onOpen} className={cx(ROW, 'gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center')}>
+      <button type="button" aria-haspopup="dialog" onClick={onOpen} className={cx(ROW, BELOW_STICKY_HEAD, 'gap-y-0.5 bg-transparent py-2.5 text-left text-text @min-[56rem]:min-h-12 @min-[56rem]:items-center')}>
         <When date={p.drawDate} />
         <Tail>
           {wallet}
@@ -172,7 +173,7 @@ export function Purchases({ loan, s, purchases, onManage, onOpen }: { loan: Loan
       ) : (
         <>
           <div className={TABLE}>
-            <div aria-hidden="true" className={cx(ROW, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
+            <div aria-hidden="true" className={cx(ROW, STICKY_HEAD, 'border-b border-line pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted')}>
               <span className="col-start-1">Date</span>
               <span className={C.btc}>Bitcoin</span>
               <span className={cx(C.perBtc, WIDE_ONLY)}>Cost per BTC</span>

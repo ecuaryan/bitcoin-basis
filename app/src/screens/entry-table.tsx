@@ -1,5 +1,6 @@
 import { localDate, type LedgerState, type Wallet } from '@bitcoin-basis/engine';
 import { Fragment, type ReactNode } from 'react';
+import { BELOW_STICKY_HEAD, STICKY_HEAD } from '../ui/sticky-head.ts';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { cx } from '../lib/cx.ts';
 import { userEdited, type EntryItem, type EntryRun } from '../lib/entry-list.ts';
@@ -113,6 +114,7 @@ function Row({ run, line, paidWith, onOpen, cols, onWalletPage }: { run: EntryRu
         onClick={onOpen}
         className={cx(
           'relative grid min-h-[60px] w-full grid-cols-[2.25rem_minmax(0,1fr)_max-content] content-center gap-x-3 gap-y-0.5 bg-transparent py-1.5 text-left text-text',
+          BELOW_STICKY_HEAD,
           SUBGRID,
           '@min-[34rem]:min-h-[58px] @min-[34rem]:gap-x-0 @min-[34rem]:py-2',
         )}
@@ -248,7 +250,7 @@ export function EntryTable({ runs, wallets, onOpen, walletId = null, label, clas
   return (
     <div className={cx('@container', className)}>
       <div className={cols.table}>
-        <div aria-hidden="true" className={cx('hidden border-b border-line pb-2 pt-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted', SUBGRID)}>
+        <div aria-hidden="true" className={cx('hidden border-b border-line pb-2 pt-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted', STICKY_HEAD, SUBGRID)}>
           <span className="col-start-1 pr-6">Date</span>
           <span className="col-span-2 col-start-2">What</span>
           {walletId === null ? <span className="col-start-4 pr-6">Wallet</span> : null}

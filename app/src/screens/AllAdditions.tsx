@@ -1,6 +1,6 @@
 import { allBitcoin } from '@bitcoin-basis/engine';
 import { DetailHeader } from '../ui/DetailHeader.tsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLedger } from '../data/ledger-provider.tsx';
 import { usePrice } from '../data/price-provider.tsx';
@@ -14,6 +14,7 @@ import { PlainMoney } from '../ui/plain-money.tsx';
 import { SectionCount } from '../ui/SectionHeader.tsx';
 import { useTitle } from '../ui/use-title.ts';
 import { EntrySheet } from './entry-parts.tsx';
+import { STICKY_HEAD } from '../ui/sticky-head.ts';
 import { AfterInterest, C, Gain, MAIN, Percent, ROW, SUB, TABLE, WIDE_ONLY } from './purchase-table.tsx';
 import { nextSort, parseSort, sortAdditions, sortValue, SORT_CHOICES, type Sort, type SortKey } from './purchase-sort.ts';
 import { AdditionRow, useAdditions } from './RecentlyAdded.tsx';
@@ -73,6 +74,14 @@ export function AllAdditions() {
   const kind = kinds.find((k) => k === filters.kind) ?? ALL;
   const sort = parseSort(filters.sort);
   const set = (key: 'wallet' | 'year' | 'kind' | 'sort', value: string) => setFilters((f) => ({ ...f, [key]: value }));
+  // Sorted from the heading while partway down: back to the top of the table, where the new order starts.
+  const table = useRef<HTMLDivElement>(null);
+  const sortedBy = useRef(filters.sort);
+  useLayoutEffect(() => {
+    if (sortedBy.current === filters.sort) return;
+    sortedBy.current = filters.sort;
+    if (table.current !== null && table.current.getBoundingClientRect().top < 0) table.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [filters.sort]);
   const onSort = (k: SortKey) => set('sort', sortValue(nextSort(sort, k)));
 
   const rows = useMemo(() => sortAdditions(all.filter((r) => (wallet === ALL || r.wallet === wallet) && (year === ALL || r.date.startsWith(year)) && (kind === ALL || r.kind === kind)), sort, priceCents), [all, wallet, year, kind, sort, priceCents]);
@@ -133,8 +142,8 @@ export function AllAdditions() {
         {rows.length === 0 ? (
           <p className="m-0 text-[15px] text-muted">Nothing matches. Try another wallet, year or kind.</p>
         ) : (
-          <div className={TABLE}>
-            <div className={cx(ROW, 'border-b border-line pb-2')}>
+          <div ref={table} className={cx(TABLE, 'scroll-mt-4')}>
+            <div className={cx(ROW, STICKY_HEAD, 'border-b border-line pb-2')}>
               <SortHead label="Date" k="date" sort={sort} onSort={onSort} className="col-start-1 justify-self-start" />
               <SortHead label="Bitcoin" k="btc" sort={sort} onSort={onSort} className={cx(C.btc, 'justify-self-end')} />
               <span className={cx(C.perBtc, WIDE_ONLY, 'justify-self-end')}>
