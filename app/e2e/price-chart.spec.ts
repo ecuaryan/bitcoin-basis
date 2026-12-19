@@ -40,7 +40,7 @@ test('the price chart: every range on one line, its high and low always shown, i
 test('it comes before the reminders and the purchases; a drag reads the price and time, then it goes back to now', async ({ page, isMobile }) => {
   await openDemo(page);
   const card = cardOf(page);
-  const purchases = await page.getByText('Recent purchases').first().boundingBox();
+  const purchases = await page.getByText('Recently added').first().boundingBox();
   const at = await card.boundingBox();
   expect(at?.y ?? 0).toBeLessThan(purchases?.y ?? 0);
   await card.getByRole('radio', { name: '1W', exact: true }).click();

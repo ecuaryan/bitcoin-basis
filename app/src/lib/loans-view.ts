@@ -2,7 +2,7 @@
  * App-side helpers for loan tracking (docs/loans-spec.md). Every dollar figure comes from the engine; this file only
  * picks, sorts and words them. Money stays integer cents and sats.
  */
-import { dateOfDay, dayNumber, latestMonthDay, localDate, loanSummary, originLotId, suggestLoanPayment, type Entry, type LedgerState, type Loan, type LoanDraw, type LoanId, type LoanLinkEntry, type LoanPurchase, type LotId } from '@bitcoin-basis/engine';
+import { dateOfDay, dayNumber, latestMonthDay, localDate, loanPurchases, loanSummary, originLotId, splitProportional, suggestLoanPayment, traceCoins, type Cents, type Entry, type LedgerState, type Loan, type LoanDraw, type LoanId, type LoanLinkEntry, type LoanPurchase, type LotId } from '@bitcoin-basis/engine';
 import { buildItems } from './entry-list.ts';
 import { maskDigits } from './format.ts';
 import type { WorthNow } from './worth-now.ts';
@@ -43,6 +43,34 @@ export function loanTags(state: LedgerState): Map<LotId, LoanTagInfo> {
 /** The loan that paid for a lot (a moved piece counts as its purchase), or null. */
 export function loanTagFor(state: LedgerState, lotId: LotId): LoanTagInfo | null {
   return loanTags(state).get(originLotId(lotId)) ?? null;
+}
+
+const interestCache = new WeakMap<LedgerState, { today: string; map: Map<LotId, Cents> }>();
+
+/**
+ * ESTIMATE: the interest each loan-funded purchase has run up so far, paid or not, by purchase lot id: the same shares the
+ * loan page's After interest uses. A purchase imported as several lots splits its share by their cost.
+ */
+export function loanInterest(state: LedgerState, today: string): ReadonlyMap<LotId, Cents> {
+  const kept = interestCache.get(state);
+  if (kept?.today === today) return kept.map;
+  // What a lot cost in all, whatever has become of its coins.
+  const cost = (id: LotId): Cents => {
+    const t = traceCoins(state, [id]);
+    return t.heldCostCents + t.frozenCostCents + t.gone.reduce((s, g) => s + g.costCents, 0);
+  };
+  const map = new Map<LotId, Cents>();
+  for (const loan of state.loans) {
+    const lotsOf = new Map(loan.draws.map((d) => [d.entryId, drawLots(d)]));
+    for (const p of loanPurchases(state, loan.id, null, today)) {
+      const lots = lotsOf.get(p.linkEntryId) ?? [p.lotId];
+      const weights = lots.length === 1 ? [1] : lots.map(cost);
+      const shares = splitProportional(p.interestShareCents + p.unpaidInterestShareCents, weights.some((w) => w > 0) ? weights : lots.map(() => 1));
+      lots.forEach((id, i) => map.set(id, (map.get(id) ?? 0) + (shares[i] as number)));
+    }
+  }
+  interestCache.set(state, { today, map });
+  return map;
 }
 
 // ---- Words -----------------------------------------------------------------------------------

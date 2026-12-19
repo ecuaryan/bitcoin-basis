@@ -16,7 +16,7 @@ import { C, Gain, MAIN, NARROW_ONLY, Percent, ROW, SUB, WIDE_ONLY } from '../pur
 /** Rows shown before "Show all". */
 export const LOAN_PURCHASES_SHOWN = 5;
 
-// The Recent purchases table's grid and cells, plus the loan's column. Narrow (a phone): Date (year, wallet) · Paid ·
+// The Recently added table's grid and cells, plus the loan's column. Narrow (a phone): Date (year, wallet) · Paid ·
 // Bitcoin (@ cost per BTC) · Now (gain, percent), then a line across the row with the gain after its interest.
 // Wide (56rem of card and up): Date · Paid · Bitcoin · Cost per BTC · Now · Gain or loss · % · After interest.
 const TABLE =
@@ -41,7 +41,7 @@ interface Figures {
   afterCents: number | null;
 }
 
-/** Paid · Bitcoin · Cost per BTC · Now · Gain · % · After interest, in the Recent purchases cells. */
+/** Paid · Bitcoin · Cost per BTC · Now · Gain · % · After interest, in the Recently added cells. */
 function Cells({ f, total = false }: { f: Figures; total?: boolean }) {
   const worth = fromParts(f.sats, f.costCents, f.valueCents);
   const perBtc = averageCostPerBtc(f.costCents, f.sats);

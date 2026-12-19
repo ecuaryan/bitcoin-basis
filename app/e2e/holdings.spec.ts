@@ -145,12 +145,12 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
   await openHoldingsWithDemo(page);
   const stack = page.getByRole('region', { name: 'Your coins by year bought' });
   await expect(stack.getByRole('heading', { name: 'Your stack, by year bought' })).toBeVisible();
-  // Worth and gain, recent purchases, the loans, the split and taxable figures, wallets, then the look-back cards.
+  // Worth and gain, recently added, the loans, the split and taxable figures, wallets, then the look-back cards.
   await expect(page.getByRole('heading', { name: 'Taxable', exact: true })).toHaveCount(0);
   const y = async (l: Locator) => (await l.boundingBox())?.y ?? NaN;
   const order = [
     page.getByRole('region', { name: 'What all your Bitcoin is worth' }),
-    page.getByRole('region', { name: 'Recent purchases' }),
+    page.getByRole('region', { name: 'Recently added' }),
     page.getByRole('region', { name: 'Loans' }).first(),
     page.getByRole('region', { name: 'Taxable and retirement' }),
     page.getByRole('region', { name: 'Your taxable figures' }),
@@ -199,10 +199,10 @@ test('Holdings runs most looked-at first; the stack by year is all your Bitcoin,
   await expect(sheet).not.toContainText(/\$\d|\d\.\d{4}|\d%/);
 });
 
-test('Recent purchases: the latest five, newest first, with worth now and the percent; a row opens the purchase', async ({ page }) => {
+test('Recently added: the latest five, newest first, with worth now and the percent; a row opens the purchase', async ({ page }) => {
   await openHoldingsWithDemo(page);
-  const card = page.getByRole('region', { name: 'Recent purchases' });
-  const list = card.getByRole('list', { name: 'Purchases, newest first' });
+  const card = page.getByRole('region', { name: 'Recently added' });
+  const list = card.getByRole('list', { name: 'Recently added, newest first' });
   await expect(list.getByRole('listitem')).toHaveCount(5);
   // Right under the hero, above the loans.
   const y = async (l: Locator) => (await l.boundingBox())?.y ?? NaN;
@@ -210,14 +210,14 @@ test('Recent purchases: the latest five, newest first, with worth now and the pe
   expect(await y(card)).toBeLessThan(await y(page.getByRole('region', { name: 'Loans' }).first()));
   const rows = list.getByRole('button');
   // Bitcoin and its cost per BTC first, then paid, now and the change side by side.
-  await expect(rows.first()).toHaveAccessibleName(/BTC , cost per BTC \$[\d,]+ , paid \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
+  await expect(rows.first()).toHaveAccessibleName(/BTC , cost per BTC \$[\d,]+ , cost \$[\d,]+\.\d\d , now \$[\d,]+\.\d\d (up|down) \$[\d,]+\.\d\d \d+%.*Strike/);
   await expect(card.getByText(/^\d+%$/).first()).toBeVisible();
   // Every purchase is one link away, on its own page.
-  await expect(card.getByRole('link', { name: /^Show all \d+ purchases$/ })).toBeVisible();
+  await expect(card.getByRole('link', { name: /^Show all \d+ additions$/ })).toBeVisible();
   await rows.first().click();
   await expect(page.getByRole('dialog')).toContainText('Bought');
   await page.keyboard.press('Escape');
-  const results = await new AxeBuilder({ page }).include('section[aria-label="Recent purchases"]').analyze();
+  const results = await new AxeBuilder({ page }).include('section[aria-label="Recently added"]').analyze();
   expect(results.violations).toEqual([]);
 });
 

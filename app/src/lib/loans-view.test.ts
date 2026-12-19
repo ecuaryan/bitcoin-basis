@@ -1,9 +1,9 @@
-import { loanSummary, replay, suggestLoanPayment, type Entry } from '@bitcoin-basis/engine';
+import { loanPurchases, loanSummary, replay, suggestLoanPayment, type Entry } from '@bitcoin-basis/engine';
 import { describe, expect, it } from 'vitest';
 import { buildDemoBook, DEMO_LOAN_ID, DEMO_TODAY } from '../demo/demo-data.ts';
 import { describeEntry } from './describe-entry.ts';
 import { buildItems, entryRows, kindGroup, NO_FILTER } from './entry-list.ts';
-import { breakEvenWords, fundedRemoval, gaugeLeft, loanTag, loanTagFor, loanTags, paymentNudge, planLinks, purchaseOptions, purchaseWorth, recordedBalanceOn, statementDayText, statementToCheck, type LinkPlan, type PurchaseOption } from './loans-view.ts';
+import { breakEvenWords, fundedRemoval, gaugeLeft, loanInterest, loanTag, loanTagFor, loanTags, paymentNudge, planLinks, purchaseOptions, purchaseWorth, recordedBalanceOn, statementDayText, statementToCheck, type LinkPlan, type PurchaseOption } from './loans-view.ts';
 
 const book = buildDemoBook();
 const state = replay(book.entries);
@@ -53,6 +53,33 @@ describe('the demo loan', () => {
     expect(s?.purchaseCount).toBe(4);
     expect(s?.statements.every((x) => x.matches)).toBe(true);
     expect(s?.interestPaidCents).toBeGreaterThan(0);
+  });
+  it('gives each purchase the interest the loan page takes off its gain', () => {
+    const interest = loanInterest(state, DEMO_TODAY);
+    const purchases = loanPurchases(state, DEMO_LOAN_ID, book.priceCents, DEMO_TODAY);
+    expect(interest.size).toBe(4);
+    for (const p of purchases) {
+      expect(interest.get(p.lotId)).toBeGreaterThan(0);
+      expect((p.upDownCents as number) - (interest.get(p.lotId) as number)).toBe(p.gainIncludingInterestCents);
+    }
+  });
+  it('splits the interest of a purchase imported as two lots by what each cost', () => {
+    const tz = 'UTC';
+    const lot = (id: string, costCents: number) => ({ id, kind: 'opening-lot', at: '2025-01-02T00:00:00Z', tz, wallet: 'w', acquiredAt: '2025-01-02T00:00:00Z', sats: 1_000_000, costCents, tier: 'documented', origin: 'x' });
+    const split = replay([
+      { id: 'w0', kind: 'wallet', at: '2025-01-01T00:00:00Z', tz, wallet: 'w', name: 'Exchange', type: 'exchange', defaultProof: '' },
+      lot('l1', 300_000),
+      lot('l2', 100_000),
+      { id: 'loan', kind: 'loan', at: '2025-01-01T00:00:00Z', tz, loan: 'h', name: 'Line', opened: '2025-01-01', aprMillionths: 73_000 },
+      { id: 'link', kind: 'loan-link', at: '2025-01-02T00:01:00Z', tz, loan: 'h', lot: 'l1', alsoLots: ['l2'] },
+    ] as unknown as Entry[]);
+    expect(split.errors.map((e) => e.message)).toEqual([]);
+    const [p] = loanPurchases(split, 'h', null, '2025-06-30');
+    const total = (p?.interestShareCents ?? 0) + (p?.unpaidInterestShareCents ?? 0);
+    const interest = loanInterest(split, '2025-06-30');
+    expect(total).toBeGreaterThan(0);
+    expect((interest.get('l1') ?? 0) + (interest.get('l2') ?? 0)).toBe(total);
+    expect(Math.abs((interest.get('l1') ?? 0) - 3 * (interest.get('l2') ?? 0))).toBeLessThanOrEqual(4);
   });
   it('tags its four purchases, and a moved piece by the purchase it came from', () => {
     const tags = loanTags(state);

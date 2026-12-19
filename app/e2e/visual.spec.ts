@@ -54,7 +54,7 @@ test.describe('@visual snapshots', () => {
     await shot(page, 'buy');
   });
 
-  test('@visual All purchases', async ({ page }) => {
+  test('@visual All additions', async ({ page }) => {
     await go(page, '/purchases?year=2025');
     await expect(page.getByRole('group', { name: 'Total' })).toBeVisible();
     await shot(page, 'all-purchases');

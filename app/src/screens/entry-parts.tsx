@@ -2,22 +2,23 @@ import { averageCostPerBtc, formatAprPercent, localDate, retirementPurchases, ty
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../data/price-provider.tsx';
-import { loanTags, statementDayText } from '../lib/loans-view.ts';
+import { loanInterest, loanTags, statementDayText } from '../lib/loans-view.ts';
 import { cx } from '../lib/cx.ts';
 import { describeEntry, entryNoun } from '../lib/describe-entry.ts';
 import { isRecheck, type EntryItem, type EntryRun } from '../lib/entry-list.ts';
 import { countOf, heldLabel, longDate, shortDate } from '../lib/format.ts';
 import { LOST_CAUSE_LABEL, RECEIVE_SOURCE_LABEL, TIER_LABEL } from '../lib/origin.ts';
-import { entryWorth, type PartKind } from '../lib/worth-now.ts';
+import { entryWorth, fromParts, type PartKind } from '../lib/worth-now.ts';
 import { Amount, Money } from '../ui/Amount.tsx';
 import { useLogSheet } from '../ui/AppShell.tsx';
 import { Button } from '../ui/Button.tsx';
 import { PencilIcon, TrashIcon } from '../ui/more-icons.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { WorthSummary, shownOf } from '../ui/WorthLine.tsx';
+import { Change, WorthSummary, shownOf } from '../ui/WorthLine.tsx';
 import { DELETABLE_KINDS, EDITABLE_KINDS, lockedYear } from './log/model.ts';
 import { loanNames } from './entry-table.tsx';
+import { Approx } from './loans/loan-parts.tsx';
 
 function facts(e: Entry, name: (id: string) => string, loan: (id: string) => string): [string, ReactNode][] {
   const coins = (label: string, sats: number): [string, ReactNode] => [label, <Amount key={label} sats={sats} showUnit interactive={false} />];
@@ -79,10 +80,13 @@ const GONE_WORD: Record<PartKind, string> = { sold: 'sold', spent: 'spent', fees
 const BOUGHT_KINDS = new Set(['buy', 'receive', 'opening-lot']);
 
 /** What the coins from one buy or receive are worth now, wherever they moved to. */
-function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; today: string }) {
+function WorthBlock({ item, state, today }: { item: EntryItem; state: LedgerState; today: string }) {
   const { quote } = usePrice();
   const priceCents = quote?.usdCents ?? null;
   const w = useMemo(() => entryWorth(state, [item.id, ...item.versions.map((v) => v.id)], priceCents), [state, item, priceCents]);
+  // Paid for with a loan: the gain after the interest it has run up, the same figure as in Recently added.
+  const interestCents = loanInterest(state, today).get(item.id) ?? 0;
+  const after = fromParts(w.held.sats, w.held.costCents, w.held.valueCents, interestCents);
   const none = w.held.sats === 0 && w.frozen.sats === 0;
   // All of it still held: what was paid and how much are in the details above, so only what it is worth now is new.
   const bought = 'sats' in item.current ? item.current.sats : null;
@@ -101,6 +105,14 @@ function WorthBlock({ item, state }: { item: EntryItem; state: LedgerState; toda
             </p>
           )}
           <WorthSummary shown={shownOf(w.held)} showPaid={!allHeld} />
+          {interestCents > 0 && after.gainCents !== null ? (
+            <FactList
+              rows={[
+                ['Loan interest so far', <span key="interest"><Approx /><Money cents={interestCents} /></span>],
+                ['After interest', <span key="after" className="whitespace-nowrap"><Approx /><Change gainCents={after.gainCents} percent={after.percent} plain={false} /></span>],
+              ]}
+            />
+          ) : null}
         </>
       ) : null}
       {w.frozen.sats > 0 ? (

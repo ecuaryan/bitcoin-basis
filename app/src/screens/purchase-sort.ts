@@ -1,8 +1,7 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
-import { worthNow } from '../lib/worth-now.ts';
-import type { PurchaseRow } from './recent-purchases.ts';
+import { additionWorth, type Addition } from './additions.ts';
 
-/** What the All purchases table can be sorted by: each column, and the gain in dollars or as a percent. */
+/** What the All additions table can be sorted by: each column, and the gain (after any loan interest) in dollars or as a percent. */
 export type SortKey = 'date' | 'btc' | 'perBtc' | 'paid' | 'now' | 'gain' | 'pct';
 export type SortDir = 'desc' | 'asc';
 export interface Sort {
@@ -20,8 +19,8 @@ export const SORT_CHOICES: { value: string; label: string; sort: Sort }[] = [
   { value: 'gain-asc', label: 'Biggest loss', sort: { key: 'gain', dir: 'asc' } },
   { value: 'pct-desc', label: 'Best %', sort: { key: 'pct', dir: 'desc' } },
   { value: 'pct-asc', label: 'Worst %', sort: { key: 'pct', dir: 'asc' } },
-  { value: 'paid-desc', label: 'Paid, most first', sort: { key: 'paid', dir: 'desc' } },
-  { value: 'paid-asc', label: 'Paid, least first', sort: { key: 'paid', dir: 'asc' } },
+  { value: 'paid-desc', label: 'Cost, most first', sort: { key: 'paid', dir: 'desc' } },
+  { value: 'paid-asc', label: 'Cost, least first', sort: { key: 'paid', dir: 'asc' } },
   { value: 'now-desc', label: 'Worth now, most first', sort: { key: 'now', dir: 'desc' } },
   { value: 'now-asc', label: 'Worth now, least first', sort: { key: 'now', dir: 'asc' } },
   { value: 'btc-desc', label: 'Bitcoin, most first', sort: { key: 'btc', dir: 'desc' } },
@@ -47,28 +46,28 @@ export function nextSort(current: Sort, key: SortKey): Sort {
 }
 
 /**
- * The rows in the order asked for. A row with nothing to compare (no price yet for now, gain and percent) goes last
+ * The rows in the order asked for. A row with nothing to compare (no price yet for now, gain and percent; no known cost) goes last
  * either way; ties keep the newest first, so the order never jumps around.
  */
-export function sortPurchases(rows: readonly PurchaseRow[], sort: Sort, priceCents: number | null): PurchaseRow[] {
-  const value = (r: PurchaseRow): number | null => {
+export function sortAdditions(rows: readonly Addition[], sort: Sort, priceCents: number | null): Addition[] {
+  const value = (r: Addition): number | null => {
     switch (sort.key) {
       case 'date':
         return Date.parse(r.at);
       case 'btc':
         return r.sats;
       case 'perBtc':
-        return averageCostPerBtc(r.costCents, r.sats);
+        return r.costCents === null ? null : averageCostPerBtc(r.costCents, r.sats);
       case 'paid':
         return r.costCents;
       case 'now':
-        return worthNow(r.sats, r.costCents, priceCents).valueCents;
+        return additionWorth(r, priceCents).valueCents;
       case 'gain':
-        return worthNow(r.sats, r.costCents, priceCents).gainCents;
+        return additionWorth(r, priceCents).gainCents;
       case 'pct': {
         // The exact ratio, not the whole percent shown, so close ones still sort right.
-        const gain = worthNow(r.sats, r.costCents, priceCents).gainCents;
-        return gain === null || r.costCents <= 0 ? null : gain / r.costCents;
+        const gain = additionWorth(r, priceCents).gainCents;
+        return gain === null || r.costCents === null || r.costCents <= 0 ? null : gain / r.costCents;
       }
     }
   };

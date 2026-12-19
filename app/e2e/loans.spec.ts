@@ -73,7 +73,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   const list = page.getByRole('region', { name: 'Purchases' });
   await expect(list).toContainText('4 purchases');
   await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('listitem')).toHaveCount(4);
-  // The Recent purchases layout: Date · Paid · Bitcoin · Now, then each row's gain after its share of the interest.
+  // The Recently added layout: Date · Paid · Bitcoin · Now, then each row's gain after its share of the interest.
   await expect(list.locator('[aria-hidden="true"]').first()).toContainText(/^Date\s*Bitcoin\s*Cost per BTC\s*Paid\s*Now/);
   await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('button').first()).toHaveAccessibleName(/ BTC.*, paid \$[\d,]+\.\d\d.*, now \$[\d,]+\.\d\d.*, after interest about (up|down) \$[\d,]+\.\d\d/);
   expect(total((p) => p.heldCostCents)).toBe(expected.heldCostCents);
