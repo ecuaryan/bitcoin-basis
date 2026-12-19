@@ -97,7 +97,11 @@ export function AfterInterest({ afterCents, interestCents, className }: { afterC
     <span className={cx('whitespace-nowrap text-xs text-muted', className)}>
       <span className="sr-only">, </span>
       <Approx />
-      <Change gainCents={afterCents} percent={null} showPercent={false} className="text-[13px] @min-[56rem]:text-sm" /> after <PlainMoney cents={interestCents} /> interest
+      <Change gainCents={afterCents} percent={null} showPercent={false} className="text-[13px] @min-[56rem]:text-sm" /> after{' '}
+      <span className="font-semibold text-text">
+        <PlainMoney cents={interestCents} />
+      </span>{' '}
+      interest
     </span>
   );
 }
