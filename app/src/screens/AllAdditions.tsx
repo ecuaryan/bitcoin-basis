@@ -14,11 +14,10 @@ import { PlainMoney } from '../ui/plain-money.tsx';
 import { SectionCount } from '../ui/SectionHeader.tsx';
 import { useTitle } from '../ui/use-title.ts';
 import { EntrySheet } from './entry-parts.tsx';
-import { C, Gain, InterestNote, MAIN, Percent, ROW, SUB, TABLE, WIDE_ONLY } from './purchase-table.tsx';
+import { AfterInterest, C, Gain, MAIN, Percent, ROW, SUB, TABLE, WIDE_ONLY } from './purchase-table.tsx';
 import { nextSort, parseSort, sortAdditions, sortValue, SORT_CHOICES, type Sort, type SortKey } from './purchase-sort.ts';
 import { AdditionRow, useAdditions } from './RecentlyAdded.tsx';
 import { additionsTotal, type AddedKind } from './additions.ts';
-import { Approx } from './loans/loan-parts.tsx';
 
 const ALL = '';
 
@@ -78,7 +77,6 @@ export function AllAdditions() {
 
   const rows = useMemo(() => sortAdditions(all.filter((r) => (wallet === ALL || r.wallet === wallet) && (year === ALL || r.date.startsWith(year)) && (kind === ALL || r.kind === kind)), sort, priceCents), [all, wallet, year, kind, sort, priceCents]);
   const { worth: total, interestCents, unknownCost } = additionsTotal(rows, priceCents);
-  const interest = interestCents > 0 && total.gainCents !== null;
   // Unfiltered, the total added is not what you hold: say why the two differ, once, under the table.
   const heldSats = useMemo(() => allBitcoin(state, holdings, priceCents).total.sats, [state, holdings, priceCents]);
   const unlisted = useMemo(
@@ -179,12 +177,9 @@ export function AllAdditions() {
                 <span className="sr-only">, now </span>
                 {total.valueCents === null ? '—' : <PlainMoney cents={total.valueCents} />}
               </span>
-              <span className={cx(C.gainRoom, SUB, 'font-semibold @min-[56rem]:text-sm')}>
-                {interest ? <Approx /> : null}
-                <Gain worth={total} />
-              </span>
+              <Gain worth={total} className={cx(C.gain, SUB, 'font-semibold @min-[56rem]:text-sm')} />
               <Percent worth={total} className={cx(C.pct, SUB)} />
-              {interest ? <InterestNote cents={interestCents} className={C.interest} /> : null}
+              {interestCents > 0 && total.gainCents !== null ? <AfterInterest afterCents={total.gainCents - interestCents} interestCents={interestCents} className={C.interest} /> : null}
             </div>
           </div>
         )}

@@ -75,7 +75,7 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('listitem')).toHaveCount(4);
   // The Recently added layout: Date · Paid · Bitcoin · Now, then each row's gain after its share of the interest.
   await expect(list.locator('[aria-hidden="true"]').first()).toContainText(/^Date\s*Bitcoin\s*Cost per BTC\s*Paid\s*Now/);
-  await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('button').first()).toHaveAccessibleName(/ BTC.*, paid \$[\d,]+\.\d\d.*, now \$[\d,]+\.\d\d.*, after interest about (up|down) \$[\d,]+\.\d\d/);
+  await expect(list.getByRole('list', { name: 'Purchases' }).getByRole('button').first()).toHaveAccessibleName(/ BTC.*, paid \$[\d,]+\.\d\d.*, now \$[\d,]+\.\d\d.*, about (up|down) \$[\d,]+\.\d\d after \$[\d,]+\.\d\d interest/);
   expect(total((p) => p.heldCostCents)).toBe(expected.heldCostCents);
   expect(total((p) => p.valueCents)).toBe(expected.valueCents);
   expect(total((p) => p.interestShareCents)).toBe(expected.interestOnPurchasesCents);
@@ -83,6 +83,8 @@ test('Holdings: the loan card shows exactly the engine’s figures for the demo 
   expect(total((p) => p.unpaidInterestShareCents)).toBe(expected.unpaidInterestOnPurchasesCents);
   for (const p of purchases) expect(p.gainIncludingInterestCents).toBe((p.upDownCents ?? 0) - p.interestShareCents - p.unpaidInterestShareCents);
   const totalRow = list.getByRole('group', { name: 'Total' });
+  // Its after-interest line is the result at the top.
+  await expect(totalRow).toContainText(`${formatMoney(Math.abs(expected.overallResultCents ?? 0))} after ${formatMoney(expected.interestOnPurchasesCents + expected.unpaidInterestOnPurchasesCents)} interest`);
   for (const cents of [expected.heldCostCents, expected.valueCents ?? 0]) await expect(totalRow).toContainText(formatMoney(cents));
   await expect(theLoan.getByRole('region', { name: 'Statement check' })).toContainText(`Matches your Oct 31, 2026 statement`);
   await expectNoViolations(page);

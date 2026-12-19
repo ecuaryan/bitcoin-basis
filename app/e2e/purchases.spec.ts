@@ -24,16 +24,17 @@ test('All additions: everything bought or received, filtered by wallet, year and
   let now = 0;
   let interest = 0;
   for (let i = 0; i < shown; i++) {
-    const [p = 0, n = 0, , int = 0] = await dollars(rows.nth(i));
+    const [p = 0, n = 0, , , int = 0] = await dollars(rows.nth(i));
     paid += p;
     now += n;
-    interest += int; // `after ≈ $… interest`, on what the loan paid for
+    interest += int; // `≈ ▲ $… after $… interest`, on what the loan paid for
   }
-  const [totalPaid, totalNow, totalGain, totalInterest] = await dollars(page.getByRole('group', { name: 'Total' }));
+  const [totalPaid, totalNow, totalGain, totalAfter, totalInterest] = await dollars(page.getByRole('group', { name: 'Total' }));
   expect([totalPaid, totalNow]).toEqual([paid, now]);
   expect(interest).toBeGreaterThan(0);
   expect(totalInterest).toBe(interest);
-  expect(totalGain).toBe(Math.abs(now - paid - interest));
+  expect(totalGain).toBe(Math.abs(now - paid));
+  expect(totalAfter).toBe(Math.abs(now - paid - interest));
 
   // Sort by the biggest loss (the menu), then flip a column by its heading; the filter stays.
   await page.getByLabel('Sort', { exact: true }).selectOption('gain-asc');
@@ -72,19 +73,20 @@ test('All additions: everything bought or received, filtered by wallet, year and
   await expect(page.getByLabel('Sort', { exact: true })).toHaveValue('gain-asc');
 });
 
-test('a purchase paid with a loan shows its gain after interest: the loan page’s own figure, here, in its details and under Hide amounts', async ({ page }) => {
+test('a purchase paid with a loan shows its gain before and after interest: the loan page’s own line, here, in its details and under Hide amounts', async ({ page }) => {
   await openDemo(page);
   await go(page, '/loans/loan-home-equity');
   const loanRow = page.getByRole('list', { name: 'Purchases' }).getByRole('button').first();
   await expect(loanRow).toBeVisible();
-  const after = /, after interest \D*(\$[\d,]+\.\d\d)/.exec((await loanRow.textContent())?.replace(/\s+/g, ' ') ?? '')?.[1] ?? 'none';
+  const line = /≈.*about (?:up|down) (\$[\d,]+\.\d\d) after \$[\d,]+\.\d\d interest/;
+  const [whole = 'none', after = 'none'] = line.exec((await loanRow.textContent()) ?? '') ?? [];
   expect(after).toMatch(/^\$/);
   await go(page, '/purchases?year=2025');
   const rows = page.getByRole('list', { name: 'Additions' }).getByRole('button');
   const funded = rows.filter({ hasText: 'Home equity line' });
   await expect(funded).toHaveCount(4);
-  await expect(funded.first()).toContainText(after);
-  await expect(funded.first()).toContainText(/after ≈\s*about \$[\d,]+\.\d\d interest/);
+  // Word for word the loan page's line.
+  await expect(funded.first()).toContainText(whole);
   // Only those: the rest have no interest to take off.
   await expect(rows.filter({ hasText: 'interest' })).toHaveCount(4);
   await funded.first().click();

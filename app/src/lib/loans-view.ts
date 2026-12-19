@@ -49,7 +49,7 @@ const interestCache = new WeakMap<LedgerState, { today: string; map: Map<LotId, 
 
 /**
  * ESTIMATE: the interest each loan-funded purchase has run up so far, paid or not, by purchase lot id: the same shares the
- * loan page's After interest uses. A purchase imported as several lots splits its share by their cost.
+ * loan page uses. A purchase imported as several lots splits its share by their cost.
  */
 export function loanInterest(state: LedgerState, today: string): ReadonlyMap<LotId, Cents> {
   const kept = interestCache.get(state);

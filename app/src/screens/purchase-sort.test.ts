@@ -27,11 +27,10 @@ describe('sortAdditions', () => {
     expect(ids(sortAdditions(rows, { key: 'gain', dir: 'desc' }, null))).toEqual(['c', 'b', 'a']);
     expect(ids(sortAdditions([...rows, row('z', '2025-01-01T12:00:00Z', 1, 0)], { key: 'pct', dir: 'desc' }, PRICE))).toEqual(['b', 'c', 'a', 'z']);
   });
-  it('sorts the gain after loan interest, and a gift with no known cost goes last', () => {
+  it('sorts by the gain the column shows, and a gift with no known cost goes last', () => {
     const [c, b, a] = rows as [Addition, Addition, Addition];
-    // c gains $1,000, less $2,500 of interest: below a's −$1,000.
     const list = [{ ...c, interestCents: 250_000 }, b, a, { ...row('g', '2025-01-01T12:00:00Z', 1_000, 0), costCents: null }];
-    expect(ids(sortAdditions(list, { key: 'gain', dir: 'asc' }, PRICE))).toEqual(['c', 'a', 'b', 'g']);
+    expect(ids(sortAdditions(list, { key: 'gain', dir: 'asc' }, PRICE))).toEqual(['a', 'c', 'b', 'g']);
     expect(ids(sortAdditions(list, { key: 'paid', dir: 'asc' }, PRICE)).at(-1)).toBe('g');
   });
   it('ties keep the newest first', () => {

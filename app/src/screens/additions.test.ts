@@ -46,18 +46,19 @@ describe('additions', () => {
     expect(rows[2]?.date).toBe('2026-10-03');
   });
 
-  it('takes the loan interest off the gain, and the Total adds up the rows', () => {
+  it('keeps the loan interest beside the gain, and the Total adds up the rows', () => {
     const PRICE = 100_000_000; // 1,000 sats are worth $10.00
     const rows = additions(buildItems([buy('b1', '2026-10-03T10:00:00Z'), buy('b2', '2026-10-02T10:00:00Z'), got('who', '2026-10-01T10:00:00Z', { type: 'gift' })]), new Map([['b1', 120]]));
     const worth = rows.map((r) => additionWorth(r, PRICE));
-    // $10.00 − $5.00 − $1.20 = $3.80, 76% of the $5.00 paid.
-    expect(worth[0]).toMatchObject({ valueCents: 1000, gainCents: 380, percent: 76 });
+    // $10.00 − $5.00: before the $1.20 of interest, which has its own line.
+    expect(worth[0]).toMatchObject({ valueCents: 1000, gainCents: 500, percent: 100 });
+    expect(rows[0]?.interestCents).toBe(120);
     expect(worth[1]).toMatchObject({ valueCents: 1000, gainCents: 500, percent: 100 });
     // No known cost: worth something, but no gain to show.
     expect(worth[2]).toMatchObject({ valueCents: 1000, gainCents: null, percent: null });
     const t = additionsTotal(rows, PRICE);
     expect(t).toMatchObject({ interestCents: 120, unknownCost: 1 });
-    expect(t.worth).toMatchObject({ sats: 3000, costCents: 1000, valueCents: 3000, gainCents: 880 });
+    expect(t.worth).toMatchObject({ sats: 3000, costCents: 1000, valueCents: 3000, gainCents: 1000 });
     expect(additionsTotal(rows, null).worth).toMatchObject({ valueCents: null, gainCents: null });
   });
 

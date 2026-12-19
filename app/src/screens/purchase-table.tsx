@@ -31,11 +31,10 @@ export const C = {
   paid: 'col-start-3 row-start-1 text-right @min-[56rem]:col-start-4',
   now: 'col-start-4 row-start-1 text-right @min-[56rem]:col-start-5',
   gain: 'col-start-4 row-start-2 justify-end text-right @min-[56rem]:col-start-6 @min-[56rem]:row-start-1',
-  // The same, with room for ≈ before it: narrow, it may run over the empty place under Paid, so a long figure never widens the table.
-  gainRoom: 'col-span-2 col-start-3 row-start-2 flex items-center justify-end whitespace-pre text-right @min-[56rem]:col-span-1 @min-[56rem]:col-start-6 @min-[56rem]:row-start-1',
   pct: 'col-start-4 row-start-3 text-right @min-[56rem]:col-start-7 @min-[56rem]:row-start-1',
-  // A line of its own under the gain. Narrow: across the row, and never wider than it (w-0 min-w-full), so it can't push a column out.
-  interest: 'col-span-full col-start-1 row-start-4 w-0 min-w-full text-right @min-[56rem]:col-span-2 @min-[56rem]:col-start-6 @min-[56rem]:row-start-2',
+  // A line of its own under the gain: across the row when narrow, under Now, the gain and the percent when wide. Never wider than
+  // that (w-0 min-w-full), so it can't push a column out.
+  interest: 'col-span-full col-start-1 row-start-4 w-0 min-w-full text-right @min-[56rem]:col-span-3 @min-[56rem]:col-start-5 @min-[56rem]:row-start-2',
   tail: 'col-span-3 col-start-1 row-start-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @min-[56rem]:col-span-1 @min-[56rem]:col-start-8 @min-[56rem]:row-start-1',
 };
 export const WIDE_ONLY = 'hidden @min-[56rem]:inline';
@@ -88,12 +87,16 @@ export function KindTag({ children }: { children: ReactNode }) {
   return <span className="flex-none rounded-md border border-line px-1.5 text-xs font-semibold leading-4 text-soft">{children}</span>;
 }
 
-/** `after ≈ $12.40 interest`: what a loan has charged for the coins, already off the gain above it. */
-export function InterestNote({ cents, className }: { cents: number; className?: string }) {
+/**
+ * `≈ ▲ $481.59 after $108.51 interest`, the line under the gain of coins a loan paid for, the same in every table: what is left
+ * of the gain after the interest they have run up so far, paid or not, and how much that interest is.
+ */
+export function AfterInterest({ afterCents, interestCents, className }: { afterCents: number; interestCents: number; className?: string | undefined }) {
   return (
     <span className={cx('whitespace-nowrap text-xs text-muted', className)}>
-      after <Approx />
-      <PlainMoney cents={cents} /> interest
+      <span className="sr-only">, </span>
+      <Approx />
+      <Change gainCents={afterCents} percent={null} showPercent={false} className="text-[13px] @min-[56rem]:text-sm" /> after <PlainMoney cents={interestCents} /> interest
     </span>
   );
 }
@@ -135,14 +138,13 @@ interface CellsProps {
   costWord?: 'paid' | 'cost';
   /** False: the cost is not known (a dash), so there is no gain either. */
   costKnown?: boolean;
-  /** Loan interest already taken off `worth`'s gain: the gain is marked ≈ and a line under it says how much. */
+  /** What a loan has charged for these coins so far: a line under the gain says what is left after it. */
   interestCents?: number;
 }
 
 /** One purchase's cells, the same in every purchase table: date, Bitcoin, cost per BTC, paid, now, gain, percent, and the last column. */
 export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'paid', costKnown = true, interestCents = 0 }: CellsProps) {
   const perBtc = costKnown ? averageCostPerBtc(worth.costCents, worth.sats) : null;
-  const interest = interestCents > 0 && worth.gainCents !== null;
   return (
     <>
       <DateCell date={date} />
@@ -169,12 +171,9 @@ export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'p
             <span className="sr-only">, now </span>
             {worth.valueCents === null ? '—' : <PlainMoney cents={worth.valueCents} />}
           </span>
-          <span className={cx(C.gainRoom, SUB, '@min-[56rem]:text-sm')}>
-            {interest ? <Approx /> : null}
-            <Gain worth={worth} />
-          </span>
+          <Gain worth={worth} className={cx(C.gain, SUB, '@min-[56rem]:text-sm')} />
           <Percent worth={worth} className={cx(C.pct, SUB)} />
-          {interest ? <InterestNote cents={interestCents} className={C.interest} /> : null}
+          {interestCents > 0 && worth.gainCents !== null ? <AfterInterest afterCents={worth.gainCents - interestCents} interestCents={interestCents} className={C.interest} /> : null}
         </>
       )}
       <span className={cx(C.tail, SUB)}>{tail}</span>

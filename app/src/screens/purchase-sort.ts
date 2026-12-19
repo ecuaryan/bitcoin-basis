@@ -1,7 +1,7 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
 import { additionWorth, type Addition } from './additions.ts';
 
-/** What the All additions table can be sorted by: each column, and the gain (after any loan interest) in dollars or as a percent. */
+/** What the All additions table can be sorted by: each column, and the gain in dollars or as a percent. */
 export type SortKey = 'date' | 'btc' | 'perBtc' | 'paid' | 'now' | 'gain' | 'pct';
 export type SortDir = 'desc' | 'asc';
 export interface Sort {

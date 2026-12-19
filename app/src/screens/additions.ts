@@ -51,16 +51,17 @@ export function additions(items: readonly EntryItem[], interest: ReadonlyMap<Lot
   return rows.sort((a, b) => time(b) - time(a) || (a.run.item.id < b.run.item.id ? 1 : -1));
 }
 
-/** A row's worth now, and its gain after any loan interest. No gain without a known cost. */
-export function additionWorth(r: Pick<Addition, 'sats' | 'costCents' | 'interestCents'>, priceCents: number | null): WorthNow {
+/** A row's worth now and its gain, before any loan interest (`interestCents`, shown on its own line). No gain without a known cost. */
+export function additionWorth(r: Pick<Addition, 'sats' | 'costCents'>, priceCents: number | null): WorthNow {
   const valueCents = priceCents === null ? null : satsToCents(r.sats, priceCents);
   if (r.costCents === null) return { sats: r.sats, costCents: 0, valueCents, gainCents: null, percent: null };
-  return fromParts(r.sats, r.costCents, valueCents, r.interestCents);
+  return fromParts(r.sats, r.costCents, valueCents);
 }
 
 export interface AdditionsTotal {
-  /** Every row's Bitcoin, cost and worth now; the gain is of the rows whose cost is known, after interest. */
+  /** Every row's Bitcoin, cost and worth now; the gain is of the rows whose cost is known, before interest. */
   worth: WorthNow;
+  /** What those rows' loans have charged so far. */
   interestCents: number;
   /** Rows with no known cost (in the Bitcoin and Now, not in the cost or gain). */
   unknownCost: number;
@@ -72,6 +73,6 @@ export function additionsTotal(rows: readonly Addition[], priceCents: number | n
   const value = (list: readonly Addition[]) => (priceCents === null ? null : sum(list, (r) => satsToCents(r.sats, priceCents)));
   const known = rows.filter((r) => r.costCents !== null);
   const interestCents = sum(known, (r) => r.interestCents);
-  const gain = fromParts(sum(known, (r) => r.sats), sum(known, (r) => r.costCents ?? 0), value(known), interestCents);
+  const gain = fromParts(sum(known, (r) => r.sats), sum(known, (r) => r.costCents ?? 0), value(known));
   return { worth: { ...gain, sats: sum(rows, (r) => r.sats), valueCents: value(rows) }, interestCents, unknownCost: rows.length - known.length };
 }
