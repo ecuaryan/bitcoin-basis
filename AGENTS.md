@@ -13,6 +13,10 @@ You are changing Bitcoin Basis, a local-first, end-to-end encrypted Bitcoin cost
 | `docs/` | Specs, decisions, progress |
 | `.github/workflows/` | `ci.yml`, `codeql.yml`, `deploy.yml` |
 
+## Logging something for the owner
+
+If you are asked to log a purchase, move, gift or income (not to change the code), follow [docs/sending-entries.md](docs/sending-entries.md): you propose with `tools/inbox.mjs`, they approve in the app.
+
 ## Commands
 
 ```sh
@@ -67,6 +71,7 @@ A reminder issue opens every January 2 (`.github/workflows/tax-tables-reminder.y
 - Tax and ledger rules, worked examples, decisions ledger: [docs/engine-spec.md](docs/engine-spec.md)
 - Keys, storage, sessions, API, backups: [docs/sync-protocol.md](docs/sync-protocol.md)
 - Deploy, tokens, verification, rollback: [docs/deploy.md](docs/deploy.md), [SELF-HOSTING.md](SELF-HOSTING.md)
+- Sending entries for the owner to review: [docs/sending-entries.md](docs/sending-entries.md)
 - Design tokens, components, visual tests: [docs/design.md](docs/design.md)
 - Why things are the way they are: [docs/decisions/](docs/decisions/)
 - Threat model: [SECURITY.md](SECURITY.md)

@@ -105,6 +105,12 @@ describe("the sender's tool", () => {
     expect(server.inbox.items).toHaveLength(1);
   });
 
+  it("the example in the guide is a proposal the app takes", () => {
+    const guide = readFileSync(resolve(import.meta.dirname, "../../docs/sending-entries.md"), "utf8");
+    const example = /```json\n(.*?)```/s.exec(guide)[1];
+    expect(readProposal(example).steps.map((s) => s.kind)).toEqual(["buy", "move", "give", "give"]);
+  });
+
   it("refuses a proposal the app would refuse", () => {
     expect(() => readProposal("nope")).toThrow("not JSON");
     expect(() => readProposal(JSON.stringify({ title: "x", steps: [{ ...step, sats: 1.5 }] }))).toThrow("step 0.sats");

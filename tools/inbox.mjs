@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Sends proposed entries to your own Bitcoin Basis for review (docs/sync-protocol.md, "Inbox").
+// How to write a proposal, with an example: docs/sending-entries.md.
 // It can only propose: it holds no key that opens your records, and nothing is saved until you approve it in the app.
 //
 //   node tools/inbox.mjs pair --origin https://your-instance [--label Claude] [--again]
