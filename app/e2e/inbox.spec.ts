@@ -107,6 +107,11 @@ test('pair, review four entries, save them all; the same ones again are not show
   await expect(page.getByText('4 entries saved.')).toBeVisible();
   await expect(card).toHaveCount(0);
   expect(await saved(page)).toHaveLength(4);
+  // Bought, moved and all given away: in the list, but not as the owner's worth or gain.
+  const added = page.getByRole('list', { name: 'Recently added, newest first' }).getByRole('listitem').first();
+  await expect(added).toContainText('$120.00');
+  await expect(added).toContainText('Given away');
+  await expect(added).not.toContainText(/up|down|%/);
   // Only the older coins are left.
   const lots = await page.evaluate(async () => (await window.__bbFake?.vault.store.list())?.length);
   expect(lots).toBe(7);

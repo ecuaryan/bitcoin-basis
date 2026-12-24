@@ -1,5 +1,5 @@
 import { averageCostPerBtc } from '@bitcoin-basis/engine';
-import { additionWorth, type Addition } from './additions.ts';
+import { additionWorth, gainRatio, type Addition } from './additions.ts';
 
 /** What the All additions table can be sorted by: each column, and the gain in dollars or as a percent. */
 export type SortKey = 'date' | 'btc' | 'perBtc' | 'paid' | 'now' | 'gain' | 'pct';
@@ -46,7 +46,7 @@ export function nextSort(current: Sort, key: SortKey): Sort {
 }
 
 /**
- * The rows in the order asked for. A row with nothing to compare (no price yet for now, gain and percent; no known cost) goes last
+ * The rows in the order asked for. A row with nothing to compare (no price yet for now, gain and percent; none of it still held; no known cost) goes last
  * either way; ties keep the newest first, so the order never jumps around.
  */
 export function sortAdditions(rows: readonly Addition[], sort: Sort, priceCents: number | null): Addition[] {
@@ -64,11 +64,9 @@ export function sortAdditions(rows: readonly Addition[], sort: Sort, priceCents:
         return additionWorth(r, priceCents).valueCents;
       case 'gain':
         return additionWorth(r, priceCents).gainCents;
-      case 'pct': {
+      case 'pct':
         // The exact ratio, not the whole percent shown, so close ones still sort right.
-        const gain = additionWorth(r, priceCents).gainCents;
-        return gain === null || r.costCents === null || r.costCents <= 0 ? null : gain / r.costCents;
-      }
+        return gainRatio(r, priceCents);
     }
   };
   const sign = sort.dir === 'desc' ? -1 : 1;

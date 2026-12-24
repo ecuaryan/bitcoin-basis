@@ -4,7 +4,7 @@ import { DEFAULT_SORT, nextSort, parseSort, sortAdditions, sortValue, SORT_CHOIC
 import type { Addition } from './additions.ts';
 
 // Synthetic purchases: newest first, as the table gets them.
-const row = (id: string, at: string, sats: number, costCents: number): Addition => ({ run: { item: { id } } as unknown as EntryRun, kind: 'bought', at, date: at.slice(0, 10), wallet: 'w', sats, costCents, interestCents: 0, tier: 'documented', retirement: false });
+const row = (id: string, at: string, sats: number, costCents: number): Addition => ({ run: { item: { id } } as unknown as EntryRun, kind: 'bought', at, date: at.slice(0, 10), wallet: 'w', sats, costCents, interestCents: 0, now: null, tier: 'documented', retirement: false });
 const rows = [
   row('c', '2026-03-01T12:00:00Z', 10_000_000, 900_000), // 0.1 BTC for $9,000
   row('b', '2026-02-01T12:00:00Z', 20_000_000, 1_000_000), // 0.2 BTC for $10,000
@@ -32,6 +32,14 @@ describe('sortAdditions', () => {
     const list = [{ ...c, interestCents: 250_000 }, b, a, { ...row('g', '2025-01-01T12:00:00Z', 1_000, 0), costCents: null }];
     expect(ids(sortAdditions(list, { key: 'gain', dir: 'asc' }, PRICE))).toEqual(['a', 'c', 'b', 'g']);
     expect(ids(sortAdditions(list, { key: 'paid', dir: 'asc' }, PRICE)).at(-1)).toBe('g');
+  });
+  it('goes by what is still held, and what has all left goes last either way', () => {
+    const [c, b, a] = rows as [Addition, Addition, Addition];
+    const half = { ...b, now: { held: [{ sats: 1_000_000, costCents: 50_000 }], frozenSats: 0, gone: new Map([['sold' as const, 19_000_000]]) } }; // worth $1,000, +$500
+    const none = { ...c, now: { held: [], frozenSats: 0, gone: new Map([['given' as const, 10_000_000]]) } };
+    for (const dir of ['asc', 'desc'] as const) for (const key of ['now', 'gain', 'pct'] as const) expect(ids(sortAdditions([none, half, a], { key, dir }, PRICE)).at(-1), `${key} ${dir}`).toBe('c');
+    expect(ids(sortAdditions([none, half, a], { key: 'now', dir: 'desc' }, PRICE))).toEqual(['a', 'b', 'c']);
+    expect(ids(sortAdditions([none, half, a], { key: 'pct', dir: 'desc' }, PRICE))).toEqual(['b', 'a', 'c']);
   });
   it('ties keep the newest first', () => {
     const tie = [row('n', '2026-05-01T12:00:00Z', 1_000, 100), row('o', '2026-04-01T12:00:00Z', 1_000, 100)];

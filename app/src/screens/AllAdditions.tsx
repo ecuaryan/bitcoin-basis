@@ -48,7 +48,7 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sor
 /** Everything that brought Bitcoin in, in the Recently added table: filtered by wallet, year and kind, sorted by any column, with a Total row. */
 export function AllAdditions() {
   useTitle('All additions');
-  const { entries, state, today, holdings } = useLedger();
+  const { state, today, holdings } = useLedger();
   const { quote } = usePrice();
   const priceCents = quote?.usdCents ?? null;
   const [params, setParams] = useSearchParams();
@@ -85,13 +85,9 @@ export function AllAdditions() {
   const onSort = (k: SortKey) => set('sort', sortValue(nextSort(sort, k)));
 
   const rows = useMemo(() => sortAdditions(all.filter((r) => (wallet === ALL || r.wallet === wallet) && (year === ALL || r.date.startsWith(year)) && (kind === ALL || r.kind === kind)), sort, priceCents), [all, wallet, year, kind, sort, priceCents]);
-  const { worth: total, interestCents, unknownCost } = additionsTotal(rows, priceCents);
-  // Unfiltered, the total added is not what you hold: say why the two differ, once, under the table.
+  const { worth: total, held, interestCents, unknownCost } = additionsTotal(rows, priceCents);
+  // Unfiltered, what is left of these can still differ from what you hold in all: say why, once, under the table.
   const heldSats = useMemo(() => allBitcoin(state, holdings, priceCents).total.sats, [state, holdings, priceCents]);
-  const unlisted = useMemo(
-    () => holdings.retirement.some((r) => r.balanceFrom !== 'purchases') || entries.some((e) => (e.kind === 'opening-lot' && e.costCents === 0) || (e.kind === 'receive' && e.source.type === 'frozen-payout')),
-    [entries, holdings],
-  );
   const unfiltered = wallet === ALL && year === ALL && kind === ALL;
   const open = all.find((r) => r.run.item.id === openId) ?? null;
 
@@ -162,7 +158,7 @@ export function AllAdditions() {
             <ul aria-label="Additions" className={cx(ROW, 'm-0 list-none p-0')}>
               {rows.map((r) => {
                 const w = walletsById.get(r.wallet);
-                return <AdditionRow key={r.run.item.id} row={r} walletName={w?.name ?? 'Unknown wallet'} frozen={w?.frozen ?? false} priceCents={priceCents} onOpen={() => setOpenId(r.run.item.id)} />;
+                return <AdditionRow key={r.run.item.id} row={r} walletName={w?.name ?? 'Unknown wallet'} priceCents={priceCents} onOpen={() => setOpenId(r.run.item.id)} />;
               })}
             </ul>
             {/* Each row valued on its own, then summed, so the rows add up to this exactly. */}
@@ -195,9 +191,14 @@ export function AllAdditions() {
         {unknownCost > 0 ? (
           <p className="m-0 mt-3 text-xs leading-snug text-muted">{countOf(unknownCost, 'gift')} with no known cost: counted in Bitcoin and Now, not in Cost or the gain.</p>
         ) : null}
-        {rows.length > 0 && unfiltered && heldSats !== total.sats ? (
+        {held.sats !== total.sats ? (
           <p className="m-0 mt-3 text-xs leading-snug text-muted">
-            You hold <Amount sats={heldSats} showUnit alwaysBtc interactive={false} />: what is listed here, minus Bitcoin sold, spent, given or paid in fees{state.wallets.some((w) => w.frozen) ? ', and coins in frozen wallets' : ''}{unlisted ? '; plus some not listed (imports with no cost, platform payouts, or a retirement balance without its purchases)' : ''}.
+            Now and the gain count only what you still have of these: <Amount sats={held.sats} showUnit alwaysBtc interactive={false} />, which cost <PlainMoney cents={held.costCents} />.
+          </p>
+        ) : null}
+        {rows.length > 0 && unfiltered && heldSats !== held.sats ? (
+          <p className="m-0 mt-3 text-xs leading-snug text-muted">
+            You hold <Amount sats={heldSats} showUnit alwaysBtc interactive={false} /> in all. The difference is not listed here: imports with no cost, platform payouts, or a retirement balance that is not its purchases added up.
           </p>
         ) : null}
       </Card>

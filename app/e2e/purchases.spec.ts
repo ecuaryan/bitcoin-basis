@@ -20,6 +20,15 @@ test('All additions: everything bought or received, filtered by wallet, year and
   const shown = await rows.count();
   expect(shown).toBeLessThan(all);
   await expect(page.getByRole('status').filter({ hasText: `${shown} of ${all} additions` })).toBeVisible();
+  const gains = async () => {
+    const out: number[] = [];
+    for (let i = 0; i < (await rows.count()); i++) {
+      const text = await rows.nth(i).innerText();
+      const [, , g = 0] = await dollars(rows.nth(i));
+      out.push(/down/.test(await rows.nth(i).getAttribute('aria-label') ?? '') || /▼/.test(text) ? -g : g);
+    }
+    return out;
+  };
   let paid = 0;
   let now = 0;
   let interest = 0;
@@ -33,21 +42,18 @@ test('All additions: everything bought or received, filtered by wallet, year and
   expect([totalPaid, totalNow]).toEqual([paid, now]);
   expect(interest).toBeGreaterThan(0);
   expect(totalInterest).toBe(interest);
-  expect(totalGain).toBe(Math.abs(now - paid));
-  expect(totalAfter).toBe(Math.abs(now - paid - interest));
+  // The gain is of what is still held, so with some sold or given away it is not simply now − cost.
+  const gain = (await gains()).reduce((a, b) => a + b, 0);
+  expect(gain).toBeGreaterThan(0);
+  expect(gain).not.toBe(now - paid);
+  expect(totalGain).toBe(gain);
+  expect(totalAfter).toBe(gain - interest);
+  await expect(list.getByText(/^, Without .* given away and .* spent$/)).toBeVisible();
+  await expect(page.getByText(/^Now and the gain count only what you still have of these: .* BTC, which cost \$/)).toBeVisible();
 
   // Sort by the biggest loss (the menu), then flip a column by its heading; the filter stays.
   await page.getByLabel('Sort', { exact: true }).selectOption('gain-asc');
   await expect(page).toHaveURL(/year=2025&sort=gain-asc/);
-  const gains = async () => {
-    const out: number[] = [];
-    for (let i = 0; i < (await rows.count()); i++) {
-      const text = await rows.nth(i).innerText();
-      const [, , g = 0] = await dollars(rows.nth(i));
-      out.push(/down/.test(await rows.nth(i).getAttribute('aria-label') ?? '') || /▼/.test(text) ? -g : g);
-    }
-    return out;
-  };
   const ascending = await gains();
   expect([...ascending].sort((a, b) => a - b)).toEqual(ascending);
   await page.getByRole('button', { name: /^Sort by cost(,|$)/ }).click();

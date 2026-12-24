@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Entry } from '@bitcoin-basis/engine';
+import { replay, type Entry } from '@bitcoin-basis/engine';
 import { buildItems } from '../lib/entry-list.ts';
-import { additions, additionsTotal, additionWorth } from './additions.ts';
+import { buildDemoBook } from '../demo/demo-data.ts';
+import { entryWorth, whereNow } from '../lib/worth-now.ts';
+import { additions, additionsTotal, additionWorth, insteadOfNow, partsGone } from './additions.ts';
 
 const tz = 'UTC';
 const buy = (id: string, at: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'buy', at, tz, wallet: 'w1', sats: 1000, costCents: 500, tier: 'documented', ...extra }) as unknown as Entry;
@@ -66,5 +68,67 @@ describe('additions', () => {
     const rows = additions(buildItems([buy('b1', '2026-10-01T10:00:00Z'), buy('b1v2', '2026-10-01T10:00:00Z', { replaces: 'b1', costCents: 650 })]));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.costCents).toBe(650);
+  });
+});
+
+describe('coins that have left', () => {
+  const PRICE = 100_000_000; // 1,000 sats are worth $10.00
+  const at = '2026-10-01T10:00:00Z';
+  const wallet = (id: string) => ({ id: `e-${id}`, kind: 'wallet', at: '2026-01-01T00:00:00Z', tz, wallet: id, name: id, type: 'exchange', defaultProof: '' }) as unknown as Entry;
+  const give = (id: string, w: string, sats: number, lotId: string, to = 'person') => ({ id, kind: 'give', at: '2026-10-03T10:00:00Z', tz, wallet: w, sats, valueCents: 1, to, recipient: 'Sam', picks: [{ lotId, sats }] }) as unknown as Entry;
+  const move = { id: 'm', kind: 'move', at: '2026-10-02T10:00:00Z', tz, from: 'w1', to: 'w2', sats: 1000, feeSats: 0, feeValueCents: 0, picks: [{ lotId: 'b', sats: 1000 }] } as unknown as Entry;
+  const rowsOf = (entries: Entry[]) => {
+    const state = replay(entries);
+    expect(state.errors).toEqual([]);
+    return additions(buildItems(entries), new Map([['b', 100]]), whereNow(state));
+  };
+  const base = [wallet('w1'), wallet('w2'), buy('b', at)];
+
+  it('bought, moved and all given away: no worth and no gain, and it says so', () => {
+    const [row] = rowsOf([...base, move, give('g1', 'w2', 400, 'm:b'), give('g2', 'w2', 600, 'm:b')]);
+    if (row === undefined) throw new Error('no row');
+    expect(additionWorth(row, PRICE)).toEqual({ sats: 1000, costCents: 500, valueCents: null, gainCents: null, percent: null });
+    expect(insteadOfNow(row.now)).toBe('Given away');
+    expect(partsGone(row.now)).toEqual([]);
+    const t = additionsTotal([row], PRICE);
+    expect(t).toMatchObject({ held: { sats: 0, costCents: 0 }, interestCents: 0 });
+    expect(t.worth).toMatchObject({ sats: 1000, costCents: 500, valueCents: 0, gainCents: 0 });
+  });
+
+  it('partly given away: the worth, gain and percent of the rest only', () => {
+    const [row] = rowsOf([...base, move, give('g1', 'w2', 400, 'm:b')]);
+    if (row === undefined) throw new Error('no row');
+    // 600 of 1,000 sats left: worth $6.00, cost $3.00.
+    expect(additionWorth(row, PRICE)).toEqual({ sats: 1000, costCents: 500, valueCents: 600, gainCents: 300, percent: 100 });
+    expect(insteadOfNow(row.now)).toBeNull();
+    expect(partsGone(row.now)).toEqual([{ kind: 'given', sats: 400 }]);
+    expect(additionsTotal([row], PRICE)).toMatchObject({ held: { sats: 600, costCents: 300 }, interestCents: 100 });
+  });
+
+  it('names how they left; a fee on the way out is not it, and coins in a frozen wallet are frozen', () => {
+    const sell = { id: 's', kind: 'sell', at: '2026-10-03T10:00:00Z', tz, wallet: 'w1', sats: 400, proceedsCents: 9, spent: false, picks: [{ lotId: 'b', sats: 400 }] } as unknown as Entry;
+    const withFee = { ...move, sats: 900, feeSats: 100, feeValueCents: 1 } as unknown as Entry;
+    const freeze = { id: 'f', kind: 'wallet-freeze', at: '2026-10-05T00:00:00Z', tz, wallet: 'w2' } as unknown as Entry;
+    const word = (entries: Entry[]) => insteadOfNow(rowsOf(entries)[0]?.now ?? null);
+    expect(word([...base, sell, give('g', 'w1', 600, 'b')])).toBe('None left');
+    expect(word([...base, withFee, give('g', 'w2', 900, 'm:b', 'charity')])).toBe('Given away');
+    expect(word([...base, move, freeze])).toBe('Frozen');
+    expect(partsGone(rowsOf([...base, withFee])[0]?.now ?? null)).toEqual([{ kind: 'fees', sats: 100 }]);
+  });
+
+  it('agrees with the details of every purchase in the demo book', () => {
+    const { entries } = buildDemoBook();
+    const state = replay(entries);
+    const rows = additions(buildItems(entries), new Map(), whereNow(state)).filter((r) => !r.retirement);
+    expect(rows.some((r) => partsGone(r.now).length > 0)).toBe(true);
+    for (const r of rows) {
+      const w = entryWorth(state, [r.run.item.id, ...r.run.item.versions.map((v) => v.id)], PRICE);
+      const row = additionWorth(r, PRICE);
+      expect(row.valueCents ?? 0, r.run.item.id).toBe(w.held.valueCents);
+      expect((r.now?.held ?? []).reduce((s, l) => s + l.sats, 0)).toBe(w.held.sats);
+      expect(r.now?.frozenSats).toBe(w.frozen.sats);
+      expect([...(r.now?.gone.values() ?? [])].reduce((s, n) => s + n, 0)).toBe(w.gone.reduce((s, g) => s + g.sats, 0));
+      expect(r.sats).toBe(w.held.sats + w.frozen.sats + w.gone.reduce((s, g) => s + g.sats, 0));
+    }
   });
 });

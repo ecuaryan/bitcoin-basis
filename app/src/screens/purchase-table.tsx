@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
 import { shortDate } from '../lib/format.ts';
 import { TIER_LABEL } from '../lib/origin.ts';
-import type { WorthNow } from '../lib/worth-now.ts';
+import type { PartKind, WorthNow } from '../lib/worth-now.ts';
 import { Amount } from '../ui/Amount.tsx';
 import { PlainMoney } from '../ui/plain-money.tsx';
 import { Change, percentText } from '../ui/WorthLine.tsx';
@@ -106,6 +106,23 @@ export function AfterInterest({ afterCents, interestCents, className }: { afterC
   );
 }
 
+const LEFT_WORD: Record<PartKind | 'frozen', string> = { sold: 'sold', spent: 'spent', given: 'given away', lost: 'lost', 'closed-out': 'closed out', fees: 'paid in fees', frozen: 'frozen' };
+
+/** `Without 0.0010 0000 given away`: Now and the gain beside it are of the rest. */
+function GoneLine({ gone }: { gone: readonly { kind: PartKind | 'frozen'; sats: number }[] }) {
+  return (
+    <span className="text-xs text-muted">
+      <span className="sr-only">, </span>Without{' '}
+      {gone.map((g, i) => (
+        <span key={g.kind}>
+          {i === 0 ? '' : i === gone.length - 1 ? ' and ' : ', '}
+          <Amount sats={g.sats} interactive={false} alwaysBtc /> {LEFT_WORD[g.kind]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Marks retirement Bitcoin in a list (the one place `retire` blue appears beside the word). */
 export function RetirementTag() {
   return (
@@ -138,6 +155,10 @@ interface CellsProps {
   date: string;
   worth: WorthNow;
   frozen?: boolean;
+  /** In place of the worth now and the gain: the coins have left (`Given away`, `Sold`). */
+  instead?: string | null;
+  /** What of these coins has left, by how; the worth and gain are of the rest. */
+  gone?: readonly { kind: PartKind | 'frozen'; sats: number }[];
   tail: ReactNode;
   /** What screen readers hear before the cost. */
   costWord?: 'paid' | 'cost';
@@ -148,7 +169,7 @@ interface CellsProps {
 }
 
 /** One purchase's cells, the same in every purchase table: date, Bitcoin, cost per BTC, paid, now, gain, percent, and the last column. */
-export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'paid', costKnown = true, interestCents = 0 }: CellsProps) {
+export function PurchaseCells({ date, worth, frozen = false, instead = null, gone = [], tail, costWord = 'paid', costKnown = true, interestCents = 0 }: CellsProps) {
   const perBtc = costKnown ? averageCostPerBtc(worth.costCents, worth.sats) : null;
   return (
     <>
@@ -168,8 +189,11 @@ export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'p
         <span className="sr-only">, {costWord} </span>
         {costKnown ? <PlainMoney cents={worth.costCents} /> : '—'}
       </span>
-      {frozen ? (
-        <span className={cx(C.now, MAIN, 'text-muted')}>Frozen</span>
+      {frozen || instead !== null ? (
+        <span className={cx(C.now, MAIN, 'text-muted')}>
+          <span className="sr-only">, </span>
+          {instead ?? 'Frozen'}
+        </span>
       ) : (
         <>
           <span className={cx(C.now, MAIN)}>
@@ -178,7 +202,12 @@ export function PurchaseCells({ date, worth, frozen = false, tail, costWord = 'p
           </span>
           <Gain worth={worth} className={cx(C.gain, SUB, '@min-[56rem]:text-sm')} />
           <Percent worth={worth} className={cx(C.pct, SUB)} />
-          {interestCents > 0 && worth.gainCents !== null ? <AfterInterest afterCents={worth.gainCents - interestCents} interestCents={interestCents} className={C.interest} /> : null}
+          {(interestCents > 0 && worth.gainCents !== null) || gone.length > 0 ? (
+            <span className={cx(C.interest, 'flex flex-col items-end gap-0.5')}>
+              {interestCents > 0 && worth.gainCents !== null ? <AfterInterest afterCents={worth.gainCents - interestCents} interestCents={interestCents} /> : null}
+              {gone.length > 0 ? <GoneLine gone={gone} /> : null}
+            </span>
+          ) : null}
         </>
       )}
       <span className={cx(C.tail, SUB)}>{tail}</span>

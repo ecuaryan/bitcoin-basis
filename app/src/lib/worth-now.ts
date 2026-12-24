@@ -1,4 +1,4 @@
-import { traceCoins, type Lot, type LedgerState } from '@bitcoin-basis/engine';
+import { originLotId, traceCoins, type Lot, type LedgerState, type LotId } from '@bitcoin-basis/engine';
 import { satsToCents } from './format.ts';
 
 /** What some coins are worth at the live price, against what they cost. Money is whole cents. */
@@ -75,4 +75,46 @@ export function entryWorth(state: LedgerState, entryIds: readonly string[], pric
     else part.sats += g.sats;
   }
   return { held: sumWorth(traced.held, priceCents), frozen: { sats: traced.frozenSats, costCents: traced.frozenCostCents }, gone: [...parts.values()] };
+}
+
+/** Where the coins of one buy or receive are now. */
+export interface WhereNow {
+  /** Still held, in any wallet that is not frozen, lot by lot. */
+  held: Pick<Lot, 'sats' | 'costCents'>[];
+  frozenSats: number;
+  /** What has left, added up by how. */
+  gone: Map<PartKind, number>;
+}
+
+const whereCache = new WeakMap<LedgerState, Map<LotId, WhereNow>>();
+
+/** `entryWorth`'s tracing for every buy and receive at once (by lot id), for lists: one pass over the book, kept with it. */
+export function whereNow(state: LedgerState): ReadonlyMap<LotId, WhereNow> {
+  const kept = whereCache.get(state);
+  if (kept !== undefined) return kept;
+  const map = new Map<LotId, WhereNow>();
+  const at = (lotId: LotId): WhereNow => {
+    const id = originLotId(lotId);
+    let w = map.get(id);
+    if (w === undefined) map.set(id, (w = { held: [], frozenSats: 0, gone: new Map() }));
+    return w;
+  };
+  const frozen = new Set(state.wallets.filter((w) => w.frozen).map((w) => w.id));
+  for (const l of state.lots) {
+    if (l.sats === 0) continue;
+    if (frozen.has(l.wallet)) at(l.id).frozenSats += l.sats;
+    else at(l.id).held.push(l);
+  }
+  const take = (kind: PartKind, picks: readonly { lotId: LotId; sats: number }[]) => {
+    for (const p of picks) {
+      const { gone } = at(p.lotId);
+      gone.set(kind, (gone.get(kind) ?? 0) + p.sats);
+    }
+  };
+  for (const d of state.disposals) take(d.kind === 'sell' ? 'sold' : d.kind === 'spend' ? 'spent' : 'fees', d.picks);
+  for (const g of [...state.gifts, ...state.charityGifts]) take('given', g.picks);
+  for (const l of state.lost) take('lost', l.picks);
+  for (const c of state.closeOuts) take('closed-out', c.pieces);
+  whereCache.set(state, map);
+  return map;
 }
