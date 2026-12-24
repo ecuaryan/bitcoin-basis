@@ -140,6 +140,7 @@ All writes use `put(key, body, { onlyIf: { etagDoesNotMatch: '*' } })` ("only if
 | `e/<13-digit server ms>-<16 hex random>` | a sealed blob |
 | `used/<challenge>` | empty; marks a WebAuthn challenge as spent (not backed up; expires after 30 days) |
 | `revoked/<session id>` | empty; marks a session as ended (not backed up; expires after 30 days) |
+| `inbox/…` | proposed entries and who may send them: see [Inbox](#inbox-entries-sent-for-review) (not backed up) |
 | `backup-progress/<vaultId>/<inverted ms>-<uuid>` | `{ last }`: how far the backup copied `e/` for that vault (not backed up; expires after 30 days) |
 
 **Write order.** The first registration validates everything (all shapes, the challenge token, the attestation, and that the attested credential id equals the validated `response.id`) before writing `meta/claimed` (the lock: of two racing setups only one gets past it), then `recovery/000001`, `epoch/000001/cred/<id>`, and `cred/<id>` last. A later registration writes the delivery, then its KEM record (if any), then `cred/<id>`. A rotation writes `epoch/<n+1>/history` first (the lock: of two racing rotations only one gets past it), then every delivery, then `recovery/<n+1>` last: the new epoch becomes current only once all its keys are in place.
@@ -164,7 +165,7 @@ Passkey sign counters are not enforced (synced passkeys report 0, and the store 
 
 - Session = `__Secure-bb_session` cookie, `HttpOnly; Secure; SameSite=Strict; Path=/api`, holding an HMAC-SHA-256-signed `{ typ: 'session', sid, kind: 'passkey' | 'recovery', cid?, rv?, exp }`, **2 h**. `sid` is 16 random bytes; `cid` is the passkey that signed in; `rv` is the recovery version a recovery session matched. Secret: Worker secret `SESSION_SECRET`. Token format: `base64url(JSON) "." base64url(HMAC)`, verified with `crypto.subtle.verify` (constant time).
 - **Revocation.** Every authenticated request checks that `revoked/<sid>` does not exist, and, for a recovery session, that `rv` is still the current version (so a rotation ends every old-code session at once). `POST /api/logout` writes `revoked/<sid>` for a validly signed session (a request without one writes nothing). The app logs out on every lock. If that fails for any reason (offline, `5xx`, `429`, …) it queues the logout and sends it before any other request the next time it is online, including before signing in again. A new sign-in replaces the cookie in the browser, so a logout still queued at that point is dropped: sending it later would end the new session.
-- **What each session may do.** Passkey sessions: everything below. Recovery sessions: read and upload blobs, and register a passkey (with the recovery auth token as the step-up proof); nothing else (no step-up challenges, no credential list or keys, no rotation).
+- **What each session may do.** Passkey sessions: everything below, the inbox included. Recovery sessions: read and upload blobs, and register a passkey (with the recovery auth token as the step-up proof); nothing else (no step-up challenges, no credential list or keys, no rotation).
 - **Step-up.** Registering a passkey with a session, and rotating the recovery code, need a fresh proof bound to that action: a WebAuthn assertion (user verification required) by a registered passkey over a challenge from `POST /api/stepup/options`, whose token is signed for exactly that purpose (`register` or `rotate`) and that session id, and expires after 5 minutes. For registration only, the current recovery auth token is accepted instead. (A device unlocked with the recovery code keeps that token in memory, never stored, until it locks, so adding a passkey there needs no extra prompt.)
 - **Challenges** are stateless to issue: HMAC-signed, 5-minute tokens bound to their purpose (`register`, `login`, `stepup`). They are single-use: after the assertion or attestation (and everything else in the request) has verified, the Worker writes `used/<challenge>` only-if-new, so of two racing requests only one passes, and a replay gets `401`. A failed verification writes nothing (no anonymous writes). A registration token records whether it was issued for the setup code.
 - **Rate limits.** Workers Rate Limiting binding `AUTH_LIMITER` (free plan): 30 requests per minute per client IP (`CF-Connecting-IP`), counted separately for registration (`register/options`, `register/verify`), passkey sign-in (`login/verify`) and recovery sign-in (`recovery/login`). Over the limit: `429`. If a deployment can't use the binding, a dashboard rate-limiting rule on `/api/login/verify`, `/api/recovery/login` and `/api/register/*` does the same job.
@@ -209,6 +210,82 @@ The price endpoints carry public data, so they need no session, but they refuse 
 **Listing cursor.** Keys are stamped with the server clock when the upload starts, so an upload that finishes late can land just behind a key a device has already listed. Devices therefore list with `after` set to `e/<last key's ms − 600000>` (ten minutes of overlap) and skip keys they already hold, and run a full compare (no `after`) now and then (the app does one on the first sync after each unlock, after new keys arrive, and every six hours, and reports blobs the server no longer lists). A full compare re-downloads every blob, because listings carry the data; a keys-only listing is a possible future optimization.
 
 The setup code is a 128-bit random value set as the Worker secret `SETUP_CODE` by the setup script. It works only while `meta/claimed` doesn't exist. After that, registering a new passkey requires a session and a step-up proof.
+
+## Inbox: entries sent for review
+
+An assistant (or any tool the owner pairs) can **send** proposed entries with `tools/inbox.mjs`; only the owner's app can **open** them, and nothing reaches the records until the owner reviews and saves them on a device. The sender never holds a data key and can read nothing: the inbox is write-only for it. Decision record: [0010](decisions/0010-inbox-for-proposed-entries.md).
+
+### Keys
+
+- **Inbox key `IK_v`** (ECDH P-256), one per version `v` (1, 2, …). Made by an app unlocked with a passkey, at pairing, when no inbox key of the current epoch exists. Stored as `inbox/key/<v, 6 digits>`: `{ epoch, publicKey (65 bytes, uncompressed), wrappedPrivateKey, createdAt }`. `wrappedPrivateKey` = `iv (12) || AES-GCM(PKCS#8)` under `DK_epoch` with AAD `bitcoin-basis/inbox/key/v1|<vaultId>|<v>|<epoch>|` followed by the 65-byte public key, so opening it also proves a holder of that epoch's key made the pair. The data key has no `wrapKey` usage, so the PKCS#8 bytes pass through JavaScript once when made and once per open; they are wiped at once and the key is imported non-extractable (`deriveBits` only).
+- **Sender key `SK`** (ECDSA P-256, SHA-256), made by the sender's tool on the sender's machine; its private key never leaves it (`tools/inbox.mjs` keeps it in `~/.config/bitcoin-basis/inbox-sender.json`, mode 0600, in a 0700 folder, and refuses a file others could read or a link). Any program running as that user can use it: what protects the records is the owner's review. Sender id = the first 16 bytes of `SHA-256("bitcoin-basis/inbox/sender-id/v1|" || publicKey)`, base64url (22 characters): the id names exactly one key.
+- **Sender record** `inbox/sender/<senderId>`: `{ publicKey, label, epoch, keyVersion, binding, createdAt }`. `label` is 1–40 characters of letters, digits, space, `.`, `_` or `-` (shown to the owner as the sender's name). `binding` = `iv || tag`, AES-GCM over an empty message under `DK_epoch` with AAD `bitcoin-basis/inbox/sender/v1|<vaultId>|<senderId>|<epoch>|<keyVersion>|<label>|` followed by the 65-byte public key: the server can store a sender, but only a key holder can vouch for one.
+- **Turning a sender off** is recorded first in the sealed records (a settings entry with `revokeSender: <senderId>`, kept for good in `settings.revokedSenders`), so no server can turn it back on: devices ignore that sender whatever the server lists. Then `inbox/revoked/<senderId>` (empty) makes the server refuse its items; a device that sees the server still listing it says so again.
+
+**Only the current epoch counts.** A device uses an inbox key, a sender or an item only when the inbox key's `epoch` and the sender's binding epoch are the session's current epoch and the binding verifies under that epoch's key. A recovery-code rotation therefore pauses the inbox (Settings says so) until the owner pairs again, which makes a new inbox key under the new data key: a revoked code (which opens older epochs' keys) can neither open new items nor vouch for a sender. The server also refuses items from a sender of an older epoch (`409`), since they would be sealed to an inbox key the revoked code opens.
+
+### Pairing (once per sender)
+
+1. The sender's tool makes `SK` and prints a pairing code: `bbpair1:<base64url(UTF-8 label)>:<base64url(publicKey)>`. It is not secret.
+2. The owner pastes it in the app (Settings › Entries sent for review; unlocked with a passkey, online). The app shows the label and asks to allow it (refused if an active sender has that name). On Allow it uses the server's current inbox key only if it opens under the current data key (never one planted in storage), else makes the next version (`POST /api/inbox/key`); it turns off senders of older epochs at the server, then stores the sender bound under the current key (`POST /api/inbox/senders`).
+3. The app shows a **confirmation code**: the first 80 bits of `SHA-256("bitcoin-basis/inbox/pair/v1|<vaultId>|<v>|<senderId>|<label>|" || IK public || SK public)`, in RFC 4648 base32, as four groups of four (`ABCD-EFGH-JKLM-NPQR`). The owner gives it to the sender (not secret).
+4. The sender's tool reads `GET /api/inbox/key`, computes the same code and **pins** `{ origin, vaultId, version, publicKey }` only if it matches. A server that swapped the inbox key, or a pairing code swapped on its way to the app, gives a code that doesn't match; the tool then says to turn that sender off. Afterwards the tool seals only to the pinned key; if the server's current one differs, it stops and asks to pair again.
+
+### An item
+
+Plaintext: the proposal (below) as UTF-8 JSON, one `0x80` byte, zero bytes up to **1, 4 or 16 KiB** (as blobs; the size is all the server learns).
+
+- `ephemeral` = a fresh ECDH P-256 pair per item. `KEK` = HKDF-SHA-256(ikm = ECDH(ephemeral, IK public), salt = SHA-256(ephemeral public || IK public), info = `bitcoin-basis/kek/inbox/v1`), AES-256-GCM, random 12-byte IV, AAD `bitcoin-basis/inbox/item/v1|<vaultId>|<v>|<senderId>`.
+- `signature` = ECDSA P-256 / SHA-256 (IEEE P1363, 64 bytes) by `SK` over `bitcoin-basis/inbox/sig/v1|<vaultId>|<v>|<senderId>|` || ephemeral public (65) || IV (12) || ciphertext. The server checks it (so only a paired, unrevoked sender can post); the app checks it again with the key its own binding vouches for (so the server can't forge an item).
+- Body: `{ v: 1, sender, keyVersion, ephemeralPublicKey, iv, ciphertext, signature }` (binary fields base64url).
+- Stored as `inbox/item/<senderId>/<hex SHA-256 of the ciphertext>`; the app works the name out itself and refuses an item listed under another. Naming by the ciphertext makes a replay `409`, and re-encoding the signature (ECDSA signatures are malleable) doesn't make a new item.
+
+### The proposal (plaintext)
+
+`{ v: 1, id, createdAt, title, source?, steps }`, strictly checked (unknown fields refused):
+
+- `id`: a version 4 UUID made by the sender. `tools/inbox.mjs` makes it from the proposal's contents (SHA-256), so sending the same thing again after a lost answer is the same proposal. `title` (1–80 characters): the sender's words, shown last and as a quote; what the owner sees first is made by the app from the steps. `source` (≤ 200): where the facts came from, e.g. "Two receipts, Mar 2".
+- `steps`: 1–20 of:
+  - `{ kind: 'buy', wallet, at, tz, sats, costCents, proof?, note? }`
+  - `{ kind: 'receive', wallet, at, tz, sats, valueCents, source: 'income' | 'rebate', description?, note? }`
+  - `{ kind: 'move', from, to, at, tz, sats, feeSats, feeValueCents, coins, note? }`
+  - `{ kind: 'give', wallet, at, tz, sats, valueCents, to: 'person' | 'charity', recipient, coins, note? }`
+- Wallets are **names**, matched like the importer (case and spacing ignored); a name that matches no active wallet, or more than one, blocks saving. `at` is a UTC instant (from 2009-01-03, not in the future), never before the step before it; `tz` an IANA zone. Amounts are whole sats and cents (safe integers, `sats` > 0).
+- `coins` says which lots a move or gift uses: `{ step: n }` takes the coins an earlier step `n` (a buy, receive or move) put in that wallet, in its order; `'auto'` takes what the Log form would (oldest first for a move, lowest cost first for a gift) from the wallet's lots at that time. The app turns them into exact picks before review, so the saved entries carry exact picks like any other.
+- Text fields (`note` ≤ 500, `proof` ≤ 200, `recipient` ≤ 80, `description` ≤ 200, wallet names ≤ 80) are plain text, shown as text, with control, direction-changing and other invisible characters, unusual spaces and line breaks refused.
+
+### Review and save (app)
+
+The app lists items after every sync while unlocked with a passkey session (`GET /api/inbox`), opens each as above and turns it into entries (in step order, each a second after the one before when two share a time). **Entry ids are made from the proposal** (a UUIDv7: a time, the step number, then the last 16 hex digits of the proposal's `id`), so the same proposal saved on two devices, or twice, is the same entries: the store keeps the first of an id. The time is the last step's, or a second after the newest year close or unlock in the book if that is later, because replay reads id order as creation order when it decides whether a year was closed; it never comes from the sender (`createdAt` is only information). A step in a closed year blocks saving. It shows one review: every step in a line at the top, then a section per step (every field that will be saved, with the owner's own wallet names, and the lots used) and the same checks and tax effect as the Log sheet (a trial replay; any problem blocks saving). **Save** appends the entries as one save; **Discard** saves nothing. Either way the item is marked done (`POST /api/inbox/done`). Every saved entry's note ends with `Sent for review by <label> · <proposal id>`, inside the sealed records, so a proposal saved once is recognized if the server shows it again (it is then marked done without being shown). Only a note's last line counts, which is always the app's own. The review also points out an entry that matches one already in the book (same kind, wallets, amount and day), and gifts of coins that cost more than they were worth. The same proposal waiting twice is shown once. A record that can't be read never hides the others. Items that fail any check are not shown as proposals: the app says how many couldn't be opened and offers to clear them.
+
+### Storage, API and limits
+
+| Key | Body |
+|---|---|
+| `inbox/key/<v, 6 digits>` | `{ epoch, publicKey, wrappedPrivateKey, createdAt }`; the highest `v` is current |
+| `inbox/sender/<senderId>` | `{ publicKey, label, epoch, keyVersion, binding, createdAt }` |
+| `inbox/revoked/<senderId>` | empty |
+| `inbox/item/<senderId>/<64 hex>` | an item body (received at: the object's upload time) |
+| `inbox/done/<senderId>/<64 hex>` | empty: the item was saved or discarded |
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/inbox/key` | none | `{ vaultId, version, publicKey }` of the current inbox key, `404` if none. Rate-limited |
+| `POST /api/inbox/key` | passkey session | `{ version, epoch, publicKey, wrappedPrivateKey }` → `201`. `version` must be current + 1 and `epoch` the current epoch (`409` otherwise) |
+| `POST /api/inbox/senders` | passkey session | `{ senderId, publicKey, label, epoch, keyVersion, binding }` → `201`. The id must match the key (`400`), `epoch` must be current and `keyVersion` the current inbox key (`409`); at most 10 that are on (`409`); an existing id is `409` |
+| `POST /api/inbox/senders/revoke` | passkey session | `{ senderId }` → `201` (`404` for an unknown sender; `409` if already revoked) |
+| `POST /api/inbox/items` | none: the signature | an item body → `201 { id }`. Writes nothing until all of it checks out. Unknown or revoked sender, a `keyVersion` other than the sender's, or a bad signature: `401`; a sender of an older epoch, or a replay: `409`; 20 of that sender's items not yet done: `429`. Rate-limited |
+| `GET /api/inbox` | passkey session | `{ key, senders, items: [{ id, sender, receivedAt, body }] }`: the current inbox key, the senders not turned off, and their items not yet done |
+| `POST /api/inbox/done` | passkey session | `{ sender, id }` → `201` (`404` for an unknown item; `409` if already done) |
+
+Rate limit: `AUTH_LIMITER`, group `inbox`, on `GET /api/inbox/key` and `POST /api/inbox/items`. Bodies ≤ 32 KiB like other JSON, and the usual `Origin` and `Content-Type` rules hold (the tool sends the instance's own origin). Sizes are exact: public keys 65 bytes, IV 12, signature 64, binding 28, ciphertext 1, 4 or 16 KiB + 16. `npm run setup` adds lifecycle rules that expire `inbox/item/` and `inbox/done/` after 30 days; inbox objects are not backed up (after a restore, pair again).
+
+### Honest limits
+
+- Items are ECDH only, not post-quantum: iPhone and Safari have no ML-KEM, and they must open them. Someone who copies storage before an item expires could open it with a future quantum computer; an item holds one proposal (its amounts, dates, wallet names and recipients), never the records.
+- Anyone holding a sender's private key can propose entries in its name (never read or save them); the owner sees each before anything is saved and can turn the sender off in Settings.
+- The server (or anyone who can write to storage) can hide items, mark them done, or show a discarded one again; it can't make or alter one, and can't make a saved one save twice unnoticed.
+- The server learns when items arrive, from which sender, and their padded size.
 
 ## Backups
 

@@ -7,9 +7,9 @@ You are changing Bitcoin Basis, a local-first, end-to-end encrypted Bitcoin cost
 | Path | What |
 |---|---|
 | `engine/` | Pure TypeScript: entries to lots, gains, tax, planner, CSV. No I/O, no runtime dependencies. 100% coverage gate |
-| `app/` | React PWA. `src/vault/` is crypto, passkeys, sync client. `src/screens/`, `src/ui/`, `src/data/`, `src/lib/`. `e2e/` Playwright, `e2e-live/` live two-device test |
+| `app/` | React PWA. `src/vault/` is crypto, passkeys, sync client. `src/inbox/` is entries sent for review. `src/screens/`, `src/ui/`, `src/data/`, `src/lib/`. `e2e/` Playwright, `e2e-live/` live two-device test |
 | `worker/` | Cloudflare Worker: static assets plus `/api`, R2 access, backup cron |
-| `tools/` | `setup.mjs`, `sri.mjs`, `hash-build.mjs`, `verify-deployment.mjs`, `smoke-test.mjs`, `check-origin.mjs`, `check-lockfile.mjs` |
+| `tools/` | `setup.mjs`, `sri.mjs`, `hash-build.mjs`, `verify-deployment.mjs`, `smoke-test.mjs`, `check-origin.mjs`, `check-lockfile.mjs`, `inbox.mjs` (sends entries for review) |
 | `docs/` | Specs, decisions, progress |
 | `.github/workflows/` | `ci.yml`, `codeql.yml`, `deploy.yml` |
 

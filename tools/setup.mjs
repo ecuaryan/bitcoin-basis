@@ -18,6 +18,8 @@ export const EXPIRY_RULES = [
   { name: "expire-used-challenges", prefix: "used/" },
   { name: "expire-revoked-sessions", prefix: "revoked/" },
   { name: "expire-backup-progress", prefix: "backup-progress/" },
+  { name: "expire-inbox-items", prefix: "inbox/item/" },
+  { name: "expire-inbox-done", prefix: "inbox/done/" },
 ];
 export const EXPIRY_DAYS = 30;
 

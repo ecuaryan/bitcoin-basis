@@ -5,6 +5,7 @@ import { configOk } from './config.ts';
 import { fromB64u, randomBytes, sameSecret, sha256, toB64u } from './crypto.ts';
 import { errorResponse, fail, finish, guard, HttpError, json, readBytes, readJson } from './http.ts';
 import { SECURITY_HEADERS } from './headers.ts';
+import { inboxRoutes } from './inbox.ts';
 import { priceChart, priceSeries } from './price-chart.ts';
 import { historicalPrice } from './price-past.ts';
 import { livePrice } from './price.ts';
@@ -341,6 +342,9 @@ const routes: Record<string, (c: Ctx) => Promise<Response>> = {
     await revoke(req, env);
     return json({}, 200, { 'Set-Cookie': clearedCookie });
   },
+
+  // Entries a paired sender proposes, for the owner to review (src/inbox.ts).
+  ...inboxRoutes(limit),
 };
 
 // ---- entry points -----------------------------------------------------------

@@ -12,6 +12,7 @@ import { kitHandoff, recoveryLinkNotice } from '../../data/recovery-handoff.ts';
 import { describeSync, syncRowText, type SyncTone } from '../../data/sync-view.ts';
 import { usePostQuantumStatus, useVault, useVaultStatus } from '../../data/vault-provider.tsx';
 import { ExitDemoButton } from '../../ui/AppShell.tsx';
+import { InboxSettings } from '../../inbox/InboxSettings.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { KeyIcon } from '../../ui/auth-icons.tsx';
 import { Card } from '../../ui/Card.tsx';
@@ -247,6 +248,8 @@ function RealSecurity() {
       <PostQuantumGroup />
 
       <AddDeviceGroup />
+
+      <InboxSettings />
 
       <Group title="Recovery code">
         <p className={P}>Opens your records if every device is lost. It is not a Bitcoin seed phrase.</p>

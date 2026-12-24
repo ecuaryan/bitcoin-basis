@@ -217,6 +217,8 @@ describe("setup", () => {
       { bucket: "bitcoin-basis-data", name: "expire-used-challenges", prefix: "used/", days: "30" },
       { bucket: "bitcoin-basis-data", name: "expire-revoked-sessions", prefix: "revoked/", days: "30" },
       { bucket: "bitcoin-basis-data", name: "expire-backup-progress", prefix: "backup-progress/", days: "30" },
+      { bucket: "bitcoin-basis-data", name: "expire-inbox-items", prefix: "inbox/item/", days: "30" },
+      { bucket: "bitcoin-basis-data", name: "expire-inbox-done", prefix: "inbox/done/", days: "30" },
     ]);
     expect(s1.secrets).toEqual(["SESSION_SECRET", "SETUP_CODE"]);
     const puts = s1.calls.filter((c) => c.args[0] === "secret" && c.args[1] === "put");
@@ -232,7 +234,7 @@ describe("setup", () => {
     const second = capture();
     expect(await run(["--subdomain", "me"], env(state), second.io)).toBe(0);
     const s2 = JSON.parse(readFileSync(state, "utf8"));
-    expect(s2.calls.filter((c) => c.args[1] === "put" || c.args[2] === "create" || c.args[3] === "add")).toHaveLength(puts.length + 2 + 1 + 3);
+    expect(s2.calls.filter((c) => c.args[1] === "put" || c.args[2] === "create" || c.args[3] === "add")).toHaveLength(puts.length + 2 + 1 + s1.lifecycle.length);
     expect(second.lines.join("\n")).toContain("already set, keeping it");
     expect(second.lines.join("\n")).not.toContain(code);
 

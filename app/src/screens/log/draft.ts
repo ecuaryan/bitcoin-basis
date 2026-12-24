@@ -56,6 +56,10 @@ export interface Draft {
   extra?: ReactNode;
   /** Past tense for the toast: "Purchase saved." */
   savedMessage: string;
+  /** Shown before the details: all of it at a glance. */
+  summary?: ReactNode;
+  /** Several entries that stand on their own: show every tax effect among them, not only the last entry's. */
+  everyEffect?: boolean;
   /** Save straight from the form (no review step) when nothing blocks it. Used for a purchase and a move. */
   direct?: boolean;
 }

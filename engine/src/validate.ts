@@ -116,6 +116,7 @@ const isSettingsPatch = matches({
   incomeChange: opt(matches({ from: req(isDate), yearlyCents: req(isCents) })),
   removeIncomeChange: opt(isDate),
   incomeByYear: opt(isIncomeByYear),
+  revokeSender: opt(isId),
 });
 
 const wallet = req(isText);

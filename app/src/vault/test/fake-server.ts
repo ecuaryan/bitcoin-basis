@@ -6,7 +6,9 @@
  * protocol v3 (ML-KEM key records, v3 deliveries, the `pq` flag in the recovery record and its rules).
  * It does not verify WebAuthn signatures (the real Worker does, with @simplewebauthn/server).
  */
+import type { InboxItemJSON, InboxKeyJSON, InboxSenderJSON } from '../api.ts';
 import { fromBase64Url, fromUtf8, randomBytes, toBase64Url, toBytes, toHex, type Bytes } from '../bytes.ts';
+import { itemIdOf, type InboxItemBody } from '../inbox-crypto.ts';
 import { blobEpoch, isValidBlobSize } from '../seal.ts';
 
 export interface StoredCred {
@@ -110,6 +112,15 @@ export class FakeServer {
   };
   /** `GET /api/price/chart?range=` answers this (null: every exchange down, 502): `{ step, points, high, low }`. */
   priceChart: (range: string) => unknown = () => null;
+  /** The inbox (docs/sync-protocol.md, "Inbox"): as stored, so tests can plant and tamper. */
+  readonly inbox = {
+    key: null as InboxKeyJSON | null,
+    senders: new Map<string, Omit<InboxSenderJSON, 'id'>>(),
+    revoked: new Set<string>(),
+    items: [] as InboxItemJSON[],
+    /** `<sender>/<item id>`. */
+    done: new Set<string>(),
+  };
   private readonly sessions = new Map<string, Session>();
   private readonly challenges = new Map<string, { challenge: string; type: 'create' | 'get'; purpose?: string; cookie?: string }>();
 
@@ -449,6 +460,53 @@ export class FakeServer {
         const keys = this.keys().filter((k) => after === null || k > after);
         const page = keys.slice(0, limit);
         return { status: 200, json: { blobs: page.map((key) => ({ key, data: toBase64Url(this.blobs.get(key) as Bytes) })), more: keys.length > page.length } };
+      }
+      case 'GET /api/inbox/key': {
+        const { key } = this.inbox;
+        return key === null || this.claimed === null ? { status: 404 } : { status: 200, json: { vaultId: this.claimed.vaultId, version: key.version, publicKey: key.publicKey } };
+      }
+      case 'GET /api/inbox': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const senders = [...this.inbox.senders].filter(([id]) => !this.inbox.revoked.has(id)).map(([id, s]) => ({ id, ...s }));
+        const items = this.inbox.items.filter((i) => senders.some((s) => s.id === i.sender) && !this.inbox.done.has(`${i.sender}/${i.id}`));
+        return { status: 200, json: { key: this.inbox.key, senders, items } };
+      }
+      case 'POST /api/inbox/key': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        if (b.version !== (this.inbox.key?.version ?? 0) + 1 || b.epoch !== this.epoch()) return { status: 409 };
+        this.inbox.key = b as unknown as InboxKeyJSON;
+        return { status: 201, json: { version: b.version } };
+      }
+      case 'POST /api/inbox/senders': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const { senderId, ...s } = b as unknown as Omit<InboxSenderJSON, 'id' | 'createdAt'> & { senderId: string };
+        if (s.epoch !== this.epoch() || s.keyVersion !== this.inbox.key?.version || this.inbox.senders.has(senderId)) return { status: 409 };
+        this.inbox.senders.set(senderId, { ...s, createdAt: new Date(this.clock).toISOString() });
+        return { status: 201, json: { senderId } };
+      }
+      case 'POST /api/inbox/senders/revoke': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const id = b.senderId as string;
+        if (!this.inbox.senders.has(id)) return { status: 404 };
+        if (this.inbox.revoked.has(id)) return { status: 409 };
+        this.inbox.revoked.add(id);
+        return { status: 201, json: {} };
+      }
+      case 'POST /api/inbox/items': {
+        // The real server checks the signature and the sender (worker/test/inbox.test.ts); here only the shape of the answer matters.
+        const body = b as unknown as InboxItemBody;
+        if (!this.inbox.senders.has(body.sender) || this.inbox.revoked.has(body.sender)) return { status: 401 };
+        const id = await itemIdOf(fromBase64Url(body.ciphertext));
+        if (this.inbox.items.some((i) => i.id === id)) return { status: 409 };
+        this.inbox.items.push({ id, sender: body.sender, receivedAt: new Date(this.clock).toISOString(), body });
+        return { status: 201, json: { id } };
+      }
+      case 'POST /api/inbox/done': {
+        if (session?.kind !== 'passkey') return { status: 401 };
+        const key = `${b.sender as string}/${b.id as string}`;
+        if (this.inbox.done.has(key)) return { status: 409 };
+        this.inbox.done.add(key);
+        return { status: 201, json: {} };
       }
       case 'POST /api/logout':
         if (cookie !== null && this.sessions.has(cookie)) this.revoked.add(cookie);

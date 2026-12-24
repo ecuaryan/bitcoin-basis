@@ -61,6 +61,14 @@ export type VaultErrorCode =
   | 'unlock-again'
   /** Turning on post-quantum protection needs every passkey's ML-KEM key in place: unlock once with each passkey in Chrome. */
   | 'pq-not-ready'
+  /** The pasted text is not a pairing code for the inbox. */
+  | 'bad-pairing-code'
+  /** An active sender already has this name: turn it off first. */
+  | 'sender-name-taken'
+  /** Ten senders are on already. */
+  | 'sender-limit'
+  /** This sender was paired before (its code works once): make a new pairing code. */
+  | 'sender-used'
   /** Stored entries can't be removed: the ledger is append-only. */
   | 'append-only'
   /** The server answered with something the protocol doesn't allow. */

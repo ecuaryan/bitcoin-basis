@@ -168,6 +168,37 @@ export interface BlobPage {
 
 export const MAX_PAGE = 200;
 
+/** The current inbox key (docs/sync-protocol.md, "Inbox"). */
+export interface InboxKeyJSON {
+  readonly version: number;
+  readonly epoch: number;
+  readonly publicKey: string;
+  readonly wrappedPrivateKey: string;
+}
+/** A paired sender's record: the key it signs with and the binding that vouches for it. */
+export interface InboxSenderJSON {
+  readonly id: string;
+  readonly publicKey: string;
+  readonly label: string;
+  readonly epoch: number;
+  readonly keyVersion: number;
+  readonly binding: string;
+  readonly createdAt: string;
+}
+/** A sealed item as listed. Its fields are checked when it is opened. */
+export interface InboxItemJSON {
+  readonly id: string;
+  readonly sender: string;
+  readonly receivedAt: string;
+  readonly body: unknown;
+}
+export interface InboxListing {
+  readonly key: InboxKeyJSON | null;
+  readonly senders: readonly InboxSenderJSON[];
+  readonly items: readonly InboxItemJSON[];
+}
+
+
 /** Per-call options: the caller's cancel signal and a tighter timeout (the client's default otherwise). */
 export interface RequestOptions {
   readonly signal?: AbortSignal | undefined;
@@ -203,6 +234,13 @@ export interface ApiClient {
   uploadBlob(blob: Bytes): Promise<{ key: string }>;
   /** `after` is a key or any `e/<13 digits>` prefix; `null` lists from the start. */
   listBlobs(after: string | null, limit?: number): Promise<BlobPage>;
+  /** The inbox key, the senders that are on, and items neither saved nor discarded (passkey session, like all of these). */
+  inbox(): Promise<InboxListing>;
+  inboxCreateKey(body: InboxKeyJSON): Promise<void>;
+  inboxPair(body: Omit<InboxSenderJSON, 'id' | 'createdAt'> & { readonly senderId: string }): Promise<void>;
+  inboxRevoke(senderId: string): Promise<void>;
+  /** The item was saved or discarded. */
+  inboxDone(sender: string, id: string): Promise<void>;
   logout(opts?: RequestOptions): Promise<void>;
 }
 
@@ -354,6 +392,28 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       return { blobs, more: bool(r.more) };
     },
+    async inbox() {
+      const r = obj(await request('GET', '/api/inbox'));
+      if (!Array.isArray(r.senders) || !Array.isArray(r.items)) throw bad('no inbox lists');
+      return {
+        key: each([r.key], (o) => ({ version: int(o.version), epoch: int(o.epoch), publicKey: str(o.publicKey), wrappedPrivateKey: str(o.wrappedPrivateKey) }))[0] ?? null,
+        // One broken record (storage damage, or someone's doing) must not hide the rest: it is left out.
+        senders: each(r.senders, (o) => ({ id: str(o.id), publicKey: str(o.publicKey), label: str(o.label), epoch: int(o.epoch), keyVersion: int(o.keyVersion), binding: str(o.binding), createdAt: time(o.createdAt) })),
+        items: each(r.items, (o) => ({ id: str(o.id), sender: str(o.sender), receivedAt: time(o.receivedAt), body: o.body })),
+      };
+    },
+    async inboxCreateKey(body) {
+      await post('/api/inbox/key', body);
+    },
+    async inboxPair(body) {
+      await post('/api/inbox/senders', body);
+    },
+    async inboxRevoke(senderId) {
+      await post('/api/inbox/senders/revoke', { senderId });
+    },
+    async inboxDone(sender, id) {
+      await post('/api/inbox/done', { sender, id });
+    },
     async logout(opts) {
       await post('/api/logout', {}, opts);
     },
@@ -391,6 +451,12 @@ function int(v: unknown): number {
   if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) throw bad('expected a positive integer');
   return n;
 }
+/** A time from the server, to show: any valid one, as `YYYY-MM-DDTHH:MM:SSZ` (a broken one must not break a screen). */
+function time(v: unknown): string {
+  const ms = Date.parse(str(v));
+  if (Number.isNaN(ms) || ms < 0 || ms > 253_402_300_799_000) throw bad('expected a time');
+  return `${new Date(ms).toISOString().slice(0, 19)}Z`;
+}
 function optStr(v: unknown): string | null {
   return v === null || v === undefined ? null : str(v);
 }
@@ -404,6 +470,16 @@ function kemRecord(v: unknown): KemRecordJSON | null {
   if (v === null || v === undefined) return null;
   const o = obj(v);
   return { epoch: int(o.epoch), publicKey: str(o.publicKey), wrappedSeed: str(o.wrappedSeed), binding: str(o.binding) };
+}
+/** The records that can be read, in order. */
+function each<T>(list: readonly unknown[], read: (o: Record<string, unknown>) => T): T[] {
+  return list.flatMap((v) => {
+    try {
+      return [read(obj(v))];
+    } catch {
+      return [];
+    }
+  });
 }
 function epochKeys(v: unknown): EpochKeys {
   const r = obj(v);

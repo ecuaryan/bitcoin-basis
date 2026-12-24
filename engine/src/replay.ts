@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wagesCents: 0,
   incomeChanges: [],
   incomeByYear: {},
+  revokedSenders: [],
   state: { kind: 'flat', state: 'ID' },
   carryforwardStCents: 0,
   carryforwardLtCents: 0,

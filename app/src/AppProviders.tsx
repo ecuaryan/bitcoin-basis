@@ -5,6 +5,7 @@ import { useVaultStatus, VaultProvider } from './data/vault-provider.tsx';
 import type { Vault } from './vault/index.ts';
 import type { LedgerStore } from './data/ledger-store.ts';
 import { createDemoPriceService, createFixedPriceService, createMempoolPriceService, type PriceService } from './data/price.ts';
+import { InboxProvider } from './inbox/inbox-provider.tsx';
 import { PriceProvider } from './data/price-provider.tsx';
 import { DEMO_PREV_DAY_CENTS, DEMO_PRICE_CENTS, demoPriceAt, demoRangePrices } from './demo/demo-data.ts';
 import { PrefsProvider } from './ui/prefs.tsx';
@@ -56,7 +57,9 @@ export function AppProviders({ vault, demoStore, priceService, initialHidden, ch
         <ToastProvider>
           <VaultProvider vault={vault}>
             <LedgerBridge vault={vault} demoStore={demoStore}>
-              <PriceBridge live={live}>{children}</PriceBridge>
+              <InboxProvider>
+                <PriceBridge live={live}>{children}</PriceBridge>
+              </InboxProvider>
             </LedgerBridge>
           </VaultProvider>
         </ToastProvider>

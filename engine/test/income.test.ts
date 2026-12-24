@@ -91,3 +91,13 @@ describe('saving changes', () => {
     expect(parseEntry(set('S', '2026-12-11', { removeIncomeChange: 'soon' })).ok).toBe(false);
   });
 });
+
+describe('senders of proposed entries turned off', () => {
+  test('are remembered for good, once each, and change nothing else', () => {
+    const none = replay([]).settings;
+    expect(none.revokedSenders).toEqual([]);
+    const s = replay([set('S1', '2026-12-11', { revokeSender: 'abc_-1' }), set('S2', '2026-12-12', { revokeSender: 'def' }), set('S3', '2026-12-13', { revokeSender: 'abc_-1' }), set('S4', '2026-12-14', { wagesCents: 5 })]).settings;
+    expect(s).toEqual({ ...none, revokedSenders: ['abc_-1', 'def'], wagesCents: 5 });
+    expect(parseEntry(set('S', '2026-12-11', { revokeSender: 'a|b' })).ok).toBe(false);
+  });
+});

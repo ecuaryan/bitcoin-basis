@@ -12,6 +12,7 @@ import { createApiClient } from '../vault/api.ts';
 import { createMemoryDb } from '../vault/idb.ts';
 import { FakeAuthenticator } from '../vault/test/fake-authenticator.ts';
 import { FakeServer, type FakeClient } from '../vault/test/fake-server.ts';
+import { TestSender } from '../vault/test/inbox-sender.ts';
 import { Vault } from '../vault/vault.ts';
 
 export const FAKE_MARKER = 'BB_FAKE_AUTHENTICATOR_MARKER';
@@ -26,6 +27,9 @@ export interface FakeHandles {
   marker: string;
   /** Another device on the same fake server and authenticator (a synced passkey), e.g. a browser without ML-KEM. */
   otherDevice(opts: { mlKem: boolean }): Promise<Vault>;
+  /** A tool that sends entries for review, as `tools/inbox.mjs` does. */
+  newSender(label: string): Promise<TestSender>;
+  senders: Record<string, TestSender>;
 }
 
 declare global {
@@ -83,7 +87,9 @@ export async function openFakeVault(): Promise<Vault> {
       pollIntervalMs: 0,
       mlKem: () => Promise.resolve(mlKem),
     });
-  window.__bbFake = { server, auth, client, vault, setupCode: FAKE_SETUP_CODE, marker: FAKE_MARKER, otherDevice };
+  const senders: Record<string, TestSender> = {};
+  const newSender = async (label: string) => (senders[label] = await TestSender.create(label));
+  window.__bbFake = { server, auth, client, vault, setupCode: FAKE_SETUP_CODE, marker: FAKE_MARKER, otherDevice, senders, newSender };
   return vault;
 }
 

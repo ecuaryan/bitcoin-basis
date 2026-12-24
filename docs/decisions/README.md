@@ -13,3 +13,4 @@ Short records of the choices that shape Bitcoin Basis: context, decision, conseq
 | [0007](0007-amounts-shown-by-default.md) | Amounts shown by default |
 | [0008](0008-integer-money.md) | Integer money |
 | [0009](0009-post-quantum-key-delivery.md) | Post-quantum key delivery (hybrid ECDH + ML-KEM-1024) |
+| [0010](0010-inbox-for-proposed-entries.md) | An inbox for proposed entries, not a connector |

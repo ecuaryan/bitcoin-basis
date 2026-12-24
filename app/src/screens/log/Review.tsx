@@ -101,8 +101,18 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
   const built = useMemo(() => draft.build(reasonText === '' ? 'Reason to be added' : reasonText), [draft, reasonText]);
   const trial = useMemo(() => trialReplay(entries, state, built, draft.replacing), [entries, state, built, draft.replacing]);
   const primary = useMemo(() => [...built].reverse().find((e) => e.kind !== 'delete'), [built]);
-  const effect = useMemo(() => (draft.removing === true || primary === undefined ? null : computeEffect(primary, trial.before, trial.after)), [draft.removing, primary, trial]);
-  const gift = primary?.kind === 'give' && primary.to === 'person' ? trial.after.gifts.find((g) => g.entryId === primary.id) : undefined;
+  const effects = useMemo(() => {
+    if (draft.removing === true || primary === undefined) return [];
+    if (draft.everyEffect !== true) return [computeEffect(primary, trial.before, trial.after)];
+    const all = built.map((e) => computeEffect(e, trial.before, trial.after));
+    const shown = all.filter((e) => e.tone !== 'none' || e.lines.length > 0);
+    const [first] = all;
+    const cpa = [...new Set(all.flatMap((e) => e.cpa))];
+    if (shown.length > 0 || first === undefined) return shown.map((e, i) => ({ ...e, cpa: i === 0 ? cpa : [] }));
+    return [built.length === 1 ? first : { ...first, headline: 'No tax now', notes: ['None of these entries is a sale or income.'], cpa }];
+  }, [draft.removing, draft.everyEffect, primary, built, trial]);
+  const cpa = effects[0]?.cpa ?? [];
+  const gift = draft.everyEffect !== true && primary?.kind === 'give' && primary.to === 'person' ? trial.after.gifts.find((g) => g.entryId === primary.id) : undefined;
   const reasonError = tried && needsReason && reasonText === '' ? 'Say why you are changing this. It is kept with the entry.' : null;
   const blocked = trial.problems.length > 0;
 
@@ -131,6 +141,7 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
       }}
     >
       {showTitle ? <h3 className="m-0 font-display text-lg font-semibold tracking-tight">{draft.title}</h3> : null}
+      {draft.summary}
       {draft.groups ? (
         draft.groups.map((g) => (
           <section key={g.title} aria-label={g.title} className="flex flex-col gap-1.5">
@@ -154,12 +165,14 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
         </dl>
       )}
       {draft.coins ? <CoinsUsed coins={draft.coins} /> : null}
-      {effect ? <EffectCard effect={effect} /> : null}
+      {effects.map((effect, i) => (
+        <EffectCard key={i} effect={effect} />
+      ))}
       {draft.removing ? <Callout>This takes the entry out of your totals. Your history keeps it, marked as removed, with your reason.</Callout> : null}
-      {effect && effect.cpa.length > 0 ? (
+      {cpa.length > 0 ? (
         <Callout tone="cpa" title="Confirm with your CPA">
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {effect.cpa.map((c) => (
+            {cpa.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>

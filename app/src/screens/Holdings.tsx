@@ -7,6 +7,7 @@ import { demoPriceSeries } from '../demo/demo-data.ts';
 import { cx } from '../lib/cx.ts';
 import { averageLines, type AverageBasis, type HoldingsView } from '../lib/holdings-view.ts';
 import { useHoldingsView } from './use-holdings-view.ts';
+import { InboxCard } from '../inbox/InboxCard.tsx';
 import { BalanceNudge } from './BalanceNudge.tsx';
 import { BitcoinPriceCard } from './BitcoinPrice.tsx';
 import { LoanNudge, LoansSection } from './loans/loan-parts.tsx';
@@ -390,6 +391,7 @@ function PhoneHoldings({ view }: { view: HoldingsView }) {
         <HeroSummary view={view} className="mt-2.5" />
       </section>
 
+      <InboxCard />
       <BitcoinPriceCard wide={false} />
       <BalanceNudge />
       <LoanNudge />
@@ -439,6 +441,7 @@ function DesktopHoldings({ view }: { view: HoldingsView }) {
         </section>
       </header>
 
+      <InboxCard />
       <BitcoinPriceCard wide />
       <BalanceNudge />
       <LoanNudge />

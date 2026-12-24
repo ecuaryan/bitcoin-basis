@@ -51,6 +51,14 @@ export function explainError(e: unknown): string {
         return 'Not every passkey is ready for post-quantum protection yet. Unlock once with each of your passkeys in Chrome, then try again. If one stays not ready, your server may hold a damaged post-quantum key for it, which has to be removed by hand (see "Damaged post-quantum key" in docs/sync-protocol.md).';
       case 'recovery-code-changed':
         return 'Your recovery code was changed on another device. Unlock with the new code or a passkey to save changes.';
+      case 'bad-pairing-code':
+        return 'That is not a pairing code. It starts with bbpair1.';
+      case 'sender-name-taken':
+        return 'You already have a sender with this name. Turn that one off first.';
+      case 'sender-limit':
+        return 'Ten senders are on already. Turn one off first.';
+      case 'sender-used':
+        return 'This pairing code was used before. Ask for a new one.';
       default:
         return 'Something went wrong on the server. Try again in a minute.';
     }

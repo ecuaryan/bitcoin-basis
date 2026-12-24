@@ -23,6 +23,7 @@ import { EncryptedLedgerStore, type Readability, type SyncResult, type SyncStatu
 import { defaultChannel, realScheduler, type BroadcastLike, type Scheduler } from './env.ts';
 import { VaultError } from './errors.ts';
 import { openIndexedDb, type DbOp, type VaultDb } from './idb.ts';
+import { pairSender, readInbox, readPairingCode, type InboxContents, type InboxContext, type InboxSender } from './inbox.ts';
 import { flushPendingSaves } from '../lib/pending-saves.ts';
 import {
   authVerifier,
@@ -351,6 +352,52 @@ export class Vault {
     this.env?.document?.addEventListener('visibilitychange', this.onVisibility);
     this.env?.window?.addEventListener('online', this.onOnline);
     this.channel?.addEventListener('message', this.onChannel);
+  }
+
+  // --- Inbox for proposed entries (docs/sync-protocol.md, "Inbox") ---------------------------------
+
+  /**
+   * What paired senders sent for review. `revoked`: senders turned off in the sealed records. Null when it can't be
+   * read now (no passkey sign-in with the server, offline).
+   */
+  async inbox(revoked: ReadonlySet<string>): Promise<InboxContents | null> {
+    if (this.session === null || this.serverSession !== 'passkey' || !this.isOnline()) return null;
+    const session = this.session;
+    const listing = await this.api.inbox().catch((e: unknown) => {
+      throw mapApi(e);
+    });
+    // Turned off here, but the server wasn't told (offline then, or it lost it): tell it again.
+    for (const s of listing.senders) if (revoked.has(s.id)) void this.api.inboxRevoke(s.id).catch(() => undefined);
+    const contents = await readInbox(this.inboxContext(session), listing, revoked);
+    // Nothing opened leaves this method after a lock.
+    return this.session === session ? contents : null;
+  }
+
+  /** Let a sender propose entries. The result's `code` goes back to the sender. */
+  pairInboxSender(code: string, revoked: ReadonlySet<string>): Promise<InboxSender> {
+    return this.exclusive(async () => {
+      await readPairingCode(code);
+      await this.ensureNewestKey();
+      const session = this.requireSession();
+      if (this.serverSession !== 'passkey') throw new VaultError('needs-session');
+      return pairSender(this.inboxContext(session), code, revoked).catch((e: unknown) => {
+        throw mapApi(e);
+      });
+    });
+  }
+
+  /** Stop the server taking anything more from a sender. The sealed records say so first (a `revokeSender` setting). */
+  async revokeInboxSender(senderId: string): Promise<void> {
+    await this.api.inboxRevoke(senderId).catch(settled);
+  }
+
+  /** The owner saved or discarded this item: don't list it again. */
+  async finishInboxItem(senderId: string, itemId: string): Promise<void> {
+    await this.api.inboxDone(senderId, itemId).catch(settled);
+  }
+
+  private inboxContext(session: Session): InboxContext {
+    return { vaultId: session.vaultId, epoch: session.epoch, dk: currentDk(session), keys: session.keys, api: this.api };
   }
 
   // --- Status ------------------------------------------------------------------------------------
@@ -2204,6 +2251,12 @@ function mapApi(e: unknown): unknown {
   if (e.kind === 'aborted') return new VaultError('aborted', undefined, { cause: e });
   if (e.kind === 'unauthorized') return new VaultError('needs-session', undefined, { cause: e });
   return e;
+}
+
+/** Already done, or gone from the server: nothing left to do. */
+function settled(e: unknown): void {
+  if (e instanceof ApiError && (e.kind === 'conflict' || e.kind === 'not-found')) return;
+  throw mapApi(e);
 }
 
 function mapPasskey(e: unknown): unknown {

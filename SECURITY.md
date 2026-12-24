@@ -44,6 +44,16 @@ What a malicious or compromised server can still do:
 
 The Worker has no code path to delete or overwrite (a test scans the source). The backup bucket has a lock rule (365 days by default), so even a hijacked Worker cannot erase it.
 
+### Entries sent for review
+
+You can let an assistant (or another tool) send entries for you to check ([the inbox](docs/sync-protocol.md#inbox-entries-sent-for-review), [decision 0010](docs/decisions/0010-inbox-for-proposed-entries.md)). It is off until you pair a sender.
+
+- **The sender can only propose.** It gets no key and can read nothing: not your entries, balances or wallet names, nor whether you saved what it sent.
+- **You approve every entry.** What it sends is treated as untrusted: strictly checked, summed up from the numbers rather than its own words, and saved only when you tap Save.
+- **The server can't read or make a proposal.** It can hide one, or show a discarded one again. One you saved is recognized and can't be counted twice.
+- **If the sender's key is stolen** (it is a file on that computer, readable by programs running as you), someone could send you false entries under its name. Read what you save, and turn the sender off in Settings: that is kept in your sealed records, so a server can't undo it.
+- An assistant that reads emails can be fooled by one. Compare the amounts with the source for anything you did not expect.
+
 ### Hostile network
 
 - HTTPS only. HSTS (one year), `upgrade-insecure-requests`, `nosniff`, `Referrer-Policy: no-referrer`, a restrictive Permissions-Policy, COOP and CORP `same-origin`.
@@ -128,6 +138,7 @@ So if a recovery code leaks, rotate, and treat what was written before as expose
 | Unlock with a passkey | WebAuthn PRF output, then HKDF-SHA-256 to a key that unwraps that passkey's ECDH P-256 private key and its ML-KEM-1024 seed (unwrapped non-extractable, decapsulate-only) |
 | Delivering data keys to passkeys | Ephemeral ECDH P-256, HKDF-SHA-256, AES-256-GCM. With post-quantum protection on: ECDH P-256 and ML-KEM-1024 (FIPS 203, the browser's Web Crypto) together, both shared secrets into HKDF-SHA-256 bound to a hash of the transcript, then AES-256-GCM |
 | Recovery code | 128 random bits plus a 22-bit check, 30 characters of Crockford base32. HKDF-SHA-256 to a wrapping key and, separately, an auth token; the server stores only the token's SHA-256 |
+| Entries sent for review | Ephemeral ECDH P-256 to the inbox key, HKDF-SHA-256, AES-256-GCM; signed with ECDSA P-256; the sender's key and the inbox key vouched for under the current data key. Not post-quantum (iPhones could not open them) |
 | Session and challenge tokens | HMAC-SHA-256, constant-time verification |
 | Key handling | WebCrypto only; keys non-extractable where possible; key material zeroed after use; no hand-written cryptography |
 

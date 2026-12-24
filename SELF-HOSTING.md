@@ -68,7 +68,7 @@ Safe to run again. It:
 2. finds your `workers.dev` subdomain (or pass `--subdomain <name>`) and works out `ORIGIN` and `RP_ID`,
 3. creates the private buckets `bitcoin-basis-data` and `bitcoin-basis-backup`,
 4. adds a bucket lock to the backup bucket (365 days; `--retention-days <n>`). If your wrangler cannot, it prints the dashboard steps,
-5. adds expiry rules (30 days) for spent markers in the data bucket (`used/`, `revoked/`, `backup-progress/`),
+5. adds expiry rules (30 days) for spent markers in the data bucket (`used/`, `revoked/`, `backup-progress/`) and for entries sent for review (`inbox/item/`, `inbox/done/`),
 6. generates `SESSION_SECRET` and `SETUP_CODE` and stores them as Worker secrets over stdin. Nothing secret goes on a command line or to disk,
 7. prints the GitHub settings and the final check.
 

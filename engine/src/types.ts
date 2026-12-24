@@ -374,6 +374,11 @@ export interface Settings {
   /** Income, debt payments, bills and savings, as last saved (null: never). */
   readonly situation: Situation | null;
   readonly incomeSteadiness: IncomeSteadiness;
+  /**
+   * Senders of proposed entries the owner turned off (docs/sync-protocol.md, "Inbox"). Kept here, in the sealed records, so
+   * a server can't turn one back on. Ids only ever get added.
+   */
+  readonly revokedSenders: readonly string[];
 }
 /**
  * Settings older versions wrote (the giving feature and "dollars you put in before using this app"). Still accepted in
@@ -388,7 +393,7 @@ export interface RetiredSettings {
 }
 export const RETIRED_SETTINGS: readonly (keyof RetiredSettings)[] = ['givingEnabled', 'givingName', 'givingPercentBp', 'givingMode', 'earlierMoneyInCents'];
 /** A settings entry's patch: the fields it changes (`situation` without its date: replay dates it by the entry). */
-export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges' | 'incomeByYear'>> & {
+export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges' | 'incomeByYear' | 'revokedSenders'>> & {
   readonly situation?: SituationInput | OldSituationInput;
   /** Adds a change, or replaces the one on its date. */
   readonly incomeChange?: IncomeChange;
@@ -396,6 +401,8 @@ export type SettingsPatch = Partial<Omit<Settings, 'situation' | 'incomeChanges'
   readonly removeIncomeChange?: LocalDate;
   /** Sets the years it names (null: back to the estimate); other years keep theirs. */
   readonly incomeByYear?: Readonly<Record<string, Cents | null>>;
+  /** Turns off one sender of proposed entries, for good. */
+  readonly revokeSender?: string;
 } & RetiredSettings;
 export interface CarryforwardAmounts {
   readonly st: Cents;

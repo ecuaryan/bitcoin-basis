@@ -40,6 +40,7 @@ const SETTING_LABELS: Record<string, string> = {
   incomeChange: 'income',
   removeIncomeChange: 'income change removed',
   incomeByYear: 'a year’s actual income',
+  revokeSender: 'a sender of entries turned off',
 };
 /** One changed setting in words, e.g. `Time zone America/Boise`. */
 export function describeSettingChange(key: string, value: unknown): string {
