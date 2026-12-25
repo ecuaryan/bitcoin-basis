@@ -60,6 +60,11 @@ export interface Draft {
   summary?: ReactNode;
   /** Several entries that stand on their own: show every tax effect among them, not only the last entry's. */
   everyEffect?: boolean;
+  /**
+   * The dollars, typed on the review itself, are missing just now (the box was cleared to type others). The review stays
+   * where it is, with dashes for what depends on them, and can't be saved.
+   */
+  waiting?: boolean;
   /** Save straight from the form (no review step) when nothing blocks it. Used for a purchase and a move. */
   direct?: boolean;
 }

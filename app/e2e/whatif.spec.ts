@@ -27,6 +27,31 @@ test('Sell: compare, slide, pick coins and log a sale', async ({ page }) => {
   await page.getByRole('button', { name: 'I sold it, log it' }).click();
   const review = page.getByRole('dialog', { name: 'Log your sale' });
   await expect(review).toContainText('Estimated tax it adds');
+  // The same dollars box as Log › Sold, filled in from the plan. A fee takes some off; the lots stay the plan's.
+  const dollars = review.getByLabel('Dollars you received, after fees');
+  await expect(review).toContainText('From your plan at $94,812.40 per BTC, before any fee.');
+  const filled = await dollars.inputValue();
+  const lots = review.getByText(/^Lots used/).locator('..');
+  const planLots = await lots.innerText();
+  await expect(review).toContainText(`Dollars received$${filled}`);
+  // Cleared: dashes, nothing to save, no claim that a value was entered, and the box has not moved.
+  const top = async () => (await dollars.boundingBox())?.y;
+  const topBefore = await top();
+  await dollars.fill('');
+  await expect(review).toContainText('Enter the dollars you received, after fees.');
+  await expect(review).toContainText('Dollars received—');
+  await expect(review).not.toContainText('You entered this value');
+  await expect(review.getByRole('button', { name: 'Save sale' })).toBeDisabled();
+  expect(await top()).toBe(topBefore);
+  await expectNoViolations(page);
+  await review.getByRole('button', { name: 'Go back to the amount before fees' }).click();
+  await expect(dollars).toHaveValue(filled);
+  // Typed over from empty, key by key: the box keeps the focus.
+  await dollars.fill('');
+  await dollars.pressSequentially('1234.56');
+  await expect(dollars).toBeFocused();
+  await expect(review).toContainText('Dollars received$1,234.56');
+  expect(await lots.innerText()).toBe(planLots);
   await expectNoViolations(page);
   await review.getByRole('button', { name: 'Save sale' }).click();
   await expect(page.getByText('Sale saved.')).toBeVisible();

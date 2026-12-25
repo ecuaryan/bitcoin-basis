@@ -1,4 +1,4 @@
-import { formatCents, oldestFirstOrder, parseDollars, planPrepareSale, type LotPick, type LedgerState, type SalePlan, type SellEntry, type MoveEntry, type WalletHolding } from '@bitcoin-basis/engine';
+import { oldestFirstOrder, planPrepareSale, type LotPick, type LedgerState, type SalePlan, type SellEntry, type MoveEntry, type WalletHolding } from '@bitcoin-basis/engine';
 import { TaxTableNotice } from '../../ui/TaxTableNotice.tsx';
 import { useSubmit } from '../../ui/use-submit.ts';
 import { useMemo, useState } from 'react';
@@ -8,8 +8,9 @@ import { countOf, satsToCents, shortDate } from '../../lib/format.ts';
 import { Amount, Money } from '../../ui/Amount.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Field, SelectBox } from '../../ui/Field.tsx';
-import { MoneyInput } from '../../ui/formatted-inputs.tsx';
 import type { Draft } from '../log/draft.ts';
+import { useValue, type PriceAt } from '../log/hooks.ts';
+import { ValueField } from '../log/parts.tsx';
 import { Review } from '../log/Review.tsx';
 import { saleDraft } from '../log/sale-review.tsx';
 import { entryInstant, newIdGenerator } from '../../ui/new-entry.ts';
@@ -181,7 +182,11 @@ function useSaveContext() {
   return { entries, state, isDemo, today, append };
 }
 
-/** The review a sale ends on: the same one the Log sheet shows, with the sale price on top. */
+/**
+ * The review a sale ends on: the same one the Log sheet shows, with the Log sheet's own dollars box on top. The dollars
+ * start from the planned price. Typing what really came in changes the gain and tax, never the lots: they are the ones
+ * the plan showed (and the exchange was told to sell).
+ */
 export function SaleReviewSheet({
   open,
   onClose,
@@ -204,14 +209,21 @@ export function SaleReviewSheet({
   onSaved(): void;
 }) {
   const { entries, state, isDemo, today } = useSaveContext();
-  const [priceText, setPriceText] = useState(() => formatCents(priceCents));
-  const price = parseDollars(priceText);
+  // The price as it was when this opened: a newer live price must not swap the lots or the dollars under the person.
+  const [planPrice] = useState(priceCents);
+  const price: PriceAt = { cents: planPrice, status: 'ok', source: 'your plan' };
+  const received = useValue(sats, price);
+  // While the box is empty (cleared to type another amount) the review stays put, waiting: were it to go, the sheet would
+  // jump, and its return at the first digit would take the focus out of the box.
+  const waiting = received.cents === null;
+  const [lastCents, setLastCents] = useState(received.cents ?? 0);
+  if (received.cents !== null && received.cents !== lastCents) setLastCents(received.cents);
+  const proceedsCents = received.cents ?? lastCents;
   const wallet = state.wallets.find((w) => w.id === walletId);
   const planned = useMemo(() => {
-    if (price === null || price <= 0) return null;
-    const r = planForWallet(state, state.settings, { wallet: walletId, sats, priceCents: price, onDate: today, year, ...(handPicks ? { handPicks } : {}) }).plans;
+    const r = planForWallet(state, state.settings, { wallet: walletId, sats, priceCents: planPrice, onDate: today, year, ...(handPicks ? { handPicks } : {}) }).plans;
     return r.ok ? r.value : null;
-  }, [state, walletId, sats, price, today, year, handPicks]);
+  }, [state, walletId, sats, planPrice, today, year, handPicks]);
   const plan = planned ? planFor(planned, strategy) : null;
   const closed = state.closedYears.includes(year);
   const nowMs = Date.parse(entryInstant(isDemo, today));
@@ -226,7 +238,7 @@ export function SaleReviewSheet({
       tz: state.settings.timeZone,
       wallet: walletId,
       sats,
-      proceedsCents: plan.proceedsCents,
+      proceedsCents,
       picks: plan.picks,
       spent: false,
       proof: wallet.defaultProof,
@@ -241,16 +253,16 @@ export function SaleReviewSheet({
         {closed && <Note tone="warn">{year} is closed. Unlock it in Tax season before logging a sale in it.</Note>}
       </>
     );
-    return saleDraft({ entry, walletName: wallet.name, lots, onDate: today, nowMs, extra });
-  }, [plan, wallet, entryId, isDemo, today, state.settings.timeZone, state.lots, walletId, sats, closed, year, nowMs]);
+    return saleDraft({ entry, walletName: wallet.name, lots, onDate: today, nowMs, extra, waiting });
+  }, [plan, wallet, proceedsCents, waiting, entryId, isDemo, today, state.settings.timeZone, state.lots, walletId, sats, closed, year, nowMs]);
 
   return (
     <Sheet open={open} onClose={onClose} title="Log your sale">
       <div className="flex flex-col gap-3.5 pb-3">
-        <MoneyInput label="Sale price per BTC" value={priceText} onChange={setPriceText} trailing="USD" hint="Before any fee. If you paid one, enter the dollars you got ÷ the BTC you sold." />
-        {draft === null || closed ? (
-          <p className="m-0 text-sm text-loss">{closed ? `${year} is closed. Unlock it in Tax season before logging a sale in it.` : 'Enter a price above zero.'}</p>
-        ) : (
+        <ValueField label="Dollars you received, after fees" afterFees value={received} price={price} error={waiting ? 'Enter the dollars you received, after fees.' : null} />
+        {closed ? (
+          <p className="m-0 text-sm text-loss">{year} is closed. Unlock it in Tax season before logging a sale in it.</p>
+        ) : draft === null ? null : (
           <Review
             draft={draft}
             showTitle={false}

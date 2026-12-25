@@ -95,9 +95,9 @@ export function AmountInput({ amount, label = 'Amount', error, needsPrice }: { a
 export function ValueField({ label, value, price, error, hasAmount = true, afterFees = false }: { label: string; value: ValueState; price: PriceAt; error?: string | null | undefined; hasAmount?: boolean; afterFees?: boolean }) {
   const hint: ReactNode = value.overridden ? (
     <span>
-      You entered this value.{' '}
+      {value.text.trim() === '' ? null : 'You entered this value. '}
       <button type="button" onClick={value.reset} className="min-h-6 bg-transparent p-0 text-xs text-link">
-        Use the price service instead
+        {afterFees ? 'Go back to the amount before fees' : 'Use the price service instead'}
       </button>
     </span>
   ) : !hasAmount ? undefined : price.status === 'loading' ? (

@@ -47,19 +47,20 @@ function CoinsUsed({ coins }: { coins: NonNullable<Draft['coins']> }) {
   );
 }
 
-function EffectCard({ effect }: { effect: Effect }) {
+/** `waiting`: the dollars are missing, so dashes stand in for the figures and the card keeps its height. */
+function EffectCard({ effect, waiting }: { effect: Effect; waiting: boolean }) {
   const tax = effect.taxCents;
   return (
     <section aria-label="Tax effect" className="flex flex-col gap-2.5 rounded-2xl border border-line bg-bg px-3.5 py-3.5">
       <div className="flex flex-col gap-0.5">
         <span className="text-xs text-muted">Tax effect</span>
-        <span className={cx('font-display text-xl font-semibold tracking-tight', effect.tone === 'none' ? 'text-text' : 'text-accent')}>{effect.headline}</span>
+        <span className={cx('font-display text-xl font-semibold tracking-tight', effect.tone === 'none' || waiting ? 'text-text' : 'text-accent')}>{waiting ? '—' : effect.headline}</span>
       </div>
       {effect.lines.length > 0 ? (
         <dl className="m-0">
           {effect.lines.map((l) => (
             <SummaryRow key={l.label} label={l.label}>
-              <Money cents={l.cents} {...(l.signed ? { signed: true } : {})} className={cx(l.signed && l.cents < 0 && 'text-loss')} />
+              {waiting ? '—' : <Money cents={l.cents} {...(l.signed ? { signed: true } : {})} className={cx(l.signed && l.cents < 0 && 'text-loss')} />}
             </SummaryRow>
           ))}
         </dl>
@@ -67,13 +68,11 @@ function EffectCard({ effect }: { effect: Effect }) {
       {tax !== null ? (
         <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2.5">
           <span className="text-[13px] text-muted">{tax < 0 ? 'Estimated tax it could save' : 'Estimated tax it adds'}</span>
-          <span className="text-base font-semibold">
-            <Money cents={Math.abs(tax)} />
-          </span>
+          <span className="text-base font-semibold">{waiting ? '—' : <Money cents={Math.abs(tax)} />}</span>
         </div>
       ) : null}
       {effect.notes.map((n) => (
-        <p key={n} className="m-0 text-[13px] leading-snug text-muted">
+        <p key={n} className={cx('m-0 text-[13px] leading-snug text-muted', waiting && 'invisible')}>
           {n}
         </p>
       ))}
@@ -114,7 +113,8 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
   const cpa = effects[0]?.cpa ?? [];
   const gift = draft.everyEffect !== true && primary?.kind === 'give' && primary.to === 'person' ? trial.after.gifts.find((g) => g.entryId === primary.id) : undefined;
   const reasonError = tried && needsReason && reasonText === '' ? 'Say why you are changing this. It is kept with the entry.' : null;
-  const blocked = trial.problems.length > 0;
+  const waiting = draft.waiting === true;
+  const blocked = waiting || trial.problems.length > 0;
 
   const submit = useSubmit(async () => {
     const final = draft.build(reasonText);
@@ -166,7 +166,7 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
       )}
       {draft.coins ? <CoinsUsed coins={draft.coins} /> : null}
       {effects.map((effect, i) => (
-        <EffectCard key={i} effect={effect} />
+        <EffectCard key={i} effect={effect} waiting={waiting} />
       ))}
       {draft.removing ? <Callout>This takes the entry out of your totals. Your history keeps it, marked as removed, with your reason.</Callout> : null}
       {cpa.length > 0 ? (
@@ -181,7 +181,7 @@ export function Review({ draft, onBack, onSaved, showTitle = true }: { draft: Dr
       {gift ? <GiftNoteCard gift={gift} /> : null}
       {draft.extra}
       {needsReason ? <TextField label={draft.removing ? 'Why are you removing it?' : 'Why are you changing it?'} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: typo in the amount" error={reasonError} autoComplete="off" /> : null}
-      {blocked ? (
+      {trial.problems.length > 0 ? (
         <Callout tone="error" title="This cannot be saved yet" role="alert">
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {trial.problems.map((p) => (
