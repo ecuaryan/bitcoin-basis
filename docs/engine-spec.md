@@ -51,7 +51,7 @@ Common fields: `id` (UUIDv7 in practice; any 1-64 letters, digits, `_` or `-`, n
 | `buy` | wallet, sats, costCents (total paid incl. fees), tier | new lot |
 | `receive` | wallet, sats, `source` (below), valueCents | new lot |
 | `move` | from, to, sats (arriving), feeSats, feeValueCents, picks | moves lots; the fee is a tiny sale |
-| `sell` | wallet, sats, proceedsCents, picks, `spent` flag + description for spending | disposal |
+| `sell` | wallet, sats, proceedsCents (dollars received after fees), picks, `spent` flag + description for spending | disposal |
 | `give` | wallet, sats, valueCents, `to: 'person' \| 'charity'`, recipient label, picks | removes lots, no gain |
 | `lost` | wallet, sats, reason (lost keys, wrong address, hack, scam), picks | removes lots, no deduction, flagged for CPA |
 | `balance-confirm` | wallet, sats | |

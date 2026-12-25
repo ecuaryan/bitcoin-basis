@@ -50,7 +50,7 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
     when: at === null ? 'Pick a date and time.' : null,
     wallet: w === undefined ? 'Choose a wallet.' : null,
     amount: sats === null ? 'Enter how much you sold.' : null,
-    value: value.cents === null ? (how === 'sold' ? 'Enter the dollars you received.' : 'Enter what it was worth.') : null,
+    value: value.cents === null ? (how === 'sold' ? 'Enter the dollars you received, after fees.' : 'Enter what it was worth.') : null,
     what: how === 'spent' && description.trim() === '' ? 'Say what it bought.' : null,
     picks: sats !== null && picks === null && !(mode === 'lowest-tax' && value.cents === null) ? 'Pick lots that add up to the amount.' : null,
   };
@@ -104,7 +104,7 @@ export function SellForm({ initial, preset, onReview, onSwitch }: FormProps) {
       />
       <AmountInput amount={amount} error={tried ? errors.amount : null} needsPrice />
       <WalletSelect label="From wallet" value={wallet} onChange={(v) => { setWallet(v); setChosen(new Set()); }} wallets={usableWallets(state, edit?.wallet)} canAdd={false} error={tried ? errors.wallet : null} />
-      <ValueField label={how === 'sold' ? 'Dollars you received' : 'Worth in dollars when spent'} value={value} price={price} error={tried ? errors.value : null} hasAmount={sats !== null} />
+      <ValueField label={how === 'sold' ? 'Dollars you received, after fees' : 'Worth in dollars when spent'} afterFees={how === 'sold'} value={value} price={price} error={tried ? errors.value : null} hasAmount={sats !== null} />
       <WhenField value={when} onChange={setWhen} error={tried ? errors.when : null} />
       {how === 'spent' ? <TextField label="What did it buy?" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Groceries, a laptop, a donation receipt" autoComplete="off" error={tried ? errors.what : null} /> : null}
       {mustPrepare ? (

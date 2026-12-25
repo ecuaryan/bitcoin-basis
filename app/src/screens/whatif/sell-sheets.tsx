@@ -247,7 +247,7 @@ export function SaleReviewSheet({
   return (
     <Sheet open={open} onClose={onClose} title="Log your sale">
       <div className="flex flex-col gap-3.5 pb-3">
-        <MoneyInput label="Sale price per BTC" value={priceText} onChange={setPriceText} trailing="USD" hint="What your exchange paid. Change it if the fill differed." />
+        <MoneyInput label="Sale price per BTC" value={priceText} onChange={setPriceText} trailing="USD" hint="Before any fee. If you paid one, enter the dollars you got ÷ the BTC you sold." />
         {draft === null || closed ? (
           <p className="m-0 text-sm text-loss">{closed ? `${year} is closed. Unlock it in Tax season before logging a sale in it.` : 'Enter a price above zero.'}</p>
         ) : (

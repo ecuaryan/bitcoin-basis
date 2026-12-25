@@ -96,7 +96,9 @@ test('lots: Log › Sold offers Lowest tax, What if’s choice, from the dollars
   const which = log.getByRole('group', { name: /Which lots/ });
   await which.getByRole('radio', { name: 'Lowest tax' }).click();
   // The choice depends on the dollars the sale really brought in (filled from the price until you type them).
-  await log.getByLabel('Dollars you received').fill('4700');
+  // That price knows nothing of the exchange's fee, so the box says so.
+  await expect(log).toContainText('before any fee. Enter what you actually got.');
+  await log.getByLabel('Dollars you received, after fees').fill('4700');
   await expect(which).toContainText('Uses 3 lots, the ones that add the least tax.');
   // An exchange sells in its own order unless it was told which lots to sell.
   await expect(which).toContainText('Only if you told Strike which lots to sell when you sold.');

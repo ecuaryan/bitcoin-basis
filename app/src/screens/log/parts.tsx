@@ -88,8 +88,11 @@ export function AmountInput({ amount, label = 'Amount', error, needsPrice }: { a
   );
 }
 
-/** A dollar value that starts from the market price. Typing in it overrides the price. The price hint shows only once there is an amount. */
-export function ValueField({ label, value, price, error, hasAmount = true }: { label: string; value: ValueState; price: PriceAt; error?: string | null | undefined; hasAmount?: boolean }) {
+/**
+ * A dollar value that starts from the market price. Typing in it overrides the price. The price hint shows only once there is an amount.
+ * `afterFees`: the value wanted is what was left after a fee, which the market price can't know, so the hint says so.
+ */
+export function ValueField({ label, value, price, error, hasAmount = true, afterFees = false }: { label: string; value: ValueState; price: PriceAt; error?: string | null | undefined; hasAmount?: boolean; afterFees?: boolean }) {
   const hint: ReactNode = value.overridden ? (
     <span>
       You entered this value.{' '}
@@ -101,6 +104,8 @@ export function ValueField({ label, value, price, error, hasAmount = true }: { l
     'Getting the price for that time…'
   ) : price.cents === null ? (
     'Can’t load the Bitcoin price for that time, so type the dollar value here.'
+  ) : afterFees ? (
+    `From ${price.source} at ${formatMoney(price.cents)} per BTC, before any fee. Enter what you actually got.`
   ) : (
     `From ${price.source} at ${formatMoney(price.cents)} per BTC at that time. Change it if you know better.`
   );

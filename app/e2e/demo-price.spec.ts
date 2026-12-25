@@ -62,5 +62,5 @@ test('a sale logged in the demo takes the real price of the day it is dated, not
   await d.getByRole('tab', { name: 'Sold' }).click();
   await d.getByLabel('Amount', { exact: true }).fill('0.01');
   // The demo's book ends on Nov 20, 2026; the server says 40,000 for any past hour.
-  await expect(d).toContainText('From Kraken at $40,000.00 per BTC at that time');
+  await expect(d).toContainText('From Kraken at $40,000.00 per BTC, before any fee');
 });
