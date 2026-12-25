@@ -68,3 +68,23 @@ test('Wallet page: paid, worth now and change match its row on Holdings to the d
   await go(page, '/wallet/wallet-cold');
   await expect(page.getByRole('region', { name: 'Balance' }).getByRole('definition')).toHaveText(['$46,850', '$135,582', 'up $88,732, 189%']);
 });
+
+test('Entry: coins given away still say what they are worth now, on the gift and on the entry they came in with', async ({ page }) => {
+  await openDemo(page);
+  await go(page, '/records?v=entries');
+  await page.getByLabel('Kind').selectOption('gave');
+  await page.getByRole('button', { name: /Gave|Gift/ }).first().click();
+  const block = page.getByRole('dialog').getByRole('region', { name: 'What these coins are worth now' });
+  // 0.005 BTC at the demo price, $94,812.40.
+  await expect(block).toContainText('Worth now$474.06');
+  await expect(block).toContainText(/Since the gift(up|down) \$[\d,.]+/);
+  await expect(block).toContainText('No longer yours, so not counted in your totals.');
+  await expectNoViolations(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  // The entry the coins came in with: half were given to Sam, some spent, the rest still held.
+  await page.getByLabel('Kind').selectOption('received');
+  await page.getByRole('button', { name: /Received: gift/ }).click();
+  await expect(block).toContainText('0.0035 0000 BTC still held');
+  await expect(block).toContainText('0.0050 0000 BTC of it given away on Feb 14, 2026, worth $474.06 now');
+  await expectNoViolations(page);
+});

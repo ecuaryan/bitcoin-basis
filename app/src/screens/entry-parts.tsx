@@ -1,4 +1,4 @@
-import { averageCostPerBtc, formatAprPercent, localDate, retirementPurchases, type Entry, type LedgerState } from '@bitcoin-basis/engine';
+import { averageCostPerBtc, formatAprPercent, localDate, retirementPurchases, type Entry, type GiveEntry, type LedgerState } from '@bitcoin-basis/engine';
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { usePrice } from '../data/price-provider.tsx';
@@ -6,7 +6,7 @@ import { loanInterest, loanTags, statementDayText } from '../lib/loans-view.ts';
 import { cx } from '../lib/cx.ts';
 import { describeEntry, entryNoun } from '../lib/describe-entry.ts';
 import { isRecheck, type EntryItem, type EntryRun } from '../lib/entry-list.ts';
-import { countOf, heldLabel, longDate, shortDate } from '../lib/format.ts';
+import { countOf, heldLabel, longDate, satsToCents, shortDate } from '../lib/format.ts';
 import { LOST_CAUSE_LABEL, RECEIVE_SOURCE_LABEL, TIER_LABEL } from '../lib/origin.ts';
 import { entryWorth, fromParts, type PartKind } from '../lib/worth-now.ts';
 import { Amount, Money } from '../ui/Amount.tsx';
@@ -123,8 +123,33 @@ function WorthBlock({ item, state, today }: { item: EntryItem; state: LedgerStat
       {w.gone.map((g, i) => (
         <p key={i} className="m-0 text-sm text-soft">
           <Amount sats={g.sats} showUnit interactive={false} /> of it {GONE_WORD[g.kind]} on {shortDate(g.date)}
+          {/* Someone has these: what they are worth to them today. Only here, never in a list or a total. */}
+          {g.kind === 'given' && priceCents !== null ? (
+            <>
+              , worth <Money cents={satsToCents(g.sats, priceCents)} className="font-semibold text-text" /> now
+            </>
+          ) : null}
         </p>
       ))}
+    </section>
+  );
+}
+
+/** Coins given away: what they are worth now, and how that changed since the day they were given. */
+function GiftWorthBlock({ gift }: { gift: GiveEntry }) {
+  const { quote } = usePrice();
+  const priceCents = quote?.usdCents ?? null;
+  const now = fromParts(gift.sats, gift.valueCents, priceCents === null ? null : satsToCents(gift.sats, priceCents));
+  return (
+    <section aria-label="What these coins are worth now" className="flex flex-col gap-2">
+      <h2 className="m-0 text-[15px] font-semibold">What these coins are worth now</h2>
+      <FactList
+        rows={[
+          ['Worth now', now.valueCents === null ? '—' : <Money key="now" cents={now.valueCents} />],
+          ['Since the gift', <Change key="since" gainCents={now.gainCents} percent={now.percent} plain={false} />],
+        ]}
+      />
+      <p className="m-0 text-xs text-muted">No longer yours, so not counted in your totals.</p>
     </section>
   );
 }
@@ -252,6 +277,7 @@ export function EntrySheet({ run, state, today, onClose }: { run: EntryRun; stat
         ) : null}
         <EntryActions run={run} state={state} onClose={onClose} />
         {!item.deleted && BOUGHT_KINDS.has(e.kind) && <WorthBlock item={item} state={state} today={today} />}
+        {!item.deleted && e.kind === 'give' && <GiftWorthBlock gift={e} />}
         {!item.deleted && e.kind === 'retirement-buy' && <RetirementWorthBlock item={item} state={state} today={today} />}
         <section aria-label="History" className="flex flex-col gap-2">
           <h2 className="m-0 text-[15px] font-semibold">History</h2>
