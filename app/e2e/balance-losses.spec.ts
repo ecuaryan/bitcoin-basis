@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectNoViolations, go, openDemo } from './helpers.ts';
+import { expectNoViolations, go, goToWallets, openDemo } from './helpers.ts';
 
 test('balance check: the question is plain, the first-time help goes away, hide-amounts masks it', async ({ page }) => {
   await openDemo(page);
@@ -19,7 +19,7 @@ test('balance check: the question is plain, the first-time help goes away, hide-
 
 test('balance check: first-time help shows until the first confirmation', async ({ page }) => {
   await openDemo(page);
-  await go(page, '/records?v=wallets');
+  await goToWallets(page);
   await page.getByRole('button', { name: 'Add a wallet' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
   await sheet.getByLabel('Name').fill('Ledger');
@@ -37,7 +37,7 @@ test('balance check: first-time help shows until the first confirmation', async 
 test('reminder: appears for a wallet with coins that was never checked, and Not now hides it', async ({ page }) => {
   await openDemo(page);
   await expect(page.getByRole('region', { name: 'Balance reminder' })).toHaveCount(0);
-  await go(page, '/records?v=wallets');
+  await goToWallets(page);
   await page.getByRole('button', { name: 'Add a wallet' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
   await sheet.getByLabel('Name').fill('Ledger');

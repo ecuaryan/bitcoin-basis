@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { setUp } from './fake.ts';
-import { expectNoViolations, go, openDemo } from './helpers.ts';
+import { expectNoViolations, go, goToWallets, openDemo } from './helpers.ts';
 
 const FIXTURE = new URL('./fixtures/opening-lots-one-bad-row.csv', import.meta.url).pathname;
 
@@ -214,7 +214,7 @@ test('Records › Wallets shows each wallet the way Holdings does: paid → now 
   };
   const holdings = await rowsOf();
   expect(holdings.size).toBeGreaterThan(0);
-  await go(page, '/records?v=wallets');
+  await goToWallets(page);
   const records = page.getByRole('list', { name: 'Wallets', exact: true });
   for (const [name, figures] of holdings) {
     expect(figures).not.toBe('');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoViolations, go, openDemo } from './helpers.ts';
+import { expectNoViolations, go, goToWallets, openDemo } from './helpers.ts';
 
 /** Axe on every route and on the sheets, at both sizes (the two Playwright projects). */
 
@@ -75,7 +75,7 @@ test('axe: the other sheets (year, add wallet, wallet menu, edit)', async ({ pag
   await expectNoViolations(page);
   await page.keyboard.press('Escape');
 
-  await go(page, '/records?v=wallets');
+  await goToWallets(page);
   await page.getByRole('button', { name: 'Add a wallet' }).click();
   await expect(page.getByRole('dialog', { name: 'Add a wallet' })).toBeVisible();
   await expectNoViolations(page);

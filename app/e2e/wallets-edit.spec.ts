@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectNoViolations, go, openDemo } from './helpers.ts';
+import { expectNoViolations, go, goToWallets, openDemo } from './helpers.ts';
 
 test('Add a wallet from Records, and from the Holdings card on desktop', async ({ page, isMobile }) => {
   await openDemo(page);
@@ -12,7 +12,7 @@ test('Add a wallet from Records, and from the Holdings card on desktop', async (
     await expect(page.getByRole('region', { name: 'Wallets' }).getByText('Ledger')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add a wallet' })).toBeFocused();
   }
-  await go(page, '/records?v=wallets');
+  await goToWallets(page);
   await page.getByRole('button', { name: 'Add a wallet' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a wallet' });
   await sheet.getByLabel('Name').fill('Old IRA');

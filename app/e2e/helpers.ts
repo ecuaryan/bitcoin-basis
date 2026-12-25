@@ -24,3 +24,12 @@ export async function go(page: Page, path: string): Promise<void> {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, path);
 }
+
+/**
+ * Records › Wallets, once it has replaced Holdings. Until its code has loaded, Holdings stays on screen with an "Add a
+ * wallet" button of its own; a click on that one opens a sheet that goes away with Holdings.
+ */
+export async function goToWallets(page: Page): Promise<void> {
+  await go(page, '/records?v=wallets');
+  await expect(page.getByText('All your Bitcoin is worth', { exact: true })).toHaveCount(0);
+}
