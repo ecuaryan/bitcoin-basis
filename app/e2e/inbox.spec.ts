@@ -189,3 +189,43 @@ test('not now, discard, one that does not fit, one that can not be read, and tur
   await expect(card).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__bbFake?.server.inbox.revoked.size)).toBe(1);
 });
+
+/** Sent while the app is locked: nothing asks the app to look. */
+async function sendWhileLocked(page: Page, value: object) {
+  await page.evaluate(() => window.__bbFake?.vault.lock('user'));
+  expect(await page.evaluate(async (v) => { const f = window.__bbFake; return f?.senders['Claude']?.send(f.server, v); }, value)).toBe(201);
+}
+const unlock = (page: Page) => page.getByRole('button', { name: 'Unlock', exact: true }).click();
+
+test('sent while locked: there right after unlocking, however long the first sync takes', async ({ page }) => {
+  await setUp(page);
+  await book(page);
+  await pairUi(page);
+  await home(page);
+  await sendWhileLocked(page, proposal(1, [step.buy]));
+  // The first sync after an unlock compares every record with the server. This one never gets its answer.
+  await page.evaluate(() => { if (window.__bbFake !== undefined) window.__bbFake.client.hangList = true; });
+  await unlock(page);
+  await expect(page.getByRole('region', { name: 'Entries to review' })).toContainText('Claude sent 1 entry to review');
+  expect(await page.evaluate(() => window.__bbFake?.vault.status.sync.lastSyncedAt)).toBeNull();
+  // It can be reviewed and saved meanwhile.
+  await page.getByRole('region', { name: 'Entries to review' }).getByRole('button', { name: /Review/ }).click();
+  await page.getByRole('dialog', { name: / from Claude$/ }).getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByText('Entry saved.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Entries to review' })).toHaveCount(0);
+  expect(await saved(page)).toHaveLength(1);
+});
+
+test('the server fails when asked for entries: the app asks again by itself, without waiting for the next sync', async ({ page }) => {
+  await setUp(page);
+  await book(page);
+  await pairUi(page);
+  await home(page);
+  await sendWhileLocked(page, proposal(1, [step.buy]));
+  await page.evaluate(() => window.__bbFake?.server.failing.set('/api/inbox', 503));
+  await unlock(page);
+  await expect.poll(() => page.evaluate(() => window.__bbFake?.vault.status.sync.lastSyncedAt ?? null)).not.toBeNull();
+  await expect(page.getByRole('region', { name: 'Entries to review' })).toHaveCount(0);
+  await page.evaluate(() => window.__bbFake?.server.failing.delete('/api/inbox'));
+  await expect(page.getByRole('region', { name: 'Entries to review' })).toContainText('Claude sent 1 entry to review', { timeout: 10_000 });
+});

@@ -27,6 +27,9 @@ export interface Inbox {
   turnOff(sender: InboxSender): Promise<void>;
 }
 
+/** After a read that failed: how soon to ask again. Then the next sync does. */
+const RETRY_MS = [2_000, 5_000, 15_000];
+
 const EMPTY: Inbox = { senders: null, failed: false, waiting: [], unreadable: [], finish: () => undefined, pair: () => Promise.reject(new Error('no inbox')), turnOff: () => Promise.reject(new Error('no inbox')) };
 const InboxContext = createContext<Inbox>(EMPTY);
 export const useInbox = (): Inbox => useContext(InboxContext);
@@ -53,46 +56,62 @@ function sort(messages: readonly InboxMessage[], entries: readonly Entry[]): { w
   return { waiting, unreadable, saved };
 }
 
-/** What paired senders sent for review, read again after every sync while unlocked. Nothing here outlives a lock. */
+/**
+ * What paired senders sent for review: read as soon as the records are open (the first sync after an unlock compares
+ * every record with the server, and must not hold it up), and again after every sync. Nothing here outlives a lock.
+ */
 export function InboxProvider({ children }: { children: ReactNode }) {
   const vault = useVault();
   const status = useVaultStatus();
   const { entries, state, append, isDemo, ready } = useLedger();
   const [contents, setContents] = useState<InboxContents | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Reads that failed in a row. */
+  const [misses, setMisses] = useState(0);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const open = status.state === 'unlocked' && !isDemo && ready;
-  const revokedList = state.settings.revokedSenders;
-  const revoked = useMemo(() => new Set(revokedList), [revokedList]);
+  // By what it says: a sync that only brings entries must not read the inbox again for each page.
+  const revokedIds = state.settings.revokedSenders.join(' ');
+  const revoked = useMemo(() => new Set(revokedIds.split(' ').filter((id) => id !== '')), [revokedIds]);
   const synced = status.sync.lastSyncedAt;
+  // On a new device the records come with the first sync: until then nothing sent can be checked against them.
+  const known = synced !== null || entries.length > 0;
 
   const turn = useRef(0);
+  /** The newest read whose answer counted. An older one still on its way is ignored. */
+  const heard = useRef(0);
   const refresh = useCallback(() => {
     const mine = ++turn.current;
     return vault.inbox(revoked).then(
       (next) => {
-        if (mine !== turn.current) return;
-        setFailed(false);
+        if (mine <= heard.current) return;
+        heard.current = mine;
+        setMisses(0);
         if (next !== null) setContents(next);
       },
       () => {
-        // Keep what is on screen: the next sync asks again.
-        if (mine === turn.current) setFailed(true);
+        // Keep what is on screen, and ask again.
+        if (mine === turn.current && mine > heard.current) setMisses((n) => n + 1);
       },
     );
   }, [vault, revoked]);
 
   useEffect(() => {
-    if (open && synced !== null) void refresh();
-  }, [open, synced, refresh]);
+    if (open && known) void refresh();
+  }, [open, known, synced, refresh]);
+  useEffect(() => {
+    const wait = RETRY_MS[misses - 1];
+    if (!open || wait === undefined) return;
+    const timer = setTimeout(() => void refresh(), wait);
+    return () => clearTimeout(timer);
+  }, [open, misses, refresh]);
   // Locked: forget what was opened, and any answer still on its way.
   useEffect(
     () =>
       vault.subscribe((s) => {
         if (s.state === 'unlocked') return;
-        turn.current++;
+        heard.current = turn.current;
         setContents(null);
-        setFailed(false);
+        setMisses(0);
         setGone(new Set());
       }),
     [vault],
@@ -138,8 +157,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   }, [sorted, vault]);
 
   const value = useMemo<Inbox>(
-    () => ({ senders: open && contents !== null ? contents.senders.filter((s) => !revoked.has(s.id)) : null, failed, waiting: sorted.waiting, unreadable: sorted.unreadable, finish, pair, turnOff }),
-    [open, contents, failed, revoked, sorted, finish, pair, turnOff],
+    () => ({ senders: open && contents !== null ? contents.senders.filter((s) => !revoked.has(s.id)) : null, failed: misses > 0, waiting: sorted.waiting, unreadable: sorted.unreadable, finish, pair, turnOff }),
+    [open, contents, misses, revoked, sorted, finish, pair, turnOff],
   );
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }
